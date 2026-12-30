@@ -5,7 +5,6 @@ export const LISTING_CATEGORIES = [
   'Textbooks',
   'Furniture',
   'Electronics',
-  'Tickets',
   'Clothing',
   'Sports',
   'Other',

@@ -6,7 +6,6 @@ export const CATEGORY_ICONS = {
   Textbooks: 'book-outline',
   Furniture: 'bed-outline',
   Electronics: 'laptop-outline',
-  Tickets: 'ticket-outline',
   Clothing: 'shirt-outline',
   Sports: 'basketball-outline',
   Other: 'cube-outline',
