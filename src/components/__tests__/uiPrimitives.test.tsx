@@ -10,6 +10,7 @@ import PrimaryButton from '../PrimaryButton';
 import StepHeader from '../StepHeader';
 import InputField from '../InputField';
 import { Listing } from '../../types';
+import { haptics } from '../../lib/haptics';
 import * as formatPriceModule from '../../lib/formatPrice';
 
 // Smoke + behaviour coverage for the shared UI primitives. These components
@@ -74,7 +75,8 @@ describe('ListingCard', () => {
     expect(screen.getByText('Good · 2h ago')).toBeOnTheScreen();
   });
 
-  it('exposes the save control with state-dependent labelling', () => {
+  it('gives haptic feedback and labels each save state', () => {
+    const tap = jest.spyOn(haptics, 'tap');
     const onSave = jest.fn();
     const { rerender } = render(
       <ListingCard item={listing} onPress={jest.fn()} onSave={onSave} />,
@@ -82,6 +84,8 @@ describe('ListingCard', () => {
 
     fireEvent.press(screen.getByLabelText('Save listing'));
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(tap).toHaveBeenCalledTimes(1);
+    tap.mockRestore();
 
     // The label has to track saved state — a static "Save listing" would tell
     // a screen-reader user the wrong thing on every already-saved card.

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ViewStyle, Animated } from 'react-native';
 import { listingGridStyles } from './listingGridStyles';
 import { COLORS, FONTS } from '../constants/theme';
 import { Listing } from '../types';
+import { haptics } from '../lib/haptics';
 import { formatPrice } from '../lib/formatPrice';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import PressableScale from './PressableScale';
@@ -44,59 +45,64 @@ function ListingCard({ item, onPress, onSave, meta, style }: Props) {
   );
 
   const handlePress = useCallback(() => onPress(item), [onPress, item]);
-  const handleSave = useCallback(() => onSave(item), [onSave, item]);
+  const handleSave = useCallback(() => {
+    haptics.tap();
+    onSave(item);
+  }, [onSave, item]);
 
   return (
-    <PressableScale
-      style={[styles.card, style]}
-      onPress={handlePress}
-      scaleTo={CARD_SCALE_TO}
-      scaleValue={press}
-      accessibilityRole="button"
-    >
-      <View style={[listingGridStyles.photo, { backgroundColor: item.imageColor || '#EEE8F8' }]}>
-        {item.thumbUrls[0] ? (
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              reducedMotion ? null : { transform: [{ scale: imageScale }] },
-            ]}
-          >
-            <RemoteImage
-              uri={item.thumbUrls[0]}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={220}
-            />
-          </Animated.View>
-        ) : null}
-        {item.status === 'sold' ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>Sold</Text>
-          </View>
-        ) : null}
-        <PressableScale
-          style={styles.heartBtn}
-          onPress={handleSave}
-          scaleTo={0.86}
-          accessibilityRole="button"
-          accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
-        >
-          <AnimatedIconToggle
-            active={!!item.saved}
-            activeName="heart"
-            inactiveName="heart-outline"
-            activeColor="#E0314B"
-            inactiveColor={COLORS.white}
-            size={22}
-            iconStyle={styles.heart}
-          />
-        </PressableScale>
-      </View>
-      <Text style={styles.price} numberOfLines={1} adjustsFontSizeToFit>{formatPrice(item)}</Text>
-      <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-      {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
-    </PressableScale>
+    <View style={[styles.card, style]}>
+      <PressableScale
+        onPress={handlePress}
+        scaleTo={CARD_SCALE_TO}
+        scaleValue={press}
+        accessibilityRole="button"
+      >
+        <View style={[listingGridStyles.photo, { backgroundColor: item.imageColor || '#EEE8F8' }]}>
+          {item.thumbUrls[0] ? (
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                reducedMotion ? null : { transform: [{ scale: imageScale }] },
+              ]}
+            >
+              <RemoteImage
+                uri={item.thumbUrls[0]}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                transition={220}
+              />
+            </Animated.View>
+          ) : null}
+          {item.status === 'sold' ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>Sold</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={styles.price} numberOfLines={1} adjustsFontSizeToFit>{formatPrice(item)}</Text>
+        <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
+        {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
+      </PressableScale>
+      {/* Keep Save separate so VoiceOver can focus it independently of the listing. */}
+      <PressableScale
+        style={styles.heartBtn}
+        onPress={handleSave}
+        scaleTo={0.86}
+        accessibilityRole="button"
+        accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
+      >
+        <AnimatedIconToggle
+          active={!!item.saved}
+          activeName="heart"
+          inactiveName="heart-outline"
+          activeColor="#E0314B"
+          inactiveColor={COLORS.white}
+          size={22}
+          iconStyle={styles.heart}
+        />
+      </PressableScale>
+    </View>
   );
 }
 
