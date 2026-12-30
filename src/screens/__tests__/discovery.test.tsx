@@ -1,0 +1,327 @@
+import { AccessibilityInfo, Alert, Animated, Dimensions, FlatList } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LISTING_CATEGORIES } from '../../constants/categories';
+import HomeScreen from '../HomeScreen';
+import ListingCardSkeleton from '../../components/ListingCardSkeleton';
+import ProfileScreen from '../ProfileScreen';
+import SellerProfileScreen from '../SellerProfileScreen';
+import SavedScreen from '../SavedScreen';
+import SearchScreen from '../SearchScreen';
+
+const mockProfile = {
+  id: '1', name: 'Maya Chen', initials: 'MC', program: 'Engineering', location: 'London',
+  bio: '', joinedDate: '2026-09-01', year: 2, verified: true, avatarColor: '#EEE8F8',
+  avatarUrl: null, stats: { listings: 1, sold: 0, replyTime: '' },
+};
+const mockAuth = { isGuest: false };
+const mockSearch = jest.fn();
+const mockFeed = jest.fn();
+const mockSaved = jest.fn();
+const mockSave = jest.fn();
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../context/AuthContext', () => ({ useAuth: () => mockAuth }));
+jest.mock('../../hooks/useProfile', () => ({
+  useCurrentProfile: () => ({ data: mockProfile }),
+}));
+jest.mock('../../hooks/useNotifications', () => ({
+  useUnreadNotificationCount: () => ({ data: 2 }),
+}));
+jest.mock('../../hooks/useReports', () => ({ useCreateReport: () => ({}) }));
+jest.mock('../../hooks/useBlocks', () => ({ useBlockUser: () => ({}) }));
+jest.mock('../../hooks/useListings', () => ({
+  useSellerListings: () => mockSaved(),
+  useMyListings: () => mockSaved(),
+  useListings: (category?: string) => mockFeed(category),
+  useSearchListings: (...args: unknown[]) => mockSearch(...args),
+}));
+jest.mock('../../hooks/useSavedListings', () => ({
+  useSavedListings: () => mockSaved(),
+  useToggleSaved: () => ({ mutate: mockSave }),
+}));
+
+const navigate = jest.fn();
+const goBack = jest.fn();
+const navigation = { navigate, goBack } as never;
+const item = { id: '1', title: 'Chair', price: 45, thumbUrls: [], status: 'active' };
+const results = { data: { pages: [{ items: [item] }] } };
+
+function mount(ui: React.ReactElement) {
+  return render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { width: 390, height: 844, x: 0, y: 0 },
+      insets: { top: 54, bottom: 34, left: 0, right: 0 },
+    }}>
+      {ui}
+    </SafeAreaProvider>,
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // Jest Expo supplies a mock here. A resolved value survives restoreAllMocks.
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  mockAuth.isGuest = false;
+  mockFeed.mockReturnValue(results);
+  mockSearch.mockReturnValue(results);
+  mockSaved.mockReturnValue({ data: [item] });
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+it('opens Saved and notifications from the greeting', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  expect(screen.getByText('Hi, Maya')).toBeOnTheScreen();
+  expect(screen.getByText('Western · London, ON')).toBeOnTheScreen();
+  expect(screen.queryByText('For you')).toBeNull();
+  expect(screen.queryByLabelText('Search listings')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Saved'));
+  expect(navigate).toHaveBeenCalledWith('Saved');
+  fireEvent.press(screen.getByLabelText('Notifications, 2 unread'));
+  expect(navigate).toHaveBeenCalledWith('Notifications');
+});
+
+it('shows only Sign in beside the guest greeting', () => {
+  mockAuth.isGuest = true;
+  mount(<HomeScreen navigation={navigation} />);
+  expect(screen.getByText('Hi there')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Saved')).toBeNull();
+  expect(screen.queryByLabelText(/Notifications/)).toBeNull();
+  fireEvent.press(screen.getByText('Sign in'));
+  expect(navigate).toHaveBeenCalledWith('SignIn');
+});
+
+it('returns from the pushed Saved list', () => {
+  mount(<SavedScreen navigation={navigation} />);
+  expect(screen.getByText('Chair')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Go back'));
+  expect(goBack).toHaveBeenCalled();
+});
+
+it('offers guests the Saved sign-in prompt with back navigation', () => {
+  mockAuth.isGuest = true;
+  mount(<SavedScreen navigation={navigation} />);
+  expect(mockSaved).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Sign in'));
+  expect(navigate).toHaveBeenCalledWith('SignIn');
+  fireEvent.press(screen.getByLabelText('Go back'));
+  expect(goBack).toHaveBeenCalled();
+});
+
+it('browses every category before searching and removes a category filter', () => {
+  mount(<SearchScreen navigation={navigation} />);
+  expect(screen.getByPlaceholderText('Search items').props.autoFocus).toBeFalsy();
+  expect(screen.queryByLabelText('Close search')).toBeNull();
+  expect(mockSearch).not.toHaveBeenCalled();
+  for (const name of LISTING_CATEGORIES) expect(screen.getByText(name)).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('Sports'));
+  expect(mockSearch).toHaveBeenLastCalledWith('', expect.objectContaining({ categories: ['Sports'] }));
+  expect(screen.getByText('Chair')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Remove Sports filter'));
+  expect(screen.getByText('Browse')).toBeOnTheScreen();
+});
+
+it('lets guests search and clear, and asks for an account to save', () => {
+  mockAuth.isGuest = true;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mount(<SearchScreen navigation={navigation} />);
+  fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'chair');
+  expect(mockSearch).toHaveBeenLastCalledWith('chair', expect.anything());
+  fireEvent.press(screen.getByLabelText('Save listing'));
+  expect(alert.mock.calls[0][0]).toBe('Sign in to save listings');
+  expect(mockSave).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Clear search'));
+  expect(screen.getByText('Browse')).toBeOnTheScreen();
+});
+
+it('keeps the category, price and condition controls connected to search', () => {
+  mount(<SearchScreen navigation={navigation} />);
+  fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'chair');
+  fireEvent.press(screen.getByLabelText('Filters'));
+  fireEvent.press(screen.getByText('Furniture'));
+  fireEvent(screen.getByLabelText('Maximum price'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'decrement' },
+  });
+  fireEvent.press(screen.getByText('Good'));
+  expect(mockSearch).toHaveBeenLastCalledWith('chair', {
+    categories: ['Furniture'], priceMax: 490, condition: 'Good',
+  });
+  fireEvent.press(screen.getByLabelText('Reset filters'));
+  expect(mockSearch).toHaveBeenLastCalledWith('chair', {
+    categories: undefined, priceMax: undefined, condition: undefined,
+  });
+});
+
+it('starts on All and lets a tab jump straight to its category', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  expect(screen.getAllByRole('tab')).toHaveLength(LISTING_CATEGORIES.length + 1);
+  fireEvent.press(screen.getByRole('tab', { name: 'Sports', selected: false }));
+  expect(screen.getByRole('tab', { name: 'Sports', selected: true })).toBeOnTheScreen();
+  expect(screen.getByRole('tab', { name: 'All', selected: false })).toBeOnTheScreen();
+  expect(mockFeed).toHaveBeenCalledWith('Sports');
+  expect(mockFeed).not.toHaveBeenCalledWith('Electronics');
+});
+
+function pageEvent(page: number) {
+  return { nativeEvent: { contentOffset: { x: page * 390, y: 0 }, layoutMeasurement: { width: 390 } } };
+}
+
+function swipeTo(page: number) {
+  const pager = screen.getByTestId('category-pager');
+  fireEvent(pager, 'scrollBeginDrag', pageEvent(0));
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(page));
+}
+
+it('pages in both directions and only mounts the selected grid and its neighbours', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  const pages = () => screen.getAllByTestId(/^feed-/, { includeHiddenElements: true });
+  expect(pages()).toHaveLength(2);
+  expect(screen.getAllByText('Chair')).toHaveLength(1);
+  const original = screen.getByTestId('feed-All');
+  swipeTo(1);
+  expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
+  expect(pages()).toHaveLength(3);
+  expect(screen.getByTestId('feed-All', { includeHiddenElements: true })).toBe(original);
+  swipeTo(2);
+  expect(screen.queryByTestId('feed-All', { includeHiddenElements: true })).toBeNull();
+  swipeTo(1);
+  expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
+});
+
+it('ignores vertical gestures, refreshes only this page and ignores stale momentum after a tap', () => {
+  const refresh = jest.fn();
+  mockFeed.mockImplementation(category => ({
+    ...results, refreshFirstPage: category ? jest.fn() : refresh,
+  }));
+  mount(<HomeScreen navigation={navigation} />);
+  const grid = screen.getByTestId('feed-All');
+  const pager = screen.getByTestId('category-pager');
+  fireEvent(grid, 'scrollBeginDrag', pageEvent(0));
+  expect(pager.props.scrollEnabled).toBe(false);
+  act(() => grid.props.refreshControl.props.onRefresh());
+  expect(refresh).toHaveBeenCalledTimes(1);
+  fireEvent(grid, 'scrollEndDrag', pageEvent(0));
+  expect(pager.props.scrollEnabled).toBe(true);
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(1));
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  fireEvent(pager, 'scrollBeginDrag', pageEvent(0));
+  fireEvent.press(screen.getByLabelText('Other'));
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(1));
+  expect(screen.getByRole('tab', { name: 'Other', selected: true })).toBeOnTheScreen();
+});
+
+it.each([true, false])('offers Post in an empty category and respects guest mode (%s)', guest => {
+  mockAuth.isGuest = guest;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockFeed.mockReturnValue({ data: { pages: [{ items: [] }] } });
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Textbooks'));
+  expect(screen.getByText('No textbooks yet')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Post'));
+  if (guest) {
+    expect(alert.mock.calls[0][0]).toBe('Sign in to sell');
+    expect(navigate).not.toHaveBeenCalled();
+  } else {
+    expect(navigate).toHaveBeenCalledWith('CreateListing');
+  }
+});
+
+it('keeps offline retry scoped to the selected category', () => {
+  const refetch = jest.fn();
+  mockFeed.mockImplementation(category => category === 'Furniture'
+    ? { isError: true, error: new Error('Network request failed'), refetch }
+    : results);
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Furniture'));
+  expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Try again'));
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+function scrollFeed(category: string, y: number) {
+  fireEvent.scroll(screen.getByTestId(`feed-${category}`), {
+    nativeEvent: {
+      contentOffset: { x: 0, y },
+      contentSize: { width: 390, height: 1800 },
+      layoutMeasurement: { width: 390, height: 700 },
+    },
+  });
+}
+
+it('collapses only past 40pt, retains each mounted grid depth and expands on pull-down', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  const location = () => screen.queryByText('Western · London, ON');
+  const original = screen.getByTestId('feed-All');
+  scrollFeed('All', 40);
+  expect(location()).toBeOnTheScreen();
+  scrollFeed('All', 41);
+  expect(location()).toBeNull();
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  swipeTo(1);
+  expect(location()).toBeOnTheScreen();
+  swipeTo(0);
+  expect(location()).toBeNull();
+  expect(screen.getByTestId('feed-All')).toBe(original);
+  scrollFeed('All', -10);
+  expect(location()).toBeOnTheScreen();
+});
+
+it('switches header states with no timing animation under Reduce Motion', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  mount(<HomeScreen navigation={navigation} />);
+  await act(async () => {});
+  const timing = jest.spyOn(Animated, 'timing');
+  scrollFeed('All', 70);
+  expect(screen.queryByText('Western · London, ON')).toBeNull();
+  scrollFeed('All', 0);
+  expect(screen.getByText('Western · London, ON')).toBeOnTheScreen();
+  expect(timing).not.toHaveBeenCalled();
+});
+
+it.each([[320, 2], [820, 3], [1024, 4], [1366, 5]])(
+  'uses the live %ipt width with large type and pads short rows to %i columns',
+  (width, columns) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 844, scale: 2, fontScale: 2 });
+    const checkRows = () => {
+      for (const list of screen.UNSAFE_getAllByType(FlatList)) {
+        expect(list.props.numColumns).toBe(columns);
+        expect(list.props.data).toHaveLength(columns);
+        expect(list.props.columnWrapperStyle).toMatchObject({ gap: 12, marginBottom: 24 });
+      }
+    };
+
+    const home = mount(<HomeScreen navigation={navigation} />);
+    checkRows();
+    home.unmount();
+
+    const search = mount(<SearchScreen navigation={navigation} />);
+    fireEvent.press(screen.getByText('Furniture'));
+    checkRows();
+    search.unmount();
+
+    const saved = mount(<SavedScreen navigation={navigation} />);
+    checkRows();
+    saved.unmount();
+
+    const seller = mount(<SellerProfileScreen
+      navigation={navigation}
+      route={{ key: 'seller', name: 'SellerProfile', params: { seller: mockProfile } }}
+    />);
+    checkRows();
+    seller.unmount();
+
+    mount(<ProfileScreen navigation={navigation} />);
+    expect(screen.getByLabelText('Chair')).toHaveStyle({ width: (Math.min(width, 720) - 56) / 3 });
+  },
+);
+
+it('keeps the loading skeleton in the selected grid and announces its category', () => {
+  mockFeed.mockImplementation(category => category === 'Furniture' ? { isLoading: true } : results);
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 568, scale: 2, fontScale: 2 });
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Furniture'));
+  expect(screen.UNSAFE_getAllByType(ListingCardSkeleton)).toHaveLength(6);
+  expect(screen.getByRole('progressbar', { name: 'Loading furniture' })).toBeOnTheScreen();
+  expect(screen.queryByText('Chair')).toBeNull();
+});

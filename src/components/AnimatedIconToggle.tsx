@@ -1,5 +1,5 @@
 import { useEffect, useRef, ComponentProps } from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, StyleSheet, TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CURVE, DURATION, SPRING } from '../constants/motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -13,6 +13,7 @@ type Props = {
   activeColor: string;
   inactiveColor: string;
   size?: number;
+  iconStyle?: TextStyle;
   // Expanding ring on activation. On by default because every current caller
   // is an affirmative toggle (saving a listing); pass false for toggles where
   // "on" isn't something to celebrate.
@@ -30,6 +31,7 @@ export default function AnimatedIconToggle({
   activeColor,
   inactiveColor,
   size = 18,
+  iconStyle,
   burst = true,
 }: Props) {
   const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
@@ -118,10 +120,10 @@ export default function AnimatedIconToggle({
         />
       )}
       <Animated.View style={[styles.layer, inactiveStyle]}>
-        <Ionicons name={inactiveName} size={size} color={inactiveColor} />
+        <Ionicons name={inactiveName} style={iconStyle} size={size} color={inactiveColor} />
       </Animated.View>
       <Animated.View style={[styles.layer, activeStyle]}>
-        <Ionicons name={activeName} size={size} color={activeColor} />
+        <Ionicons name={activeName} style={iconStyle} size={size} color={activeColor} />
       </Animated.View>
     </Animated.View>
   );

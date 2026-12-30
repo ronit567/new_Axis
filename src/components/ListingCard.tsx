@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Animated } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SHADOWS, FONTS, SIZES } from '../constants/theme';
+import { listingGridStyles } from './listingGridStyles';
+import { COLORS, FONTS } from '../constants/theme';
 import { Listing } from '../types';
+import { haptics } from '../lib/haptics';
 import { formatPrice } from '../lib/formatPrice';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import PressableScale from './PressableScale';
@@ -17,12 +17,13 @@ type Props = {
   // on every render, which makes the React.memo below a no-op.
   onPress: (item: Listing) => void;
   onSave: (item: Listing) => void;
+  meta?: string;
   style?: ViewStyle;
 };
 
 const CARD_SCALE_TO = 0.98;
 
-function ListingCard({ item, onPress, onSave, style }: Props) {
+function ListingCard({ item, onPress, onSave, meta, style }: Props) {
   // Shared with PressableScale so the image can be choreographed against the
   // same press rather than animated on a second, slightly-out-of-sync timeline.
   const press = useRef(new Animated.Value(1)).current;
@@ -44,90 +45,64 @@ function ListingCard({ item, onPress, onSave, style }: Props) {
   );
 
   const handlePress = useCallback(() => onPress(item), [onPress, item]);
-  const handleSave = useCallback(() => onSave(item), [onSave, item]);
+  const handleSave = useCallback(() => {
+    haptics.tap();
+    onSave(item);
+  }, [onSave, item]);
 
   return (
-    <PressableScale
-      style={[styles.card, style]}
-      onPress={handlePress}
-      scaleTo={CARD_SCALE_TO}
-      scaleValue={press}
-      accessibilityRole="button"
-    >
-      <View style={[styles.imageArea, { backgroundColor: item.imageColor || '#EEE8F8' }]}>
-        {item.thumbUrls[0] ? (
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              reducedMotion ? null : { transform: [{ scale: imageScale }] },
-            ]}
-          >
-            <RemoteImage
-              uri={item.thumbUrls[0]}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={220}
-            />
-          </Animated.View>
-        ) : null}
-        {/* Guarantees the badge and heart keep contrast over a bright or busy
-            photo, instead of relying on the image happening to be dark there.
-            Top-weighted because that's where both overlays sit. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={['rgba(10,4,24,0.28)', 'rgba(10,4,24,0.06)', 'transparent']}
-          locations={[0, 0.55, 1]}
-          style={styles.scrim}
-        />
-        {item.badge ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{item.badge}</Text>
-          </View>
-        ) : null}
-        <PressableScale
-          style={styles.heartBtn}
-          onPress={handleSave}
-          scaleTo={0.86}
-          hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
-        >
-          {/* Frosted rather than flat white — the same glass vocabulary as the
-              floating tab bar, so the app's translucent surfaces feel like one
-              material instead of two unrelated treatments. */}
-          <BlurView intensity={38} tint="light" style={styles.heartBlur}>
-            <AnimatedIconToggle
-              active={!!item.saved}
-              activeName="heart"
-              inactiveName="heart-outline"
-              activeColor={COLORS.like}
-              inactiveColor="rgba(20,10,40,0.45)"
-              size={16}
-            />
-          </BlurView>
-        </PressableScale>
-      </View>
-      <View style={styles.info}>
-        <Text style={styles.price}>{formatPrice(item)}</Text>
-        <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-        <View style={styles.sellerRow}>
-          {item.seller ? (
-            <>
-              <View style={[styles.dot, { backgroundColor: item.seller.dotColor || COLORS.primary }]} />
-              <Text style={styles.sellerText} numberOfLines={1}>
-                {item.seller.name} · {item.seller.location}
-              </Text>
-            </>
-          ) : (
-            // A guest can't see who is selling (0053), so the line carries the
-            // listing's own details instead, and every card keeps its height.
-            <Text style={styles.sellerText} numberOfLines={1}>
-              {item.category} · {item.postedAgo}
-            </Text>
-          )}
+    <View style={[styles.card, style]}>
+      <PressableScale
+        onPress={handlePress}
+        scaleTo={CARD_SCALE_TO}
+        scaleValue={press}
+        accessibilityRole="button"
+      >
+        <View style={[listingGridStyles.photo, { backgroundColor: item.imageColor || '#EEE8F8' }]}>
+          {item.thumbUrls[0] ? (
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                reducedMotion ? null : { transform: [{ scale: imageScale }] },
+              ]}
+            >
+              <RemoteImage
+                uri={item.thumbUrls[0]}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                transition={220}
+              />
+            </Animated.View>
+          ) : null}
+          {item.status === 'sold' ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>Sold</Text>
+            </View>
+          ) : null}
         </View>
-      </View>
-    </PressableScale>
+        <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(item)}</Text>
+        <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
+        {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
+      </PressableScale>
+      {/* Keep Save separate so VoiceOver can focus it independently of the listing. */}
+      <PressableScale
+        style={styles.heartBtn}
+        onPress={handleSave}
+        scaleTo={0.86}
+        accessibilityRole="button"
+        accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
+      >
+        <AnimatedIconToggle
+          active={!!item.saved}
+          activeName="heart"
+          inactiveName="heart-outline"
+          activeColor="#E0314B"
+          inactiveColor={COLORS.white}
+          size={22}
+          iconStyle={styles.heart}
+        />
+      </PressableScale>
+    </View>
   );
 }
 
@@ -139,30 +114,7 @@ function ListingCard({ item, onPress, onSave, style }: Props) {
 export default React.memo(ListingCard);
 
 const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-    borderRadius: SIZES.borderRadius,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-    ...SHADOWS.card,
-  },
-  imageArea: {
-    height: 128,
-    position: 'relative',
-    // Clips the counter-scaled image to the frame, so the zoom on press reads
-    // as movement behind the card rather than the photo spilling over it.
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.1)',
-  },
-  scrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-  },
+  card: { flex: 1 },
   badge: {
     position: 'absolute',
     top: 8,
@@ -180,52 +132,34 @@ const styles = StyleSheet.create({
   },
   heartBtn: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    // The blur child is clipped to this radius; without it the BlurView
-    // renders as a square patch over the photo.
-    overflow: 'hidden',
-  },
-  heartBlur: {
-    flex: 1,
+    top: 1,
+    right: 1,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.52)',
   },
-  info: {
-    padding: 10,
+  heart: {
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   price: {
-    fontSize: 15,
+    marginTop: 10,
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.17,
     fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 2,
-    fontVariant: ['tabular-nums'],
+    color: '#121214',
   },
   title: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginBottom: 7,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#121214',
   },
-  sellerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    flexShrink: 0,
-  },
-  sellerText: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    flex: 1,
+  meta: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#6C6C74',
   },
 });

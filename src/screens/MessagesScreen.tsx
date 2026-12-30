@@ -155,9 +155,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
     <SwipeableRow
       actionLabel="Delete"
       onOpen={handleRowOpen}
-      // The row has to be opaque or the red action behind it shows through,
-      // and this screen sits on the page tint rather than on white.
-      background={COLORS.surfaceAlt}
+      background={COLORS.white}
       onAction={(restore) => runDelete(item, restore)}
     >
     <TouchableOpacity
@@ -253,7 +251,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
   );
 
   return (
-    <Screen>
+    <Screen background="surface">
       {/* Fixed header block (title + filters) with a scroll hairline pinned to
           its bottom edge — below the filters, not below the title, so the
           whole block reads as one surface the list slides under. */}

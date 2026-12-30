@@ -1,6 +1,5 @@
-import { Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES, GRADIENTS, SHADOWS } from '../constants/theme';
+import { Text, StyleSheet, ActivityIndicator, View, ViewStyle, TextStyle } from 'react-native';
+import { COLORS, SIZES } from '../constants/theme';
 import PressableScale from './PressableScale';
 import { haptics } from '../lib/haptics';
 
@@ -33,18 +32,13 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
       accessibilityLabel={title}
       accessibilityState={{ disabled: isInactive, busy: loading }}
     >
-      <LinearGradient
-        colors={GRADIENTS.primary}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.button, isInactive ? styles.disabled : null]}
-      >
+      <View style={[styles.button, isInactive ? styles.disabled : null]}>
         {loading ? (
           <ActivityIndicator color={COLORS.white} />
         ) : (
           <Text style={[styles.text, textStyle]}>{title}</Text>
         )}
-      </LinearGradient>
+      </View>
     </PressableScale>
   );
 }
@@ -52,11 +46,9 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
-    borderRadius: SIZES.borderRadius,
-    borderCurve: 'continuous',
-    ...SHADOWS.brand,
   },
   button: {
+    backgroundColor: COLORS.primary,
     borderRadius: SIZES.borderRadius,
     borderCurve: 'continuous',
     height: SIZES.buttonHeight,

@@ -47,7 +47,7 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import EditProfileScreen from './src/screens/EditProfileScreen';
 import ManageListingsScreen from './src/screens/ManageListingsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import SearchScreen from './src/screens/SearchScreen';
+import SavedScreen from './src/screens/SavedScreen';
 import ListingDetailScreen from './src/screens/ListingDetailScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import CreateListingScreen from './src/screens/CreateListingScreen';
@@ -154,19 +154,6 @@ function RootNavigator() {
     </>
   );
 
-  // No stack animation at all: Search mounts with header geometry
-  // pixel-identical to Home (greeting expanded, full-width bar, no side
-  // buttons), so the switch itself is invisible. Search then runs the whole
-  // entrance on one timeline — greeting collapses up while the back/filter
-  // buttons grow in and the results fade up.
-  const searchScreen = (
-    <Stack.Screen
-      name="Search"
-      component={SearchScreen}
-      options={{ animation: 'none' }}
-    />
-  );
-
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: pushAnimation }}
@@ -181,12 +168,12 @@ function RootNavigator() {
         // Guest browsing (App Review Guideline 5.1.1(v)): the feed, search and
         // listing detail, which 0053 lets anon read. Everything account-based
         // either isn't registered here or asks the guest to sign in first
-        // (useAccountGate). The navigationKey matters because Main, Search and
+        // (useAccountGate). The navigationKey matters because Main, Saved and
         // ListingDetail are also signed-in routes: without it React Navigation
         // would keep those routes, mounted, across the sign-in swap.
         <Stack.Group navigationKey="guest">
           <Stack.Screen name="Main" component={MainScreen} />
-          {searchScreen}
+          <Stack.Screen name="Saved" component={SavedScreen} />
           <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
           {authScreens}
           {legalScreens}
@@ -208,7 +195,7 @@ function RootNavigator() {
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
           <Stack.Screen name="ManageListings" component={ManageListingsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
-          {searchScreen}
+          <Stack.Screen name="Saved" component={SavedScreen} />
           <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} />
           {/* 250ms (vs the platform default) keeps the compose slide snappy —

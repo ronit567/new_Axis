@@ -46,7 +46,7 @@ jest.mock('../../hooks/useBlocks', () => ({ useBlockUser: () => mockIdleMutation
 // tabs themselves are stubbed so the test is about which one a guest gets.
 jest.mock('../../hooks/useMessages', () => ({
   useMessagesRealtime: () => {},
-  useUnreadConversationCount: () => 0,
+  useUnreadConversationCount: () => mockAuth.isGuest ? 0 : 2,
 }));
 jest.mock('../../hooks/useNotifications', () => ({ useNotificationsRealtime: () => {} }));
 jest.mock('../../hooks/useCatchUp', () => ({ useForegroundCatchUp: () => {} }));
@@ -59,7 +59,7 @@ function mockTab(label: string) {
   return () => createElement(Text, null, label);
 }
 jest.mock('../HomeScreen', () => () => null);
-jest.mock('../SavedScreen', () => mockTab('signed-in saved list'));
+jest.mock('../SearchScreen', () => mockTab('browse categories'));
 jest.mock('../MessagesScreen', () => mockTab('signed-in inbox'));
 jest.mock('../ProfileScreen', () => mockTab('signed-in profile'));
 
@@ -230,7 +230,6 @@ describe('MainScreen for a guest', () => {
     renderWithInsets(<MainScreen navigation={navigation} route={{} as never} />);
 
   it.each([
-    ['Saved', 'Keep the things you like', 'signed-in saved list'],
     ['Messages', 'Talk to sellers', 'signed-in inbox'],
     ['Profile', "You're browsing as a guest", 'signed-in profile'],
   ])('replaces the %s tab with a way to sign in', (tab, heading, realTab) => {
@@ -242,6 +241,15 @@ describe('MainScreen for a guest', () => {
     expect(screen.queryByText(realTab)).toBeNull();
     fireEvent.press(screen.getByLabelText('Sign in'));
     expect(navigate).toHaveBeenLastCalledWith('SignIn');
+  });
+
+  it('shows the four labelled tabs and opens Search for a guest', () => {
+    renderMain();
+    expect(screen.getAllByRole('tab').map(tab => tab.props.accessibilityLabel))
+      .toEqual(['Home', 'Search', 'Messages', 'Profile']);
+    fireEvent.press(screen.getByText('Search'));
+    expect(screen.getByRole('tab', { name: 'Search', selected: true })).toBeOnTheScreen();
+    expect(screen.getByText('browse categories')).toBeOnTheScreen();
   });
 
   it('keeps the legal documents reachable from the guest Profile tab', () => {
@@ -266,9 +274,14 @@ describe('MainScreen for a guest', () => {
     signInAs('u1');
     renderMain();
 
-    fireEvent.press(screen.getByLabelText('Saved'));
+    fireEvent.press(screen.getByLabelText('Messages'));
 
-    expect(screen.getByText('signed-in saved list')).toBeOnTheScreen();
+    expect(screen.getByText('signed-in inbox')).toBeOnTheScreen();
+    expect(screen.getByText('2')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Messages')).toHaveAccessibilityValue({ text: '2 unread' });
+    fireEvent.press(screen.getByLabelText('Create listing'));
+    expect(navigate).toHaveBeenCalledWith('CreateListing');
+    expect(screen.getByRole('tab', { name: 'Messages', selected: true })).toBeOnTheScreen();
   });
 });
 
