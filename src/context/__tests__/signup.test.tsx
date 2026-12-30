@@ -12,6 +12,7 @@ let mockNotify: (event: string, data: unknown) => void;
 let mockStored: string | null;
 let mockLocked = false;
 const mockWrite = jest.fn(async (_key, value) => { mockStored = value; });
+const mockDelete = jest.fn(async () => { mockStored = null; });
 const mockUpdate = jest.fn();
 const mockEnd = jest.fn();
 const mockVerify = jest.fn();
@@ -21,7 +22,7 @@ jest.mock('expo-secure-store', () => ({
     return mockStored;
   },
   setItemAsync: (...args: [string, string]) => mockWrite(...args),
-  deleteItemAsync: async () => { mockStored = null; },
+  deleteItemAsync: () => mockDelete(),
 }));
 jest.mock('../../lib/supabase', () => ({
   supabase: { auth: {
@@ -160,4 +161,38 @@ it('still holds a matching registration when the email casing changes', async ()
   const next = await open();
   expect(next.result.current).toMatchObject({ signup: { confirmed: true }, isSignedIn: false });
   expect(mockStored).not.toBeNull();
+});
+
+it('closes a confirmed registration even when keychain cleanup must wait', async () => {
+  mockStored = JSON.stringify({ email });
+  mockSession = session;
+  const first = await open();
+  mockDelete.mockRejectedValueOnce(new Error('Keychain unavailable'));
+  mockEnd.mockImplementationOnce(async () => {
+    mockSession = null;
+    mockNotify('SIGNED_OUT', null);
+    return { error: null };
+  });
+  await act(async () => first.result.current.cancelSignup());
+  expect(first.result.current).toMatchObject({ signup: null, signupReturn: null, isSignedIn: false });
+  first.unmount();
+  const next = await open();
+  expect(next.result.current.signup).toBeNull();
+  expect(mockStored).toBeNull();
+});
+
+it('blocks password setup until cancellation has finished', async () => {
+  mockStored = JSON.stringify({ email });
+  mockSession = session;
+  const { result } = await open();
+  let finish!: () => void;
+  mockEnd.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }).then(() => ({ error: null })));
+  await act(async () => {
+    const closing = result.current.cancelSignup();
+    await result.current.verifyOtp(email, '', password);
+    finish();
+    await closing;
+  });
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(result.current.signup).toBeNull();
 });

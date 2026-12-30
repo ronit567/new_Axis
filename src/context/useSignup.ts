@@ -103,18 +103,23 @@ export function useSignup(admit: (session: Session) => void) {
 
   const cancelSignup = useCallback(async (action?: 'recover') => {
     if (running.current) return
-    const pending = current.current
-    const confirmed = !!pending?.session
-    if (confirmed) await signOut()
-    await SecureStore.deleteItemAsync(PENDING)
-    if (pending && !confirmed) {
-      // Only the mounted form consumes this in-memory copy, never navigation.
-      const { email, fullName, password } = pending
-      setSignupReturn(action === 'recover'
-        ? { screen: 'ForgotPassword', email }
-        : { screen: 'CreateAccount', form: () => ({ email, fullName, password }) })
+    running.current = true
+    try {
+      const pending = current.current
+      const confirmed = !!pending?.session
+      if (confirmed) await signOut()
+      await discardStoredSignup()
+      if (pending && !confirmed) {
+        // Only the mounted form consumes this in-memory copy, never navigation.
+        const { email, fullName, password } = pending
+        setSignupReturn(action === 'recover'
+          ? { screen: 'ForgotPassword', email }
+          : { screen: 'CreateAccount', form: () => ({ email, fullName, password }) })
+      }
+      publish(null)
+    } finally {
+      running.current = false
     }
-    publish(null)
   }, [publish])
 
   const verifyOtp = useCallback(async (email: string, token: string, replacement?: string) => {
