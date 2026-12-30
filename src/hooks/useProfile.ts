@@ -66,9 +66,13 @@ export function useUpsertProfile() {
 }
 
 export function useDeleteAccount() {
+  const { user } = useAuth()
   return useMutation({
     mutationKey: ['deleteAccount'],
-    mutationFn: () => ProfileRepository.deleteAccount(),
+    mutationFn: async () => {
+      if (user) await StorageRepository.deleteAllPhotos(user.id)
+      await ProfileRepository.deleteAccount()
+    },
     // The account (and its session) no longer exists server-side once this
     // resolves — reuse the same offline-safe signOut as the explicit sign-out
     // button to clear the local session/tokens and the query cache.

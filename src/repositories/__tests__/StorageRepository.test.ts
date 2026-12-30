@@ -338,3 +338,42 @@ it('removes only the selected avatar from the current account', async () => {
   await StorageRepository.removeAvatar('user-1', 'user-2/photo.jpg');
   expect(mockRemove.mock.calls).toEqual([[['user-1/old.jpg']]]);
 });
+
+describe('StorageRepository.deleteAllPhotos', () => {
+  it('removes every photo in both buckets, inside listing folders too', async () => {
+    const removed: string[] = [];
+    const tree: Record<string, { id: string | null; name: string }[]> = {
+      'listing-images/me': [{ id: null, name: 'l1' }],
+      'listing-images/me/l1': [{ id: '1', name: '0.jpg' }, { id: '2', name: '0_thumb.jpg' }],
+      'avatars/me': [{ id: '3', name: '9.jpg' }],
+    };
+    mockFrom.mockImplementation((bucket: string) => ({
+      list: async (folder: string) => ({ data: tree[`${bucket}/${folder}`], error: null }),
+      remove: async (paths: string[]) => { removed.push(...paths.map(path => `${bucket}/${path}`)); return { error: null }; },
+    }));
+    await StorageRepository.deleteAllPhotos('me');
+    expect([...new Set(removed)].sort()).toEqual([
+      'avatars/me/9.jpg', 'listing-images/me/l1/0.jpg', 'listing-images/me/l1/0_thumb.jpg',
+    ]);
+  });
+
+  it('tries again when a request is dropped', async () => {
+    let calls = 0;
+    const removed: string[] = [];
+    mockFrom.mockImplementation((bucket: string) => ({
+      list: async () => {
+        if (bucket !== 'avatars') return { data: [], error: null };
+        calls += 1;
+        return calls === 1 ? { data: null, error: new Error('dropped') } : { data: [{ id: '1', name: '9.jpg' }], error: null };
+      },
+      remove: async (paths: string[]) => { removed.push(...paths); return { error: null }; },
+    }));
+    await StorageRepository.deleteAllPhotos('me');
+    expect(removed).toEqual(['me/9.jpg']);
+  });
+
+  it('never blocks the deletion when storage is down', async () => {
+    mockFrom.mockImplementation(() => ({ list: async () => { throw new Error('offline'); } }));
+    await expect(StorageRepository.deleteAllPhotos('me')).resolves.toBeUndefined();
+  });
+});

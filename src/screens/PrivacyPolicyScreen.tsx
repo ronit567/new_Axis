@@ -10,7 +10,7 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
   return (
     <LegalDocument
       title="Privacy policy"
-      lastUpdated="October 16, 2026"
+      lastUpdated="December 30, 2026"
       onBack={() => navigation.goBack()}
     >
       <Text style={styles.intro}>
@@ -25,9 +25,9 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         @uwo.ca (or @alumni.uwo.ca) email address, which we use to confirm you
         are part of the Western community.
         As you use Axis we also store the listings you post (titles, prices,
-        photos, and descriptions), the messages you send to other students, your
-        profile details including an optional photo and bio, and basic activity
-        such as items you save or view.
+        photos, and descriptions), the messages you send, your profile details
+        such as your program, year, photo and bio, the items you save, and any
+        reports you file, including the reason and note you give.
       </Text>
       <Text style={styles.paragraph}>
         You can browse listings without an account, and we ask guests for no
@@ -52,17 +52,17 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         Your active listings, including their photos, title, description, price,
         condition and pickup spot, can be seen by anyone using the app, including
         people browsing without an account. Who posted a listing is not shown to
-        them: your name and profile are visible only to other verified students
-        who are signed in. We do not sell your personal information, and we do
-        not use it for advertising or tracking.
+        them: your name and profile are visible only to signed-in members, who
+        join with a Western email address. We do not sell your personal
+        information, and we do not use it for advertising or tracking.
       </Text>
       <Text style={styles.paragraph}>
         Three service providers process data on our behalf, and all are contractually
         required to protect it: Supabase hosts our database, file storage, and
-        sign-in; Resend delivers the emails about reports, including the confirmation
-        sent to your email address when you file one; and Sentry receives crash
-        reports when the app fails. Crash reports
-        contain the technical details of the failure and your device model — never
+        sign-in; Resend delivers our emails, including report alerts to our team and
+        the confirmation sent to you when you file a report; and Sentry receives
+        crash reports when the app fails. They may store or process data outside
+        Canada. Crash reports contain the technical details of the failure and your device model — never
         your name, email, messages, or listings. We share data otherwise only when
         required by law or to protect the safety of our community.
       </Text>
@@ -86,9 +86,33 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
       <Text style={styles.sectionTitle}>Data retention</Text>
       <Text style={styles.paragraph}>
         We keep your account information while your account is active. When you
-        delete your account we remove your profile and listings, though we may
-        retain limited records where needed to resolve disputes, prevent abuse,
-        or comply with legal obligations.
+        delete your account we remove your profile, listings, photos, messages
+        and saved items. A few records are kept longer, to keep people safe:
+      </Text>
+      <Text style={styles.paragraph}>
+        <Text style={styles.strong}>Reports.</Text> When someone files a report, we
+        save a copy of the reported person's profile and any related listing,
+        including their photos, up to 100 recent messages between the two people, and
+        both people's names and email addresses. Only our team can see it. We delete it 180 days after the report
+        is closed. Until then it is kept even if the listing or account is deleted.
+      </Text>
+      <Text style={styles.paragraph}>
+        <Text style={styles.strong}>Moderation decisions.</Text> We keep a record of
+        each decision, such as removing a listing or suspending someone, for two
+        years.
+      </Text>
+      <Text style={styles.paragraph}>
+        <Text style={styles.strong}>Suspensions and bans.</Text> We keep a scrambled
+        version of the person's email address until the suspension or ban ends, so it
+        still applies if they delete their account and sign up again.
+      </Text>
+      <Text style={styles.paragraph}>
+        <Text style={styles.strong}>Deleted accounts.</Text> We keep a scrambled
+        version of your email address for 14 days, which stops the same address
+        signing up again during that time.
+      </Text>
+      <Text style={styles.paragraph}>
+        Backups can hold deleted information for a short time until they are replaced.
       </Text>
 
       <Text style={styles.sectionTitle}>Your choices</Text>
@@ -96,26 +120,26 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         You can edit or delete your listings at any time, update your profile
         details, and block anyone you no longer want to hear from. You can delete
         your account from the Settings screen, which permanently removes your
-        profile, listings, photos, and messages.
+        profile, listings, photos, and messages, apart from the records described
+        under Data retention.
       </Text>
       <Text style={styles.paragraph}>
-        Depending on where you live, you may also have the right to request a copy
-        of the personal information we hold about you, to correct it, or to ask us
-        to delete it. Email us and we will help.
+        You can ask for a copy of the personal information we hold about you, ask us
+        to correct it, or ask us to delete it. Email us and we will help.
       </Text>
 
-      <Text style={styles.sectionTitle}>Children</Text>
+      <Text style={styles.sectionTitle}>Age</Text>
       <Text style={styles.paragraph}>
-        Axis is intended for university students and is not directed at children.
-        We do not knowingly collect personal information from anyone under 13. If
-        you believe a child has created an account, contact us and we will remove
-        it.
+        You must be at least 16 to have an Axis account. We do not knowingly collect
+        personal information from anyone under 16. If you believe someone under 16
+        has created an account, contact us and we will remove it.
       </Text>
 
       <Text style={styles.sectionTitle}>Changes to this policy</Text>
       <Text style={styles.paragraph}>
         If we change how we handle your information, we will update this policy and
-        revise the date above. Significant changes will also be surfaced in the app.
+        revise the date above. We will tell you about significant changes in the app
+        or by email.
       </Text>
 
       <Text style={styles.sectionTitle}>Contact us</Text>
