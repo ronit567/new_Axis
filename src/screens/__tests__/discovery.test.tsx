@@ -135,3 +135,14 @@ it('keeps the category, price and condition controls connected to search', () =>
     categories: undefined, priceMax: undefined, condition: undefined,
   });
 });
+
+it('starts on All and lets a tab jump straight to its category', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  expect(screen.getAllByRole('tab')).toHaveLength(LISTING_CATEGORIES.length + 1);
+  fireEvent.press(screen.getByRole('tab', { name: 'Sports', selected: false }));
+  expect(screen.getByRole('tab', { name: 'Sports', selected: true })).toBeOnTheScreen();
+  expect(screen.getByRole('tab', { name: 'All', selected: false })).toBeOnTheScreen();
+  expect(mockFeed).toHaveBeenCalledWith('Sports');
+  expect(mockFeed).not.toHaveBeenCalledWith('Electronics');
+});

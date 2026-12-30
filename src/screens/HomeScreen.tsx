@@ -19,10 +19,9 @@ import ListingCard from '../components/ListingCard';
 import ListingCardSkeleton from '../components/ListingCardSkeleton';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
-import CategoryChip from '../components/CategoryChip';
+import CategoryTabs from '../components/CategoryTabs';
 import FadeInItem from '../components/FadeInItem';
 import GreetingRow from '../components/GreetingRow';
-import { haptics } from '../lib/haptics';
 import { withGridSpacer, isGridSpacer, GridSpacer } from '../lib/gridSpacer';
 import { useGridColumns } from '../lib/layout';
 import { useSkeletonPulse } from '../hooks/useSkeletonPulse';
@@ -45,7 +44,8 @@ const CATEGORIES = BROWSE_CATEGORIES;
 
 export default function HomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const [activeCategory, setActiveCategory] = useState('All');
+  const [index, setIndex] = useState(0);
+  const activeCategory = CATEGORIES[index];
 
   const { onScroll, hairlineOpacity } = useScrollHairline();
 
@@ -148,25 +148,7 @@ export default function HomeScreen({ navigation }: Props) {
         />
       </LinearGradient>
 
-      {/* Category chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.categoryScroll}
-        contentContainerStyle={styles.categoryRow}
-      >
-        {CATEGORIES.map(cat => (
-          <CategoryChip
-            key={cat}
-            label={cat}
-            active={activeCategory === cat}
-            onPress={() => {
-              haptics.tap();
-              setActiveCategory(cat);
-            }}
-          />
-        ))}
-      </ScrollView>
+      <CategoryTabs index={index} onSelect={setIndex} />
 
       <ScrollHairline opacity={hairlineOpacity} />
       </View>
@@ -213,7 +195,7 @@ export default function HomeScreen({ navigation }: Props) {
               icon="storefront-outline"
               title={`No listings in ${activeCategory} yet.`}
               ctaLabel="Browse all listings"
-              onCta={() => setActiveCategory('All')}
+              onCta={() => setIndex(0)}
             />
           }
           refreshControl={
@@ -248,20 +230,11 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 28,
     paddingBottom: 12,
   },
-  categoryScroll: {
-    flexGrow: 0,
-    marginBottom: 16,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 8,
-  },
   contentArea: {
     flex: 1,
   },
   listContent: {
+    paddingTop: 16,
     paddingHorizontal: 20,
     paddingBottom: FLOATING_TAB_BAR_CLEARANCE,
   },

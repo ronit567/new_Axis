@@ -3,6 +3,7 @@ import { render, fireEvent, screen, act } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import ListingCard from '../ListingCard';
 import CategoryChip from '../CategoryChip';
+import CategoryTabs from '../CategoryTabs';
 import EmptyState from '../EmptyState';
 import AnimatedIconToggle from '../AnimatedIconToggle';
 import PressableScale from '../PressableScale';
@@ -112,6 +113,16 @@ describe('CategoryChip', () => {
     render(<CategoryChip label="Furniture" active={false} onPress={onPress} />);
     fireEvent.press(screen.getByLabelText('Furniture'));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CategoryTabs', () => {
+  it('reports selection and forwards the tapped position', () => {
+    const onSelect = jest.fn();
+    render(<CategoryTabs index={1} onSelect={onSelect} />);
+    expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Furniture'));
+    expect(onSelect).toHaveBeenCalledWith(2);
   });
 });
 
@@ -275,6 +286,10 @@ describe('reduced motion', () => {
     render(<CategoryChip label="Bikes" active onPress={jest.fn()} />);
     await flush();
     expect(screen.getAllByText('Bikes')).toHaveLength(2);
+
+    render(<CategoryTabs index={0} onSelect={jest.fn()} />);
+    await flush();
+    expect(screen.getByText('All')).toBeOnTheScreen();
 
     spy.mockRestore();
   });
