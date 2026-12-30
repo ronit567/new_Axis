@@ -79,18 +79,17 @@ Inbucket (http://localhost:54324), not a real inbox.
 > No storage *files* come across (only bucket definitions), so avatars/listing
 > images render as broken URLs until re-uploaded locally — expected.
 
-## 4. Run the SQL test suites (optional)
+## 4. Run the database tests (optional)
 
 ```bash
-for f in supabase/tests/*.sql; do
-  echo "== $f =="
-  docker exec -i supabase_db_new_Axis \
-    psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < "$f"
-done
+sh scripts/test-database.sh
 ```
 
-Each runs in a transaction and rolls back, leaving no residue; it raises on the
-first failed assertion.
+Runs every suite in `supabase/tests`, then the `report-alert` email tests, and
+stops at the first failed assertion. It is the same script CI runs. Each suite
+is a transaction that rolls back, so your local data is left alone. Pass a
+database URL to use a stack on another port; it has to connect as
+`supabase_admin`. Needs `psql` (`brew install libpq`).
 
 ## Troubleshooting
 
