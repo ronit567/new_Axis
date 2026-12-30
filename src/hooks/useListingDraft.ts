@@ -24,13 +24,37 @@ export function useListingDraft() {
   return { draft, error, retry: () => setAttempt(n => n + 1) }
 }
 
+function listingFields(form: ReturnType<typeof useListingForm>) {
+  const { title, description, price, category, condition, isFree, isTrade, pickup, photos } = form
+  return { title, description, price, category, condition, isFree, isTrade, pickup, photos }
+}
+
+export function useEditClose(form: ReturnType<typeof useListingForm>, saving: boolean) {
+  const navigation = useNavigation()
+  const snapshot = JSON.stringify(listingFields(form))
+  const original = useRef(snapshot)
+  const saved = useRef(false)
+  usePreventRemove(saving || original.current !== snapshot, ({ data }) => {
+    const leave = () => navigation.dispatch(data.action)
+    if (saved.current) return leave()
+    if (saving) return
+    Alert.alert('Discard changes?', 'Your changes have not been saved.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: leave },
+    ])
+  })
+  return () => {
+    saved.current = true
+    navigation.goBack()
+  }
+}
+
 export function useDraftForm(draft: ListingDraft) {
   const navigation = useNavigation()
   const form = useListingForm(draft.initial)
   const busy = useRef(false)
   const done = useRef(false)
-  const { title, description, price, category, condition, isFree, isTrade, pickup, photos } = form
-  const fields = { title, description, price, category, condition, isFree, isTrade, pickup, photos }
+  const fields = listingFields(form)
   const snapshot = JSON.stringify(fields)
   const original = useRef(snapshot)
   const changed = useRef(!!draft.initial)
