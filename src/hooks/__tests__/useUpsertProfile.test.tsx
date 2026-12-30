@@ -77,6 +77,18 @@ describe('useUpsertProfile photo changes', () => {
     },
   );
 
+  it('lets the user retry an explicit removal after a storage failure', async () => {
+    mockRemoveAvatar.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderUpsert();
+    await act(async () => {
+      const remove = () => result.current.mutateAsync({ ...BASE, removePhoto: true });
+      await expect(remove()).rejects.toThrow('Save again');
+      await remove();
+    });
+    expect(mockRemoveAvatar).toHaveBeenCalledTimes(2);
+    expect(mockRemoveAvatar).toHaveBeenLastCalledWith('user-1', BASE.previousAvatar);
+  });
+
   it('lets a newly picked photo win over a removal in the same save', async () => {
     const { result } = renderUpsert();
 

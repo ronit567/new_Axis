@@ -5,6 +5,7 @@ import {
 } from '../repositories/ProfileRepository'
 import { LocalPhoto, StorageRepository } from '../repositories/StorageRepository'
 import { signOut, useAuth } from '../context/AuthContext'
+import { DisplayError } from '../lib/errors'
 import { queryKeys } from './queryKeys'
 
 // Keep the previous object until the profile write is confirmed.
@@ -46,7 +47,11 @@ export function useUpsertProfile() {
       }
       const profile = await ProfileRepository.upsert(user.id, input)
       if ((photo || removePhoto) && previousAvatar && previousAvatar !== input.avatar_url) {
-        await StorageRepository.removeAvatar(user.id, previousAvatar).catch(() => undefined)
+        try {
+          await StorageRepository.removeAvatar(user.id, previousAvatar)
+        } catch {
+          if (!photo) throw new DisplayError('Your profile was saved. Tap Save again to finish removing the photo.')
+        }
       }
       return profile
     },
