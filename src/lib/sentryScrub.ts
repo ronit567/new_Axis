@@ -50,7 +50,11 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.message === 'Request failed' && event.tags?.operation) {
     const { operation, code } = event.tags
-    return { type: event.type, event_id: event.event_id, level: 'error', message: event.message, tags: { operation, code } }
+    const { type, event_id, message, release, dist, environment, platform, timestamp } = event
+    return {
+      type, event_id, message, release, dist, environment, platform, timestamp,
+      level: 'error', tags: { operation, code },
+    }
   }
   const scrubbed: ErrorEvent = { ...event }
 
