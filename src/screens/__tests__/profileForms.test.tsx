@@ -43,7 +43,8 @@ it.each([true, false])('chooses a program and saves profile fields (setup %s)', 
   fireEvent.press(screen.getByLabelText('Program, Ivey HBA'));
   expect(screen.getByLabelText('Close Program')).toBeOnTheScreen();
   fireEvent.press(screen.getByText('Science'));
-  await waitFor(() => expect(screen.queryByLabelText('Close Program')).toBeNull());
+  // The sheet closes on a real animation, which can take over a second on a busy CI runner.
+  await waitFor(() => expect(screen.queryByLabelText('Close Program')).toBeNull(), { timeout: 10000 });
   expect(screen.getByLabelText('Program, Science')).toBeOnTheScreen();
   fireEvent.press(screen.getByText('Grad'));
   fireEvent.changeText(screen.getByPlaceholderText(setup ? /2nd-year/ : /Tell buyers/), ' Hello ');
