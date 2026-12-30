@@ -1,7 +1,7 @@
 // The real screen, draft store and form inside a real navigator.
 import { ImageManipulator } from 'expo-image-manipulator';
 import PhotoCropModal from '../../components/listing/PhotoCropModal';
-import { Alert, PanResponder, Text, View } from 'react-native';
+import { Alert, PanResponder, Text, TextInput, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
@@ -162,4 +162,24 @@ it('uses a friendly message if the device cannot crop a photo', async () => {
   expect(alert).toHaveBeenCalledWith("Couldn't crop photo", expect.stringMatching(/try again/i));
   crop.mockRestore();
   gestures.mockRestore();
+});
+
+it('locks the form from the start of the draft check and unlocks after failure', async () => {
+  await savedPost();
+  let fail!: (reason: Error) => void;
+  (ListingRepository.findOwned as jest.Mock)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+  const { view } = await open();
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect(ListingRepository.create).not.toHaveBeenCalled();
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  for (const field of view.UNSAFE_getAllByType(TextInput)) expect(field.props.editable).toBe(false);
+  const title = view.getByDisplayValue('Desk', { includeHiddenElements: true });
+  fireEvent.changeText(title, 'Changed');
+  expect(title.props.value).toBe('Desk');
+  await act(async () => { fail(new Error('offline')); });
+  expect(view.getByLabelText('Post listing')).toBeEnabled();
+  await type(view, 'Changed');
+  expect(view.getByDisplayValue('Changed')).toBeTruthy();
 });

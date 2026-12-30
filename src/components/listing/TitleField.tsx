@@ -4,6 +4,7 @@ import { COLORS, SIZES } from '../../constants/theme';
 import LockedHint from './LockedHint';
 
 type Props = {
+  editable?: boolean;
   value: string;
   onChange: (title: string) => void;
   // EditListingScreen: title is a scam-vector field — locked once the
@@ -14,7 +15,7 @@ type Props = {
   onLockedPress?: () => void;
 };
 
-export default function TitleField({ value, onChange, locked, onLockedPress }: Props) {
+export default function TitleField({ value, editable = true, onChange, locked, onLockedPress }: Props) {
   return (
     <View>
       <View>
@@ -26,7 +27,7 @@ export default function TitleField({ value, onChange, locked, onLockedPress }: P
           placeholder="What are you selling?"
           placeholderTextColor={COLORS.textMuted}
           returnKeyType="next"
-          editable={!locked}
+          editable={editable && !locked}
         />
         {locked && <Pressable
           style={StyleSheet.absoluteFill}

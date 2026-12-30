@@ -6,6 +6,7 @@ import PressableScale from '../PressableScale';
 // Price/Free/Trade are always low-risk (never review-gated), so this
 // component has no locked variant — unlike the scam-vector field components.
 type Props = {
+  editable?: boolean;
   price: string;
   onPriceChange: (price: string) => void;
   isFree: boolean;
@@ -16,6 +17,7 @@ type Props = {
 
 export default function PriceToggles({
   price,
+  editable = true,
   onPriceChange,
   isFree,
   onToggleFree,
@@ -30,6 +32,7 @@ export default function PriceToggles({
           <Text style={styles.priceDollar}>$</Text>
           <TextInput
             style={styles.priceInput}
+            editable={editable}
             value={price}
             onChangeText={onPriceChange}
             placeholder="0"

@@ -4,11 +4,12 @@ import { COLORS, SIZES } from '../../constants/theme';
 
 // Description is always low-risk (never review-gated) — no locked variant.
 type Props = {
+  editable?: boolean;
   value: string;
   onChange: (description: string) => void;
 };
 
-export default function DescriptionField({ value, onChange }: Props) {
+export default function DescriptionField({ value, editable = true, onChange }: Props) {
   return (
     <View>
       <View style={styles.descHeader}>
@@ -17,6 +18,7 @@ export default function DescriptionField({ value, onChange }: Props) {
       <TextInput
         maxLength={LIMITS.description}
         style={styles.descInput}
+        editable={editable}
         value={value}
         onChangeText={t => onChange(t.slice(0, LIMITS.description))}
         placeholder={
