@@ -37,9 +37,8 @@ export default function CodeInput({ value, onChange, firstInputRef }: Props) {
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         keyboardType="number-pad"
-        maxLength={CODE_LENGTH}
         value={digits}
-        onChangeText={text => onChange(text.replace(/[^0-9]/g, '').padEnd(CODE_LENGTH).split('').map(c => c.trim()))}
+        onChangeText={text => onChange(text.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH).padEnd(CODE_LENGTH).split('').map(c => c.trim()))}
       />
     </View>
   );
