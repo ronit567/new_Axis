@@ -25,21 +25,21 @@ export function useToggleSaved() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
 
-  function patch(listing: Listing, saved: boolean) {
+  function patch(listing: Listing, saved: boolean, confirmed = false) {
     const update = (item: Listing) => item.id === listing.id ? { ...item, saved } : item
     for (const name of ['listings', 'search']) {
       patchQueriesKeepingAge<InfiniteData<ListingsPage, number>>(queryClient,
         { queryKey: [name] }, old => old && ({
           ...old,
           pages: old.pages.map(page => ({ ...page, items: page.items.map(update) })),
-        }),
+        }), confirmed,
       )
     }
     patchQueriesKeepingAge<Listing[]>(queryClient,
-      { queryKey: ['sellerListings'] }, old => old?.map(update),
+      { queryKey: ['sellerListings'] }, old => old?.map(update), confirmed,
     )
     patchQueriesKeepingAge<Listing | null>(queryClient,
-      { queryKey: queryKeys.listing(listing.id), exact: true }, old => old && update(old),
+      { queryKey: queryKeys.listing(listing.id), exact: true }, old => old && update(old), confirmed,
     )
   }
 
@@ -57,14 +57,14 @@ export function useToggleSaved() {
     },
     onSuccess: (_data, listing) => {
       if (!user) return
-      patch(listing, !listing.saved)
+      patch(listing, !listing.saved, true)
       const queryKey = queryKeys.savedListings(user.id)
-      queryClient.setQueryData<Listing[]>(queryKey, old => {
+      patchQueriesKeepingAge<Listing[]>(queryClient, { queryKey, exact: true }, old => {
         if (!old) return undefined
         const others = old.filter(item => item.id !== listing.id)
         return listing.saved ? others : [{ ...listing, saved: true }, ...others]
-      })
-      queryClient.invalidateQueries({ queryKey })
+      }, true)
+      queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false })
     },
   })
 }

@@ -10,10 +10,19 @@ export function patchQueriesKeepingAge<T>(
   queryClient: QueryClient,
   filters: QueryFilters,
   updater: (old: T | undefined) => T | undefined,
+  confirmed = false,
 ): void {
   for (const query of queryClient.getQueryCache().findAll(filters)) {
-    queryClient.setQueryData<T>(query.queryKey, updater, {
+    const apply = () => queryClient.setQueryData<T>(query.queryKey, updater, {
       updatedAt: query.state.dataUpdatedAt,
     })
+    apply()
+    // Only follow the read already in progress. A newer read is authoritative.
+    const pending = query.promise
+    if (confirmed && pending && query.state.fetchStatus !== 'idle') {
+      void pending.then(() => {
+        if (query.promise === pending && queryClient.getQueryCache().get(query.queryHash) === query) apply()
+      }, () => undefined)
+    }
   }
 }
