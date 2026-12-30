@@ -183,3 +183,28 @@ it('locks the form from the start of the draft check and unlocks after failure',
   await type(view, 'Changed');
   expect(view.getByDisplayValue('Changed')).toBeTruthy();
 });
+
+it('keeps a new cover first in the draft, crops the selected photo and restores Add photo below the limit', async () => {
+  const photos = Array.from({ length: 8 }, (_, i) => {
+    const uri = `file:///docs/listing-d1/${i}.jpg`;
+    return { uri, mimeType: null, isLocal: true, original: { uri, width: 400, height: 300 } };
+  });
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: { photos } }));
+  const { view } = await open();
+  expect(view.queryByLabelText('Add photo')).toBeNull();
+  fireEvent.press(view.getByLabelText('Photo 2 of 8'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Move photo 2 earlier')); });
+  const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
+  expect(saved.initial.photos).toEqual([photos[1], photos[0], ...photos.slice(2)]);
+  expect(view.getByRole('button', { name: 'Photo 1 of 8, cover', selected: true })).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Crop photo 1'));
+  expect(view.UNSAFE_getByType(PhotoCropModal).props.photo).toEqual(photos[1].original);
+  fireEvent.press(view.getByLabelText('Cancel crop'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Remove photo 1')); });
+  expect(view.getByLabelText('Add photo')).toBeOnTheScreen();
+  expect(view.getByLabelText('Photo 1 of 7, cover')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Add photo'));
+  expect(alert).toHaveBeenCalledWith('Add photo', 'Choose a source', expect.arrayContaining([
+    expect.objectContaining({ text: 'Camera' }), expect.objectContaining({ text: 'Photo Library' }),
+  ]));
+});

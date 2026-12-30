@@ -131,6 +131,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
               onAdd={form.handleAddPhoto}
               onRemove={form.handleRemovePhoto}
               onCrop={form.handleCropPhoto}
+              onReorder={form.setPhotos}
               maxPhotos={MAX_PHOTOS}
             />
           </View>

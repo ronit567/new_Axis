@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { errorMessage } from '../../lib/errors';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -48,6 +49,7 @@ const MIN_RECT = 48;
 
 export default function PhotoCropModal({ visible, photo, onDone, onCancel }: Props) {
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const [busy, setBusy] = useState(false);
 
   // The workspace is the flexible padded area between header and bottom bar,
@@ -237,7 +239,7 @@ export default function PhotoCropModal({ visible, photo, onDone, onCancel }: Pro
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduced ? 'none' : 'slide'}
       statusBarTranslucent
       onRequestClose={handleCancel}
     >
