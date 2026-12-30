@@ -325,3 +325,15 @@ it('keeps the loading skeleton in the selected grid and announces its category',
   expect(screen.getByRole('progressbar', { name: 'Loading furniture' })).toBeOnTheScreen();
   expect(screen.queryByText('Chair')).toBeNull();
 });
+
+it('closes Filters immediately with Reduce Motion and keeps the selection', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  mount(<SearchScreen navigation={navigation} />);
+  fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'chair');
+  await act(async () => {});
+  fireEvent.press(screen.getByLabelText('Filters'));
+  fireEvent.press(screen.getByText('Good'));
+  fireEvent.press(screen.getByText('Show 1 item'));
+  expect(screen.queryByLabelText('Reset filters')).toBeNull();
+  expect(mockSearch).toHaveBeenLastCalledWith('chair', expect.objectContaining({ condition: 'Good' }));
+});

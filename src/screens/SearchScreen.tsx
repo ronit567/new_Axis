@@ -1,16 +1,14 @@
 import { errorMessage } from '../lib/errors';
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Modal,
   ScrollView,
   ActivityIndicator,
   Animated,
-  Easing,
   Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,7 +16,7 @@ import { NavigationProp } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { COLORS, GRADIENTS, SHADOWS, FONTS, SIZES } from "../constants/theme";
+import { COLORS, GRADIENTS, FONTS, SIZES } from "../constants/theme";
 import { RootStackParamList, Listing, ListingCondition } from "../types";
 import { useSearchListings } from "../hooks/useListings";
 import { useToggleSaved } from "../hooks/useSavedListings";
@@ -29,11 +27,12 @@ import ListingCard from "../components/ListingCard";
 import ListingCardSkeleton from "../components/ListingCardSkeleton";
 import ErrorState from "../components/ErrorState";
 import EmptyState from "../components/EmptyState";
+import BottomSheet from "../components/layout/BottomSheet";
 import PressableScale from "../components/PressableScale";
 import PriceFilter, { PRICE_ANY } from "../components/PriceFilter";
 import { haptics } from "../lib/haptics";
 import { withGridSpacer, isGridSpacer, GridSpacer } from "../lib/gridSpacer";
-import { useGridColumns, SHEET_MAX_WIDTH } from "../lib/layout";
+import { useGridColumns } from "../lib/layout";
 
 import { FLOATING_TAB_BAR_CLEARANCE } from "../components/BottomTabBar";
 import { LISTING_CATEGORIES } from "../constants/categories";
@@ -146,49 +145,16 @@ type ResultsProps = Props & {
 };
 
 function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
-  const insets = useSafeAreaInsets();
-  const [sheetHeight, setSheetHeight] = useState(0);
   const {
     filterMounted, setFilterMounted, selectedCategories, setSelectedCategories,
     condition, setCondition, priceMax, setPriceMax,
   } = filters;
-
-  // Filter sheet: fade the dim overlay in and slide the sheet up from its own
-  // height. The old `Modal animationType="slide"` dragged the dark blur up
-  // with the sheet, which looked heavy — this animates only what should move.
-  const filterAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!filterMounted) return;
-    Animated.timing(filterAnim, {
-      toValue: 1,
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [filterMounted, filterAnim]);
 
   const openFilters = () => {
     Keyboard.dismiss();
     haptics.tap();
     setFilterMounted(true);
   };
-
-  const closeFilters = () => {
-    Animated.timing(filterAnim, {
-      toValue: 0,
-      duration: 180,
-      easing: Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setFilterMounted(false);
-    });
-  };
-
-  const sheetTranslate = filterAnim.interpolate({
-    inputRange: [0, 1],
-    // Fall back to a full-ish offset until the sheet reports its height.
-    outputRange: [sheetHeight || 600, 0],
-  });
 
   const {
     data,
@@ -375,140 +341,108 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
         />
       )}
 
-      {/* Filter Bottom Sheet */}
-      <Modal
+      <BottomSheet
         visible={filterMounted}
-        transparent
-        animationType="none"
-        onRequestClose={closeFilters}
-      >
-        <View style={styles.modalOverlay}>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: filterAnim }]}>
-            <TouchableOpacity
-              style={styles.overlayBg}
-              activeOpacity={1}
-              onPress={closeFilters}
-              accessible={false}
-            />
-          </Animated.View>
-          <Animated.View
-            onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
-            style={[
-              styles.filterSheet,
-              { paddingBottom: Math.max(insets.bottom, 20) },
-              { transform: [{ translateY: sheetTranslate }] },
-            ]}
+        title="Filters"
+        onClose={() => setFilterMounted(false)}
+        action={
+          <TouchableOpacity
+            onPress={() => {
+              haptics.tap();
+              filters.reset();
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="Reset filters"
           >
-            <View style={styles.grabber} />
-
-            {/* Sheet Header */}
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Filters</Text>
-              <TouchableOpacity
+            <Text style={styles.resetText}>Reset</Text>
+          </TouchableOpacity>
+        }
+        footer={
+          <PressableScale
+            style={styles.showResultsBtn}
+            onPress={() => {
+              haptics.impact();
+              setFilterMounted(false);
+            }}
+            scaleTo={0.97}
+            accessibilityRole="button"
+          >
+            <Text style={styles.showResultsText}>
+              {isLoading || isPlaceholderData ? "Searching…"
+                : results.length ? `Show ${itemsLabel}` : "No items"}
+            </Text>
+          </PressableScale>
+        }
+      >
+        {/* Category */}
+        <Text style={styles.filterLabel}>Category</Text>
+        <View style={styles.chipWrap}>
+          {LISTING_CATEGORIES.map((cat) => {
+            const selected = selectedCategories.includes(cat);
+            return (
+              <PressableScale
+                key={cat}
+                style={[
+                  styles.filterChip,
+                  selected ? styles.filterChipActive : null,
+                ]}
                 onPress={() => {
                   haptics.tap();
-                  filters.reset();
+                  toggleCategory(cat);
                 }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityRole="button"
-                accessibilityLabel="Reset filters"
+                accessibilityState={{ selected }}
               >
-                <Text style={styles.resetText}>Reset</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              style={styles.sheetScroll}
-              contentContainerStyle={styles.sheetContent}
-            >
-              {/* Category */}
-              <Text style={styles.filterLabel}>Category</Text>
-              <View style={styles.chipWrap}>
-                {LISTING_CATEGORIES.map((cat) => {
-                  const selected = selectedCategories.includes(cat);
-                  return (
-                    <PressableScale
-                      key={cat}
-                      style={[
-                        styles.filterChip,
-                        selected ? styles.filterChipActive : null,
-                      ]}
-                      onPress={() => {
-                        haptics.tap();
-                        toggleCategory(cat);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          selected ? styles.filterChipTextActive : null,
-                        ]}
-                      >
-                        {cat}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-
-              <View style={styles.price}>
-                <PriceFilter value={priceMax} onChange={setPriceMax} />
-              </View>
-
-              {/* Condition */}
-              <Text style={styles.filterLabel}>Condition</Text>
-              <View style={styles.chipWrap}>
-                {CONDITIONS.map((c) => {
-                  const selected = condition === c;
-                  return (
-                    <PressableScale
-                      key={c}
-                      style={[
-                        styles.filterChip,
-                        selected ? styles.filterChipActive : null,
-                      ]}
-                      onPress={() => {
-                        haptics.tap();
-                        setCondition(c);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          selected ? styles.filterChipTextActive : null,
-                        ]}
-                      >
-                        {c}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </ScrollView>
-
-            {/* CTA */}
-            <PressableScale
-              style={styles.showResultsBtn}
-              onPress={() => {
-                haptics.impact();
-                closeFilters();
-              }}
-              scaleTo={0.97}
-              accessibilityRole="button"
-            >
-              <Text style={styles.showResultsText}>
-                {isLoading || isPlaceholderData ? "Searching…"
-                  : results.length ? `Show ${itemsLabel}` : "No items"}
-              </Text>
-            </PressableScale>
-          </Animated.View>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    selected ? styles.filterChipTextActive : null,
+                  ]}
+                >
+                  {cat}
+                </Text>
+              </PressableScale>
+            );
+          })}
         </View>
-      </Modal>
+
+        <View style={styles.price}>
+          <PriceFilter value={priceMax} onChange={setPriceMax} />
+        </View>
+
+        {/* Condition */}
+        <Text style={styles.filterLabel}>Condition</Text>
+        <View style={styles.chipWrap}>
+          {CONDITIONS.map((c) => {
+            const selected = condition === c;
+            return (
+              <PressableScale
+                key={c}
+                style={[
+                  styles.filterChip,
+                  selected ? styles.filterChipActive : null,
+                ]}
+                onPress={() => {
+                  haptics.tap();
+                  setCondition(c);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    selected ? styles.filterChipTextActive : null,
+                  ]}
+                >
+                  {c}
+                </Text>
+              </PressableScale>
+            );
+          })}
+        </View>
+      </BottomSheet>
     </>
   );
 }
@@ -559,57 +493,11 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     alignItems: "center",
   },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  overlayBg: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: COLORS.overlay,
-  },
-  filterSheet: {
-    // A Modal renders at the window level, outside Screen's reading column, so
-    // the sheet caps and centres itself or it spans a whole iPad
-    // (src/lib/layout.ts). A phone is narrower than the cap and unchanged.
-    width: '100%',
-    maxWidth: SHEET_MAX_WIDTH,
-    alignSelf: 'center',
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: SIZES.borderRadiusXl,
-    borderTopRightRadius: SIZES.borderRadiusXl,
-    borderCurve: 'continuous',
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    maxHeight: "80%",
-    ...SHADOWS.floating,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: COLORS.inputBorder,
-    marginBottom: 14,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  sheetTitle: {
-    fontSize: 20,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-  },
   resetText: {
     fontSize: 14,
     color: COLORS.primary,
     fontWeight: "500",
   },
-  // Full width, so the slider handle's shadow isn't cut off at the edge.
-  sheetScroll: { marginHorizontal: -24 },
-  sheetContent: { paddingHorizontal: 24 },
   filterLabel: {
     fontSize: 15, lineHeight: 20, fontFamily: FONTS.semibold, color: "#121214", marginBottom: 10,
   },
