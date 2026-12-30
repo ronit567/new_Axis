@@ -166,7 +166,9 @@ export function useDeleteConversation() {
     onSuccess: async (_result, { partnerId, listingId }) => {
       if (!user) return
       const inbox = queryKeys.conversations(user.id)
-      await queryClient.cancelQueries({ queryKey: inbox, exact: true })
+      const filter = { queryKey: inbox, exact: true }
+      const refreshing = queryClient.isFetching(filter) > 0
+      await queryClient.cancelQueries(filter)
       // Drop the row locally rather than refetching: the inbox is the screen
       // the user is looking at, and a round trip would leave the row sitting
       // there after they confirmed the delete.
@@ -181,6 +183,7 @@ export function useDeleteConversation() {
               ),
           ),
       )
+      if (refreshing) scheduleInboxRefresh(queryClient, user.id)
       // The thread's own cache is now a view of messages the user has
       // cleared. Removing it means reopening the chat (after a reply brings it
       // back) refetches against the new hide mark instead of rendering the

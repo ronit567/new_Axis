@@ -210,15 +210,17 @@ it.each([
   expect(mark).toHaveBeenCalledTimes(temporary ? 5 : 1);
 });
 
-it.each([false, true])('ignores an older inbox read after deletion (scheduled %p)', async scheduled => {
+it.each([false, true])('refreshes a cancelled inbox read after deletion (scheduled %p)', async scheduled => {
   jest.useFakeTimers();
   const key = queryKeys.conversations('me');
   const thread = { partnerId: 'p', listingId: null };
   client.setQueryData(key, [thread]);
   let finish!: () => void;
+  const incoming = { partnerId: 'new', listingId: null };
   const load = MessageRepository.getConversations as jest.Mock;
-  load.mockResolvedValueOnce([thread]).mockImplementationOnce(() =>
-    new Promise(resolve => { finish = () => resolve([thread]); }));
+  load.mockReset().mockResolvedValueOnce([thread]).mockImplementationOnce(() =>
+    new Promise(resolve => { finish = () => resolve([thread, incoming]); }))
+    .mockResolvedValueOnce([incoming]);
   const view = renderHook(() => ({ inbox: useConversations(), remove: useDeleteConversation() }), { wrapper });
   await act(async () => { await jest.advanceTimersByTimeAsync(10); });
   if (scheduled) {
@@ -232,6 +234,8 @@ it.each([false, true])('ignores an older inbox read after deletion (scheduled %p
   expect(client.getQueryData(key)).toEqual([]);
   await act(async () => { finish(); await jest.advanceTimersByTimeAsync(100); });
   expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => { await jest.advanceTimersByTimeAsync(700); });
+  expect(client.getQueryData(key)).toEqual([incoming]);
 });
 
 it('removes only the hidden thread’s failed messages when deleting it', async () => {
