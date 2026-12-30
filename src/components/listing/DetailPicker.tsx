@@ -23,10 +23,10 @@ type Props = {
   onChange: (choice: string) => void;
   locked?: boolean;
   onLockedPress?: () => void;
-  disabled?: boolean;
+  editable?: boolean;
 };
 
-export default function DetailPicker({ label, value, onChange, locked, onLockedPress, disabled }: Props) {
+export default function DetailPicker({ label, value, onChange, locked, onLockedPress, editable = true }: Props) {
   const [open, setOpen] = useState(false);
   const display = value.trim() || 'Choose';
   const close = () => {
@@ -39,7 +39,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
       <PressableScale
         style={styles.row}
         scaleTo={0.98}
-        disabled={disabled}
+        disabled={!editable}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${display}`}
         accessibilityHint={locked ? 'Requires review to change' : undefined}
@@ -57,7 +57,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
       {locked && <LockedHint label={`${label} requires review to change`} />}
       <BottomSheet
         title={label}
-        visible={open && !locked && !disabled}
+        visible={open && !locked && editable}
         onClose={close}
         action={label === 'Pickup' ? (
           <PressableScale onPress={close} accessibilityRole="button" hitSlop={10}>
@@ -67,6 +67,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
       >
         {label === 'Pickup' && (
           <TextInput
+            editable={editable}
             style={fieldStyles.input}
             value={value}
             onChangeText={onChange}

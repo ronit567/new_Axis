@@ -9,6 +9,7 @@ import PressableScale from '../PressableScale';
 import LockedHint from './LockedHint';
 
 type Props = {
+  editable?: boolean;
   photos: EditablePhoto[];
   onAdd: () => void;
   onRemove: (index: number) => void;
@@ -25,7 +26,7 @@ const WIDTH = 104;
 const GAP = 10;
 
 export default function PhotoPicker({
-  photos, onAdd, onRemove, onCrop, onReorder, maxPhotos,
+  editable = true, photos, onAdd, onRemove, onCrop, onReorder, maxPhotos,
   locked, onLockedPress, allowAdd = true, minPhotos = 0,
 }: Props) {
   const gallery = useRef<ScrollView>(null);
@@ -55,6 +56,7 @@ export default function PhotoPicker({
         {canAdd && (
           <PressableScale
             style={styles.tile}
+            disabled={!editable}
             onPress={() => {
               Keyboard.dismiss();
               setSelected(null);
@@ -64,21 +66,25 @@ export default function PhotoPicker({
             accessibilityHint={`${photos.length} of ${maxPhotos} photos. The first photo is the cover.`}
             accessibilityRole="button"
           >
-            <Ionicons name="camera-outline" size={26} color={COLORS.primary} />
-            <Text maxFontSizeMultiplier={1.4} style={styles.add}>Add photo</Text>
+            {({ pressed }) => (
+              <>
+                <Ionicons name={pressed ? 'camera' : 'camera-outline'} size={26} color={COLORS.primary} />
+                <Text maxFontSizeMultiplier={1.4} style={styles.add}>Add photo</Text>
+              </>
+            )}
           </PressableScale>
         )}
         {photos.map((photo, i) => {
           const active = !locked && selected === i;
-          const editable = canRemove || !!onReorder || !!(onCrop && photo.original);
+          const hasActions = canRemove || !!onReorder || !!(onCrop && photo.original);
           return (
             <PressableScale
               key={photo.uri + i}
               style={styles.tile}
-              disabled={!locked && !editable}
-              accessibilityRole={locked || editable ? 'button' : 'image'}
+              disabled={!editable || (!locked && !hasActions)}
+              accessibilityRole={locked || hasActions ? 'button' : 'image'}
               accessibilityLabel={`Photo ${i + 1} of ${photos.length}${i === 0 ? ', cover' : ''}`}
-              accessibilityHint={locked ? 'Requires review to change' : editable ? 'Show photo actions' : undefined}
+              accessibilityHint={locked ? 'Requires review to change' : hasActions ? 'Show photo actions' : undefined}
               accessibilityState={{ selected: active }}
               onPress={() => {
                 if (locked) return onLockedPress?.();
@@ -87,7 +93,7 @@ export default function PhotoPicker({
               }}
             >
               <Image source={{ uri: photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-              {editable && !locked && (
+              {hasActions && !locked && (
                 <View style={styles.more}>
                   <Ionicons name="ellipsis-horizontal" color={COLORS.white} size={16} />
                 </View>
@@ -97,17 +103,17 @@ export default function PhotoPicker({
           );
         })}
       </ScrollView>
-      {selected !== null && !locked && photos[selected] && (
+      {editable && selected !== null && !locked && photos[selected] && (
         <View style={styles.actions}>
           <Text style={styles.position} maxFontSizeMultiplier={1.4} accessibilityLiveRegion="polite">
             {selected === 0 ? 'Cover' : `Photo ${selected + 1}`}
           </Text>
           {onReorder && selected > 0 && (
-            <PhotoAction icon="arrow-back" label={`Move photo ${selected + 1} earlier`}
+            <PhotoAction icon="arrow-back-outline" label={`Move photo ${selected + 1} earlier`}
               onPress={() => move(selected, selected - 1)} />
           )}
           {onReorder && selected < photos.length - 1 && (
-            <PhotoAction icon="arrow-forward" label={`Move photo ${selected + 1} later`}
+            <PhotoAction icon="arrow-forward-outline" label={`Move photo ${selected + 1} later`}
               onPress={() => move(selected, selected + 1)} />
           )}
           {onCrop && photos[selected].original && (
@@ -140,7 +146,9 @@ function PhotoAction({ icon, label, onPress }: {
 }) {
   return (
     <PressableScale style={styles.action} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
-      <Ionicons name={icon} size={22} color={COLORS.ink} />
+      {({ pressed }) => (
+        <Ionicons name={pressed ? icon.replace(/-outline$/, '') as typeof icon : icon} size={22} color={COLORS.ink} />
+      )}
     </PressableScale>
   );
 }

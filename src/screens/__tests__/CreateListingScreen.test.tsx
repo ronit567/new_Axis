@@ -175,6 +175,9 @@ it('locks the form from the start of the draft check and unlocks after failure',
   expect(ListingRepository.create).not.toHaveBeenCalled();
   expect(view.getByLabelText('Post listing')).toBeDisabled();
   for (const field of view.UNSAFE_getAllByType(TextInput)) expect(field.props.editable).toBe(false);
+  for (const label of ['Pickup, Choose', 'Category, Electronics', 'Condition, Like new', 'Add photo']) {
+    expect(view.getByLabelText(label, { includeHiddenElements: true })).toBeDisabled();
+  }
   const title = view.getByDisplayValue('Desk', { includeHiddenElements: true });
   fireEvent.changeText(title, 'Changed');
   expect(title.props.value).toBe('Desk');

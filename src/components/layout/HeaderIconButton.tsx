@@ -39,7 +39,9 @@ export default function HeaderIconButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      <Ionicons name={icon} size={size} color={color} />
+      {({ pressed }) => (
+        <Ionicons name={pressed ? icon.replace(/-outline$/, '') as IoniconsName : icon} size={size} color={color} />
+      )}
     </PressableScale>
   );
 }

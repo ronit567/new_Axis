@@ -226,10 +226,15 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
                 setFilterOpen(true);
               }}
             >
-              {activeFilter !== 'All' && (
-                <Text style={styles.filter} maxFontSizeMultiplier={1.4}>{activeFilter}</Text>
+              {({ pressed }) => (
+                <>
+                  {activeFilter !== 'All' && (
+                    <Text style={styles.filter} maxFontSizeMultiplier={1.4}>{activeFilter}</Text>
+                  )}
+                  <Ionicons name={pressed || activeFilter !== 'All' ? 'filter' : 'filter-outline'}
+                    size={23} color={activeFilter === 'All' ? COLORS.ink : COLORS.primary} />
+                </>
               )}
-              <Ionicons name="filter-outline" size={23} color={activeFilter === 'All' ? COLORS.ink : COLORS.primary} />
             </PressableScale>
           )}
         />

@@ -73,6 +73,7 @@ export default function ListingFields({ form, posting = false, editing, locked, 
     >
       <View style={styles.photos}>
         <PhotoPicker
+          editable={!posting}
           photos={form.photos}
           onAdd={form.handleAddPhoto}
           onRemove={form.handleRemovePhoto}
@@ -114,10 +115,10 @@ export default function ListingFields({ form, posting = false, editing, locked, 
       <View>
         <Text style={fieldStyles.label} accessibilityRole="header">Details</Text>
         <DetailPicker label="Category" value={form.category} onChange={form.setCategory}
-          disabled={posting} locked={locked} onLockedPress={onLockedPress} />
+          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
         <DetailPicker label="Condition" value={form.condition} onChange={form.setCondition}
-          disabled={posting} locked={locked} onLockedPress={onLockedPress} />
-        <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} disabled={posting} />
+          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
+        <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} editable={!posting} />
       </View>
       <View style={styles.field} onLayout={e => layout('description', e.nativeEvent.layout)}>
         <Text style={fieldStyles.label}>Description</Text>
