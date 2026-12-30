@@ -126,7 +126,7 @@ export default function NotificationsScreen({ navigation }: Props) {
 
   const { width, fontScale } = useWindowDimensions();
   const stackAction = width < 354 || fontScale > 1.1;
-  const markAllButton = (
+  const markAllButton = data.some(n => !n.read) && (
     <PressableScale
       style={styles.markAllButton}
       onPress={() => {
@@ -148,9 +148,9 @@ export default function NotificationsScreen({ navigation }: Props) {
         variant="large"
         onBack={() => navigation.goBack()}
         scrollY={scrollY}
-        trailing={stackAction ? undefined : markAllButton}
+        trailing={!stackAction && markAllButton}
       />
-      {stackAction && <View style={styles.stacked}>{markAllButton}</View>}
+      {stackAction && markAllButton && <View style={styles.stacked}>{markAllButton}</View>}
 
       {isLoading ? (
         <View style={styles.body}>

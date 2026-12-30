@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.borderRadius,
     borderCurve: 'continuous',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 12,
     fontSize: SIZES.base,
     color: COLORS.text,
     maxHeight: 120,
