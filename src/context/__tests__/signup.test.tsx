@@ -135,7 +135,7 @@ it('does not reopen the form when signing out of a confirmed registration', asyn
     return { error: null };
   });
   await act(async () => { await result.current.cancelSignup(); });
-  expect(result.current.editSignup).toBeNull();
+  expect(result.current.signupReturn).toBeNull();
   expect(result.current.signup).toBeNull();
 });
 

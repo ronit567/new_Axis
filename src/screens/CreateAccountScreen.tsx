@@ -27,14 +27,14 @@ import { haptics } from '../lib/haptics';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateAccount'>;
 
 export default function CreateAccountScreen({ navigation }: Props) {
-  const { signUp, editSignup, clearSignupForm } = useAuth();
-  const initial = editSignup?.();
+  const { signUp, signupReturn, clearSignupReturn } = useAuth();
+  const initial = signupReturn?.screen === 'CreateAccount' ? signupReturn.form() : undefined;
   const [fullName, setFullName] = useState(initial?.fullName ?? '');
   const [email, setEmail] = useState(initial?.email ?? '');
   const [password, setPassword] = useState(initial?.password ?? '');
   const [confirmPassword, setConfirmPassword] = useState(initial?.password ?? '');
   const [agreed, setAgreed] = useState(!!initial?.password);
-  useEffect(() => { if (editSignup) clearSignupForm(); }, [editSignup, clearSignupForm]);
+  useEffect(() => { if (signupReturn) clearSignupReturn(); }, [signupReturn, clearSignupReturn]);
   const [submitting, setSubmitting] = useState(false);
 
   const passwordsMatch = password === confirmPassword;

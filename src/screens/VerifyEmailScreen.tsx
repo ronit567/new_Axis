@@ -1,3 +1,4 @@
+import { SignupReplyLost } from '../context/useSignup';
 import { errorMessage } from '../lib/errors';
 import { useState, useRef, useEffect } from 'react';
 import {
@@ -58,6 +59,15 @@ export default function VerifyEmailScreen({ route }: Props) {
     try {
       await verifyOtp(email, code.join(''), signup?.needsPassword ? password : undefined);
     } catch (e) {
+      if (e instanceof SignupReplyLost) {
+        Alert.alert('Check your account', e.message, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Forgot password', onPress: () => {
+            void cancelSignup('recover').catch(error => Alert.alert("Couldn't close sign-up", errorMessage(error)));
+          } },
+        ]);
+        return;
+      }
       Alert.alert(
         'Verification failed',
         errorMessage(e, 'Please try again.'),

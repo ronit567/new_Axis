@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
+import { DisplayError } from '../lib/errors'
+import { isRetryableError } from '../lib/retryPolicy'
 import { isPasswordAcceptable } from '../lib/password'
 import { supabase } from '../lib/supabase'
 import { signOut } from '../providers/QueryProvider'
@@ -25,8 +27,19 @@ export async function discardStoredSignup() {
 }
 
 type Registration = { email: string; fullName?: string }
-export type SignupForm = Registration & { password?: string }
+type SignupForm = Registration & { password?: string }
+export type SignupReturn =
+  | { screen: 'CreateAccount'; form: () => SignupForm }
+  | { screen: 'ForgotPassword'; email: string }
+
+export class SignupReplyLost extends DisplayError {
+  constructor() {
+    super('Your email address may already be confirmed. Use Forgot password to set a new password.')
+  }
+}
+
 type Pending = SignupForm & {
+  unansweredCode?: string
   session?: Session
   passwordSet?: boolean
   nameSet?: boolean
@@ -55,8 +68,8 @@ export async function readSignup(): Promise<Registration | null> {
 export function useSignup(admit: (session: Session) => void) {
   const current = useRef<Pending | null>(null)
   const running = useRef(false)
-  const [editSignup, setEditSignup] = useState<(() => SignupForm) | null>(null)
-  const clearSignupForm = useCallback(() => setEditSignup(null), [])
+  const [signupReturn, setSignupReturn] = useState<SignupReturn | null>(null)
+  const clearSignupReturn = useCallback(() => setSignupReturn(null), [])
   const [signup, setSignup] = useState<SignupState | null>(null)
 
   const publish = useCallback((pending: Pending | null) => {
@@ -88,7 +101,7 @@ export function useSignup(admit: (session: Session) => void) {
     return true
   }, [publish])
 
-  const cancelSignup = useCallback(async () => {
+  const cancelSignup = useCallback(async (action?: 'recover') => {
     if (running.current) return
     const pending = current.current
     const confirmed = !!pending?.session
@@ -97,7 +110,9 @@ export function useSignup(admit: (session: Session) => void) {
     if (pending && !confirmed) {
       // Only the mounted form consumes this in-memory copy, never navigation.
       const { email, fullName, password } = pending
-      setEditSignup(() => () => ({ email, fullName, password }))
+      setSignupReturn(action === 'recover'
+        ? { screen: 'ForgotPassword', email }
+        : { screen: 'CreateAccount', form: () => ({ email, fullName, password }) })
     }
     publish(null)
   }, [publish])
@@ -113,10 +128,20 @@ export function useSignup(admit: (session: Session) => void) {
         throw new Error('Enter a password to continue.')
       }
       if (!pending.session) {
-        const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' })
-        if (error) throw error
-        if (!data.session || !matches(email, data.session)) throw new Error('Please verify your email again.')
-        pending.session = data.session
+        try {
+          const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' })
+          if (error) throw error
+          if (!data.session || !matches(email, data.session)) throw new Error('Please verify your email again.')
+          pending.session = data.session
+          pending.unansweredCode = undefined
+        } catch (error) {
+          const code = (error as { code?: string } | null)?.code
+          if (pending.unansweredCode === token && (code === 'otp_expired' || code === 'otp_used')) {
+            throw new SignupReplyLost()
+          }
+          pending.unansweredCode = isRetryableError(error) ? token : undefined
+          throw error
+        }
         publish(pending)
       }
       if (!pending.passwordSet && password) {
@@ -149,5 +174,5 @@ export function useSignup(admit: (session: Session) => void) {
     }
   }, [admit, publish])
 
-  return { signup, begin, hold, cancelSignup, verifyOtp, editSignup, clearSignupForm }
+  return { signup, begin, hold, cancelSignup, verifyOtp, signupReturn, clearSignupReturn }
 }

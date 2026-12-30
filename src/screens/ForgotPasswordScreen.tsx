@@ -1,5 +1,5 @@
 import { errorMessage } from '../lib/errors';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -22,8 +22,9 @@ import HeaderIconButton from '../components/layout/HeaderIconButton';
 type Props = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
 
 export default function ForgotPasswordScreen({ navigation }: Props) {
-  const { requestPasswordReset, user } = useAuth();
-  const [enteredEmail, setEmail] = useState('');
+  const { requestPasswordReset, user, signupReturn, clearSignupReturn } = useAuth();
+  const [enteredEmail, setEmail] = useState(signupReturn?.screen === 'ForgotPassword' ? signupReturn.email : '');
+  useEffect(() => { if (signupReturn) clearSignupReturn(); }, [signupReturn, clearSignupReturn]);
   const email = user ? user.email ?? '' : enteredEmail;
   const [submitting, setSubmitting] = useState(false);
 

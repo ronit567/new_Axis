@@ -72,7 +72,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading, signup, editSignup, restoreFailed, retryRestore, continueSignedOut } = useAuth();
+  const { isSignedIn, isGuest, loading, signup, signupReturn, restoreFailed, retryRestore, continueSignedOut } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -82,8 +82,8 @@ function RootNavigator() {
   } = useCurrentProfile();
 
   useEffect(() => {
-    if (editSignup && !signup && !isSignedIn) navigationRef.navigate('CreateAccount');
-  }, [editSignup, signup, isSignedIn]);
+    if (signupReturn && !signup && !isSignedIn) navigationRef.navigate(signupReturn.screen);
+  }, [signupReturn, signup, isSignedIn]);
 
   // Gate here rather than in AuthProvider so the provider tree (and
   // NavigationContainer) stays mounted while the session/profile are loading.
