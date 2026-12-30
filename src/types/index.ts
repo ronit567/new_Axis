@@ -222,9 +222,7 @@ export type RootStackParamList = {
   ManageListings: undefined;
   Settings: undefined;
   Main: undefined;
-  // showFilters opens the screen with the filter sheet already up (the Home
-  // header's filter button) instead of the keyboard-focused search state.
-  Search: { showFilters?: boolean } | undefined;
+  Saved: undefined;
   ListingDetail: { listingId: string };
   SellerProfile: { seller: SellerProfile };
   CreateListing: undefined;

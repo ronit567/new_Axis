@@ -1,11 +1,12 @@
-import { useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurTargetView } from 'expo-blur';
 import BottomTabBar, { TabName } from '../components/BottomTabBar';
 import { COLORS } from '../constants/theme';
 import HomeScreen from './HomeScreen';
-import SavedScreen from './SavedScreen';
+import SearchScreen from './SearchScreen';
 import MessagesScreen from './MessagesScreen';
 import ProfileScreen from './ProfileScreen';
 import SignInRequired from '../components/SignInRequired';
@@ -52,11 +53,10 @@ function isViewingChatWith(partnerId: string | null, listingId: string | null): 
 }
 
 export default function MainScreen({ navigation }: Props) {
+  const contentRef = useRef<View>(null);
   const [activeTab, setActiveTab] = useState<TabName>('Home');
   const banner = useNotificationBanner();
-  // A guest (Guideline 5.1.1(v)) gets the real Home feed, and on the three
-  // account-based tabs an explanation with a way to sign in. The realtime and
-  // unread hooks below need a user id, so for a guest they do nothing.
+  // Home and Search are public. The inbox and profile need an account.
   const { isGuest } = useAuth();
   const requireAccount = useAccountGate(navigation);
   const signIn = () => navigation.navigate('SignIn');
@@ -85,19 +85,8 @@ export default function MainScreen({ navigation }: Props) {
   // across the session.
   const unreadTotal = useUnreadConversationCount();
 
-  const renderGuestTab = (tab: Exclude<TabName, 'Home' | 'Create'>) => {
+  const renderGuestTab = (tab: 'Messages' | 'Profile') => {
     switch (tab) {
-      case 'Saved':
-        return (
-          <SignInRequired
-            title="Saved"
-            icon="heart-outline"
-            heading="Keep the things you like"
-            body="Sign in to save listings and come back to them here."
-            onSignIn={signIn}
-            onCreateAccount={createAccount}
-          />
-        );
       case 'Messages':
         return (
           <SignInRequired
@@ -129,19 +118,14 @@ export default function MainScreen({ navigation }: Props) {
   };
 
   const renderContent = () => {
-    if (isGuest && activeTab !== 'Home' && activeTab !== 'Create') {
+    if (isGuest && (activeTab === 'Messages' || activeTab === 'Profile')) {
       return renderGuestTab(activeTab);
     }
     switch (activeTab) {
       case 'Home':
         return <HomeScreen navigation={navigation} />;
-      case 'Saved':
-        return (
-          <SavedScreen
-            navigation={navigation}
-            onBrowseListings={() => setActiveTab('Home')}
-          />
-        );
+      case 'Search':
+        return <SearchScreen navigation={navigation} />;
       case 'Messages':
         return (
           <MessagesScreen
@@ -168,8 +152,13 @@ export default function MainScreen({ navigation }: Props) {
   // above `content` instead of taking flow space beneath it.
   return (
     <View style={styles.container}>
-      <View style={styles.content}>{renderContent()}</View>
-      <BottomTabBar activeTab={activeTab} onTabPress={handleTabPress} messagesBadge={unreadTotal} />
+      <BlurTargetView ref={contentRef} style={styles.content}>{renderContent()}</BlurTargetView>
+      <BottomTabBar
+        blurTarget={contentRef}
+        activeTab={activeTab}
+        onTabPress={handleTabPress}
+        messagesBadge={unreadTotal}
+      />
     </View>
   );
 }
@@ -177,7 +166,7 @@ export default function MainScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.surfaceAlt,
+    backgroundColor: COLORS.white,
   },
   content: {
     flex: 1,

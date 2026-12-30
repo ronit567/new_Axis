@@ -19,8 +19,7 @@ type LegalLinks = {
 };
 
 type Props = {
-  // The tab's own large title, so a guest's Saved/Messages/Profile keep the
-  // header a signed-in user sees there.
+  onBack?: () => void;
   title: string;
   icon: IoniconsName;
   heading: string;
@@ -39,6 +38,7 @@ type Props = {
  */
 export default function SignInRequired({
   title,
+  onBack,
   icon,
   heading,
   body,
@@ -47,8 +47,8 @@ export default function SignInRequired({
   legal,
 }: Props) {
   return (
-    <Screen>
-      <ScreenHeader variant="large" title={title} />
+    <Screen background="surface">
+      <ScreenHeader variant={onBack ? 'compact' : 'large'} title={title} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.iconCircle}>

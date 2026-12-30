@@ -2,9 +2,7 @@ import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
-  TouchableOpacity,
   Animated,
   ScrollView,
   RefreshControl,
@@ -12,10 +10,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationProp } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { COLORS, GRADIENTS, SHADOWS, FONTS } from '../constants/theme';
+import { COLORS, GRADIENTS } from '../constants/theme';
 import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
 import { listingGridStyles } from '../components/listingGridStyles';
 import ListingCard from '../components/ListingCard';
@@ -51,15 +48,6 @@ export default function HomeScreen({ navigation }: Props) {
   const [activeCategory, setActiveCategory] = useState('All');
 
   const { onScroll, hairlineOpacity } = useScrollHairline();
-
-  // Hand-rolled search transition (the Search route uses animation: 'none').
-  // Home navigates immediately and Search mounts with the exact same header
-  // geometry — greeting expanded, full-width bar, no side buttons — then
-  // collapses the greeting and grows the buttons in on its own timeline. So
-  // the whole entrance (swipe-up + buttons appearing) runs at once on Search.
-  const openSearch = (showFilters?: boolean) => {
-    navigation.navigate('Search', showFilters ? { showFilters } : undefined);
-  };
 
   const category = activeCategory === 'All' ? undefined : activeCategory;
   const {
@@ -128,26 +116,6 @@ export default function HomeScreen({ navigation }: Props) {
 
   const keyExtractor = useCallback((item: Listing | GridSpacer) => item.id, []);
 
-  const ListHeader = (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>For you</Text>
-      {/* Was a bare TouchableOpacity with no onPress — it rendered as a live
-          control but did nothing on tap. Routed to Search, which is the
-          browse-everything surface this label promises. */}
-      <TouchableOpacity
-        onPress={() => {
-          haptics.tap();
-          openSearch();
-        }}
-        hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-        accessibilityRole="button"
-        accessibilityLabel="See all listings"
-      >
-        <Text style={styles.seeAll}>See all</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   const ListFooter = isError ? (
     <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
   ) : isFetchingNextPage ? (
@@ -167,32 +135,17 @@ export default function HomeScreen({ navigation }: Props) {
       {/* Purple curved header */}
       <LinearGradient
         colors={GRADIENTS.primaryRadiant}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.purpleHeader, { paddingTop: insets.top + 8 }]}
+        start={{ x: 0.4, y: 0 }}
+        end={{ x: 0.6, y: 1 }}
+        style={[styles.purpleHeader, { paddingTop: insets.top }]}
       >
         <GreetingRow
-          avatarUrl={profile?.avatarUrl}
-          initials={profile?.initials ?? ''}
+          onSavedPress={() => navigation.navigate('Saved')}
           firstName={firstName}
           unreadCount={unreadNotifications}
           onBellPress={() => navigation.navigate('Notifications')}
           onSignInPress={isGuest ? () => navigation.navigate('SignIn') : undefined}
         />
-
-        {/* Search Bar — filters live inside Search, not here. */}
-        <View style={styles.searchRow}>
-          <TouchableOpacity
-            style={styles.searchBar}
-            onPress={() => openSearch()}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Search listings"
-          >
-            <Ionicons name="search-outline" size={17} color={COLORS.textMuted} />
-            <Text style={styles.searchPlaceholder}>Search textbooks, furniture...</Text>
-          </TouchableOpacity>
-        </View>
       </LinearGradient>
 
       {/* Category chips */}
@@ -221,7 +174,6 @@ export default function HomeScreen({ navigation }: Props) {
       {/* Content: loading skeleton / error / listing grid */}
       {isLoading ? (
         <ScrollView style={styles.contentArea} contentContainerStyle={styles.listContent}>
-          {ListHeader}
           {[0, 1, 2].map(rowIndex => (
             <View key={rowIndex} style={styles.row}>
               {/* One skeleton per column, so the real grid lands in the same
@@ -255,7 +207,6 @@ export default function HomeScreen({ navigation }: Props) {
           onScroll={onScroll}
           scrollEventThrottle={16}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={listings.length > 0 ? ListHeader : null}
           ListFooterComponent={ListFooter}
           ListEmptyComponent={
             <EmptyState
@@ -284,7 +235,7 @@ export default function HomeScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: COLORS.surfaceAlt,
+    backgroundColor: COLORS.white,
   },
   headerBlock: {
     // Relative anchor for the absolutely-positioned scroll hairline; adds no
@@ -295,32 +246,7 @@ const styles = StyleSheet.create({
   purpleHeader: {
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
-    borderCurve: 'continuous',
-    paddingBottom: 18,
-    ...SHADOWS.floating,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    gap: 10,
-  },
-  searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    paddingHorizontal: 16,
-    height: 48,
-    gap: 8,
-    ...SHADOWS.card,
-  },
-  searchPlaceholder: {
-    flex: 1,
-    color: COLORS.textMuted,
-    fontSize: 14,
+    paddingBottom: 12,
   },
   categoryScroll: {
     flexGrow: 0,
@@ -331,22 +257,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     gap: 8,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-  },
-  seeAll: {
-    fontSize: 13,
-    color: COLORS.primary,
-    fontWeight: '500',
   },
   contentArea: {
     flex: 1,
