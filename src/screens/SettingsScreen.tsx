@@ -160,7 +160,7 @@ export default function SettingsScreen({ navigation }: Props) {
         visible={deleteModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={closeDeleteModal}
+        onRequestClose={() => !deleteAccount.isPending && closeDeleteModal()}
       >
         {/* Keyboard-aware, because the dialog asks you to type. As a plain View
             the "Type DELETE" field and both buttons sat centred on screen, and
@@ -216,6 +216,7 @@ export default function SettingsScreen({ navigation }: Props) {
 
             <PressableScale
               style={styles.cancelButton}
+              disabled={deleteAccount.isPending}
               onPress={() => {
                 haptics.tap();
                 closeDeleteModal();
