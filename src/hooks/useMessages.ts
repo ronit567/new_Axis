@@ -231,7 +231,8 @@ export function useReadReceipts(
   const { user } = useAuth()
   const client = useQueryClient()
   const [active, setActive] = useState(AppState.currentState === 'active')
-  const acknowledged = useRef(new Set<string>())
+  const settled = useRef(new Set<string>())
+  const deferred = useRef(new Set<string>())
   const visible = useRef(false)
   useEffect(() => {
     visible.current = active && focused
@@ -242,7 +243,7 @@ export function useReadReceipts(
     return () => { visible.current = false; subscription.remove() }
   }, [active, focused])
 
-  const { mutate, isPending, isError, variables } = useMutation({
+  const { mutate, isPending } = useMutation({
     mutationKey: ['markConversationRead'],
     retry: (count, error) => visible.current && count < 3 && isRetryableError(error),
     retryDelay: attempt => retryDelayMs(attempt),
@@ -254,10 +255,18 @@ export function useReadReceipts(
       await MessageRepository.markConversationRead(partnerId, user.id, listingId, unread.map(m => m.id))
       return true
     },
+    onError: (error, unread) => {
+      // Only temporary failures get a new attempt on the next visit.
+      if (isRetryableError(error)) {
+        if (visible.current) unread.forEach(m => deferred.current.add(m.id))
+      } else {
+        unread.forEach(m => settled.current.add(m.id))
+      }
+    },
     onSuccess: (saved, unread) => {
       if (!user || !saved || !visible.current) return
       const ids = new Set(unread.map(m => m.id))
-      ids.forEach(id => acknowledged.current.add(id))
+      ids.forEach(id => settled.current.add(id))
       const readAt = new Date().toISOString()
       client.setQueryData<Message[]>(queryKeys.messages(partnerId, listingId), old =>
         old?.map(m => ids.has(m.id) && !m.readAt ? { ...m, readAt } : m))
@@ -274,13 +283,15 @@ export function useReadReceipts(
     },
   })
   useEffect(() => {
-    if (!user || !focused || !active || isPending) return
-    const unread = messages.filter(m => m.receiverId === user.id && !m.readAt && !acknowledged.current.has(m.id))
-    if (!unread.length) return
-    // A failed batch stays settled until there are new messages to acknowledge.
-    if (isError && variables && unread.every(m => variables.some(sent => sent.id === m.id))) return
-    mutate(unread)
-  }, [user?.id, messages, active, focused, isPending, isError, variables, mutate])
+    if (!focused || !active) {
+      deferred.current.clear()
+      return
+    }
+    if (!user || isPending) return
+    const unread = messages.filter(m => m.receiverId === user.id && !m.readAt &&
+      !settled.current.has(m.id) && !deferred.current.has(m.id))
+    if (unread.length) mutate(unread)
+  }, [user?.id, messages, active, focused, isPending, mutate])
 }
 
 export function useComposer(partnerId: string, listingId: string | null) {

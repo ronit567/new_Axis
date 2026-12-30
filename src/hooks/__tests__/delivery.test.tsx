@@ -175,3 +175,35 @@ it('polls the bell and notification list only while active without a notificatio
   expect(refresh).toHaveBeenCalledTimes(2);
   AppState.currentState = active;
 });
+
+it.each([
+  ['foreground', true], ['focus', true], ['foreground', false], ['focus', false],
+] as const)('reconsiders receipts on %s only for temporary errors (temporary %p)', async (event, temporary) => {
+  jest.useFakeTimers();
+  const before = AppState.currentState;
+  AppState.currentState = 'active';
+  let emit!: (state: 'active' | 'background') => void;
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    emit = listener as typeof emit;
+    return { remove: jest.fn() };
+  });
+  const failure = temporary ? new Error('Network request failed') : { code: '42501' };
+  const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockRejectedValue(failure);
+  const unread = [{ ...row('a'), senderId: 'p', receiverId: 'me' }];
+  const view = renderHook((focused: boolean) => useReadReceipts('p', null, unread, focused),
+    { wrapper, initialProps: true });
+  await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
+  expect(mark).toHaveBeenCalledTimes(temporary ? 4 : 1);
+  mark.mockResolvedValue(undefined);
+  if (event === 'foreground') {
+    act(() => emit('background'));
+    act(() => emit('active'));
+  } else {
+    view.rerender(false);
+    view.rerender(true);
+  }
+  await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
+  view.unmount();
+  AppState.currentState = before;
+  expect(mark).toHaveBeenCalledTimes(temporary ? 5 : 1);
+});
