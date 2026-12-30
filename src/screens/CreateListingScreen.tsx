@@ -35,8 +35,18 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CreateListing'>;
 
 export default function CreateListingScreen({ navigation }: Props) {
   const { draft, error, retry } = useListingDraft();
-  if (error) return <ErrorState message={error} onRetry={retry} />;
-  if (!draft) return <ActivityIndicator />;
+  if (!draft) return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <ScreenHeader
+        title="New listing"
+        onBack={() => navigation.goBack()}
+        backIcon="close"
+        backAccessibilityLabel="Close"
+        bordered
+      />
+      {error ? <ErrorState message={error} onRetry={retry} /> : <ActivityIndicator />}
+    </SafeAreaView>
+  );
   return <CreateForm navigation={navigation} draft={draft} />;
 }
 
