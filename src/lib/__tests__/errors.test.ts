@@ -16,3 +16,15 @@ it('keeps technical details out of messages and arbitrary values out of codes', 
   expect(operationCode({ code: 'private@example.org' })).toBe('unknown');
   expect(operationCode({ name: 'AbortError' })).toBeNull();
 });
+
+it('explains a removed listing without exposing other foreign key details', () => {
+  const message = 'This listing is no longer available.';
+  expect(errorMessage({ code: '23503', message })).toBe(message);
+  expect(errorMessage({ code: '23503', message: 'Key (listing_id) is not present in table listings' })).toBe('Please try again.');
+});
+
+it('gives a suspended account a support contact', () => {
+  expect(errorMessage({ code: 'user_banned', message: 'User is banned' })).toBe(
+    'This account is suspended. Email axis.app@outlook.com if you think this is a mistake.',
+  );
+});

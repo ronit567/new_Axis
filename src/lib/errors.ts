@@ -16,6 +16,10 @@ export class DisplayError extends Error {}
 
 export function errorMessage(error: unknown, fallback = 'Please try again.'): string {
   const { message, name, code } = fields(error)
+  if (code === 'user_banned') {
+    return 'This account is suspended. Email axis.app@outlook.com if you think this is a mistake.'
+  }
+  if (code === '23503') return message === 'This listing is no longer available.' ? message : fallback
   if (error instanceof DisplayError) return error.message
   if ([message, name, code].some(value => typeof value === 'string' && offline.test(value))) {
     return 'Check your connection and try again.'
