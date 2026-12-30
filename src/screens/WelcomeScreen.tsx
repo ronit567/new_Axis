@@ -42,7 +42,7 @@ export default function WelcomeScreen({ navigation }: Props) {
   });
 
   return (
-    <Screen background="none" statusBar="light" fullWidth>
+    <Screen background="none" statusBar="light" edges={[]} fullWidth>
       <LinearGradient
         colors={GRADIENTS.primaryRadiant}
         start={{ x: 0.3, y: 0 }}
