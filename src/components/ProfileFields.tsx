@@ -56,7 +56,7 @@ export default function ProfileFields({
         )}
       </PressableScale>
       <InputField label="Full name" value={name} maxLength={LIMITS.name} onChangeText={setName}
-        placeholder={setup ? 'Ronit Sharma' : 'Your name'} autoCapitalize="words" />
+        placeholder="First and last name" autoCapitalize="words" />
 
       <Text style={fieldStyles.label}>Program</Text>
       <PressableScale

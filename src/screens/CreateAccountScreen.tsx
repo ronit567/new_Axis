@@ -99,14 +99,14 @@ export default function CreateAccountScreen({ navigation }: Props) {
               value={fullName}
               maxLength={LIMITS.name}
               onChangeText={setFullName}
-              placeholder="Ronit Sharma"
+              placeholder="First and last name"
               autoCapitalize="words"
             />
             <InputField
               label="Western email"
               value={email}
               onChangeText={setEmail}
-              placeholder="rsharma42@uwo.ca"
+              placeholder="userid@uwo.ca"
               keyboardType="email-address"
               hint={
                 email.length > 4

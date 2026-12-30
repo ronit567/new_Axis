@@ -74,7 +74,7 @@ export default function SignInScreen({ navigation }: Props) {
               label="Western email"
               value={email}
               onChangeText={setEmail}
-              placeholder="yourname@uwo.ca"
+              placeholder="userid@uwo.ca"
               keyboardType="email-address"
             />
             <InputField
