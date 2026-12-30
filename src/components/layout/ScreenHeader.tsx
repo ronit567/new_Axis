@@ -7,9 +7,6 @@ import HeaderIconButton from './HeaderIconButton';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 type Props = {
-  // Optional so a screen can keep the shared header geometry without a
-  // redundant label — Profile's identity is the avatar and name below it, and
-  // stamping "Profile" above them would say nothing twice.
   title?: string;
   // `large` is the root-tab treatment (a destination you arrived at);
   // `compact` is the pushed-screen treatment (somewhere you drilled into and
@@ -66,6 +63,7 @@ export default function ScreenHeader({
         {onBack ? (
           <HeaderIconButton
             icon={backIcon}
+            plain={isLarge}
             onPress={onBack}
             accessibilityLabel={backAccessibilityLabel}
             color={COLORS.text}

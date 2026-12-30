@@ -7,6 +7,7 @@ export const COLORS = {
   white: '#FFFFFF',
   surface: '#FFFFFF',
   field: '#F3F3F5',
+  avatar: '#E8E0F2',
   ink: '#121214',
   inkSecondary: '#6C6C74',
   separator: '#E9E9EC',

@@ -1,7 +1,8 @@
-import { AccessibilityInfo, Alert, Animated, Dimensions, FlatList } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, Dimensions, FlatList, Share } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LISTING_CATEGORIES } from '../../constants/categories';
+import { gridColumnsFor } from '../../lib/layout';
 import HomeScreen from '../HomeScreen';
 import ListingCardSkeleton from '../../components/ListingCardSkeleton';
 import ProfileScreen from '../ProfileScreen';
@@ -43,7 +44,7 @@ jest.mock('../../hooks/useSavedListings', () => ({
 const navigate = jest.fn();
 const goBack = jest.fn();
 const navigation = { navigate, goBack } as never;
-const item = { id: '1', title: 'Chair', price: 45, thumbUrls: [], status: 'active' };
+const item = { id: '1', title: 'Chair', price: 45, saved: false, thumbUrls: [], status: 'active', postedAgo: '3h ago' };
 const results = { data: { pages: [{ items: [item] }] } };
 
 function mount(ui: React.ReactElement) {
@@ -283,10 +284,10 @@ it.each([[320, 2], [820, 3], [1024, 4], [1366, 5]])(
   'uses the live %ipt width with large type and pads short rows to %i columns',
   (width, columns) => {
     jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 844, scale: 2, fontScale: 2 });
-    const checkRows = () => {
+    const checkRows = (count = columns) => {
       for (const list of screen.UNSAFE_getAllByType(FlatList)) {
-        expect(list.props.numColumns).toBe(columns);
-        expect(list.props.data).toHaveLength(columns);
+        expect(list.props.numColumns).toBe(count);
+        expect(list.props.data).toHaveLength(count);
         expect(list.props.columnWrapperStyle).toMatchObject({ gap: 12, marginBottom: 24 });
       }
     };
@@ -308,11 +309,13 @@ it.each([[320, 2], [820, 3], [1024, 4], [1366, 5]])(
       navigation={navigation}
       route={{ key: 'seller', name: 'SellerProfile', params: { seller: mockProfile } }}
     />);
-    checkRows();
+    const profileColumns = gridColumnsFor(Math.min(width, 720));
+    checkRows(profileColumns);
     seller.unmount();
 
     mount(<ProfileScreen navigation={navigation} />);
-    expect(screen.getByLabelText('Chair')).toHaveStyle({ width: (Math.min(width, 720) - 56) / 3 });
+    checkRows(profileColumns);
+    expect(screen.getByText('Chair')).toBeOnTheScreen();
   },
 );
 
@@ -336,4 +339,60 @@ it('closes Filters immediately with Reduce Motion and keeps the selection', asyn
   fireEvent.press(screen.getByText('Show 1 item'));
   expect(screen.queryByLabelText('Reset filters')).toBeNull();
   expect(mockSearch).toHaveBeenLastCalledWith('chair', expect.objectContaining({ condition: 'Good' }));
+});
+
+it('shows the real sold count, listing status and profile actions without a save button on my cards', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction' });
+  mockSaved.mockReturnValue({ data: [item, { ...item, id: '2', title: 'Bike', status: 'sold', soldFor: 32 }] });
+  mount(<ProfileScreen navigation={navigation} />);
+  expect(screen.getByRole('header', { name: 'Profile' })).toBeOnTheScreen();
+  expect(screen.getByText('Engineering · Year 2')).toBeOnTheScreen();
+  expect(screen.getByText('Joined 2026-09-01 · 1 sold')).toBeOnTheScreen();
+  expect(screen.getByText('Active · 3h')).toBeOnTheScreen();
+  expect(screen.getByText('Sold')).toBeOnTheScreen();
+  expect(screen.getByText('$32')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Save listing')).toBeNull();
+  fireEvent.press(screen.getByText('Bike'));
+  expect(navigate).toHaveBeenCalledWith('ListingDetail', { listingId: '2' });
+  for (const [label, route] of [['Settings', 'Settings'], ['Edit profile', 'EditProfile'], ['Manage listings', 'ManageListings']]) {
+    fireEvent.press(screen.getByLabelText(label));
+    expect(navigate).toHaveBeenLastCalledWith(route);
+  }
+  await act(async () => { fireEvent.press(screen.getByLabelText('Share profile')); });
+  expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('Maya Chen') });
+});
+
+it('shows the seller bio, skips missing details and messages about the originating item', () => {
+  const seller = { ...mockProfile, bio: 'Moving in April.', program: '', joinedDate: '', verified: false };
+  const chat = { partnerId: seller.id, partner: seller, listingId: 'chair', listingTitle: 'Chair' };
+  mount(<SellerProfileScreen navigation={navigation}
+    route={{ key: 'seller', name: 'SellerProfile', params: { seller, chat } }} />);
+  expect(screen.getByText('Moving in April.')).toBeOnTheScreen();
+  expect(screen.getByText('Year 2')).toBeOnTheScreen();
+  expect(screen.queryByText(/Joined|0 sold/)).toBeNull();
+  expect(screen.queryByLabelText('Verified student')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Save listing'));
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ id: item.id }));
+  fireEvent.press(screen.getByLabelText('Message seller'));
+  expect(navigate).toHaveBeenCalledWith('Chat', chat);
+  fireEvent.press(screen.getByLabelText('Report or block'));
+  expect(screen.getByText(/Block Maya/)).toBeOnTheScreen();
+});
+
+it('returns to an existing chat from the seller profile', () => {
+  mount(<SellerProfileScreen navigation={navigation}
+    route={{ key: 'seller', name: 'SellerProfile', params: { seller: mockProfile, fromChat: true } }} />);
+  fireEvent.press(screen.getByLabelText('Message seller'));
+  expect(goBack).toHaveBeenCalledTimes(1);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each(['within an hour', '', '2 days'])('keeps seller details factual with reply time %s', replyTime => {
+  const seller = { ...mockProfile, stats: { ...mockProfile.stats, sold: 4, replyTime } };
+  mount(<SellerProfileScreen navigation={navigation}
+    route={{ key: 'seller', name: 'SellerProfile', params: { seller } }} />);
+  expect(screen.getByText('Joined 2026-09-01 · 4 sold')).toBeOnTheScreen();
+  expect(screen.queryByText('Fast replier')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Verified student'));
+  expect(screen.getByText('Verified student')).toBeOnTheScreen();
 });

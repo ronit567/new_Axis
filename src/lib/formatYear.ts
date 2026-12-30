@@ -8,3 +8,7 @@ import type { YearOfStudy } from '../types';
 export function formatYearOfStudy(year: YearOfStudy): string {
   return year === 'Grad' ? 'Grad' : `Year ${year}`;
 }
+
+export function studyLine({ program, year }: { program: string; year: YearOfStudy }) {
+  return [program?.trim(), year && formatYearOfStudy(year)].filter(Boolean).join(' · ');
+}

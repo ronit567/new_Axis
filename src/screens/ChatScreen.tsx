@@ -258,7 +258,7 @@ export default function ChatScreen({ navigation, route }: Props) {
               // profile (blocked/deleted) — no profile page to open then.
               if (!partnerProfile) return;
               haptics.tap();
-              navigation.navigate('SellerProfile', { seller: partnerProfile });
+              navigation.navigate('SellerProfile', { seller: partnerProfile, fromChat: true });
             }}
             scaleTo={0.97}
             accessibilityRole="button"

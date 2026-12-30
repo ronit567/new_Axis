@@ -221,7 +221,11 @@ export type RootStackParamList = {
   Main: undefined;
   Saved: undefined;
   ListingDetail: { listingId: string };
-  SellerProfile: { seller: SellerProfile };
+  SellerProfile: {
+    seller: SellerProfile;
+    chat?: RootStackParamList['Chat'];
+    fromChat?: boolean;
+  };
   CreateListing: undefined;
   EditListing: { listingId: string };
   Messages: undefined;

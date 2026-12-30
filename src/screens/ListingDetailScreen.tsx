@@ -219,26 +219,21 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     ]);
   };
 
-  // Both bottom-bar actions open the same thread; the offer shortcut just seeds
-  // the composer with a template so negotiating happens over chat.
+  const chat = seller ? {
+    listingId: listing.id,
+    partnerId: seller.id,
+    partner: sellerToContact(seller),
+    listingTitle: listing.title,
+    listingPrice: listing.price,
+    listingIsFree: listing.isFree,
+    listingIsTrade: listing.isTrade,
+    listingThumbUrl: listing.thumbUrls[0],
+  } : undefined;
+
   const openChat = (draftMessage?: string) => {
     haptics.impact();
-    // Gate first: a guest has no seller either, and should hear why.
-    if (!requireAccount('message') || !seller) return;
-    navigation.navigate('Chat', {
-      listingId: listing.id,
-      partnerId: seller.id,
-      partner: sellerToContact(seller),
-      listingTitle: listing.title,
-      listingPrice: listing.price,
-      listingIsFree: listing.isFree,
-      listingIsTrade: listing.isTrade,
-      listingThumbUrl: listing.thumbUrls[0],
-      draftMessage,
-      // Fresh each tap so re-targeting an already-mounted Chat re-seeds the
-      // composer even when the draft string is identical to last time.
-      draftNonce: Date.now(),
-    });
+    if (!requireAccount('message') || !chat) return;
+    navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
   };
 
   // Parallax: the hero lags at half scroll speed, and on downward overscroll it
@@ -421,7 +416,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 style={[styles.sellerCard, !sellerProfile && styles.sellerCardLoading]}
                 onPress={() => {
                   haptics.tap();
-                  if (sellerProfile) navigation.navigate('SellerProfile', { seller: sellerProfile });
+                  if (sellerProfile) navigation.navigate('SellerProfile', { seller: sellerProfile, chat });
                 }}
                 disabled={!sellerProfile}
                 scaleTo={0.98}
