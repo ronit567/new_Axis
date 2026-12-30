@@ -26,8 +26,8 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         are part of the Western community.
         As you use Axis we also store the listings you post (titles, prices,
         photos, and descriptions), the messages you send, your profile details
-        such as your program, year, photo and bio, the items you save or view,
-        and any reports you file, including the reason and note you give.
+        such as your program, year, photo and bio, the items you save, and any
+        reports you file, including the reason and note you give.
       </Text>
       <Text style={styles.paragraph}>
         You can browse listings without an account, and we ask guests for no
@@ -91,9 +91,9 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
       </Text>
       <Text style={styles.paragraph}>
         <Text style={styles.strong}>Reports.</Text> When someone files a report, we
-        save a copy of what was reported: the listing or profile, its photos, up to
-        100 recent messages between the two people, and both people's names and email
-        addresses. Only our team can see it. We delete it 180 days after the report
+        save a copy of the reported person's profile and any related listing,
+        including their photos, up to 100 recent messages between the two people, and
+        both people's names and email addresses. Only our team can see it. We delete it 180 days after the report
         is closed. Until then it is kept even if the listing or account is deleted.
       </Text>
       <Text style={styles.paragraph}>

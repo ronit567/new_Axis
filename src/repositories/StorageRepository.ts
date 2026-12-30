@@ -260,6 +260,22 @@ export const StorageRepository = {
     return path
   },
 
+  // Everything this person uploaded, before their account goes. Deleting through
+  // the Storage API is what removes the files themselves: delete_own_account()
+  // only removes their rows (0047). Best-effort, so it can never block a
+  // deletion; the RPC still makes anything left unreachable.
+  async deleteAllPhotos(userId: string): Promise<void> {
+    const sweep = async (bucket: string, folder: string): Promise<void> => {
+      const { data } = await supabase.storage.from(bucket).list(folder, { limit: 1000 })
+      // The API lists a folder as an entry with no id.
+      const files = (data ?? []).filter(entry => entry.id).map(entry => `${folder}/${entry.name}`)
+      const folders = (data ?? []).filter(entry => !entry.id)
+      if (files.length > 0) await supabase.storage.from(bucket).remove(files)
+      for (const { name } of folders) await sweep(bucket, `${folder}/${name}`)
+    }
+    await Promise.allSettled([sweep(LISTING_IMAGES_BUCKET, userId), sweep(AVATARS_BUCKET, userId)])
+  },
+
   async removeAvatar(userId: string, path: string): Promise<void> {
     if (!path.startsWith(userId + '/') || !/^[\w.-]+\.jpg$/.test(path.slice(userId.length + 1))) return
     const { error } = await supabase.storage.from(AVATARS_BUCKET).remove([path])
