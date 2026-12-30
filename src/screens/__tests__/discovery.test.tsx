@@ -139,7 +139,9 @@ it('keeps the category, price and condition controls connected to search', () =>
   fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'chair');
   fireEvent.press(screen.getByLabelText('Filters'));
   fireEvent.press(screen.getByText('Furniture'));
-  fireEvent.press(screen.getByLabelText('Decrease maximum price'));
+  fireEvent(screen.getByLabelText('Maximum price'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'decrement' },
+  });
   fireEvent.press(screen.getByText('Good'));
   expect(mockSearch).toHaveBeenLastCalledWith('chair', {
     categories: ['Furniture'], priceMax: 490, condition: 'Good',

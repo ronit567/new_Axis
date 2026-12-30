@@ -30,6 +30,7 @@ import ListingCardSkeleton from "../components/ListingCardSkeleton";
 import ErrorState from "../components/ErrorState";
 import EmptyState from "../components/EmptyState";
 import PressableScale from "../components/PressableScale";
+import PriceFilter, { PRICE_ANY } from "../components/PriceFilter";
 import { haptics } from "../lib/haptics";
 import { withGridSpacer, isGridSpacer, GridSpacer } from "../lib/gridSpacer";
 import { useGridColumns, SHEET_MAX_WIDTH } from "../lib/layout";
@@ -40,21 +41,17 @@ import { CATEGORY_ICONS } from "../constants/categoryIcons";
 
 type Props = { navigation: NavigationProp<RootStackParamList> };
 
-const CONDITIONS = ["Like new", "Good", "Fair", "Any"];
-// The price slider's upper bound doubles as "no cap" — nothing is listed
-// above it, so treating it as a sentinel keeps the filter omitted rather
-// than passing a max that happens to include everything anyway.
-const PRICE_MAX_CAP = 500;
+const CONDITIONS = ["Any", "Like new", "Good", "Fair"];
 
 function useFilters() {
   const [filterMounted, setFilterMounted] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [condition, setCondition] = useState("Any");
-  const [priceMax, setPriceMax] = useState(PRICE_MAX_CAP);
+  const [priceMax, setPriceMax] = useState(PRICE_ANY);
   const reset = () => {
     setSelectedCategories([]);
     setCondition("Any");
-    setPriceMax(PRICE_MAX_CAP);
+    setPriceMax(PRICE_ANY);
   };
   return {
     filterMounted, setFilterMounted, selectedCategories, setSelectedCategories,
@@ -67,7 +64,7 @@ export default function SearchScreen({ navigation }: Props) {
   const [query, setQuery] = useState("");
   const filters = useFilters();
   const browsing = !query.trim() && !filters.filterMounted && !filters.selectedCategories.length
-    && filters.condition === "Any" && filters.priceMax === PRICE_MAX_CAP;
+    && filters.condition === "Any" && filters.priceMax === PRICE_ANY;
 
   return (
     <View style={styles.safe}>
@@ -205,7 +202,7 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
     isFetchingNextPage,
   } = useSearchListings(query, {
     categories: selectedCategories.length > 0 ? selectedCategories : undefined,
-    priceMax: priceMax < PRICE_MAX_CAP ? priceMax : undefined,
+    priceMax: priceMax < PRICE_ANY ? priceMax : undefined,
     condition: condition === "Any" ? undefined : (condition as ListingCondition),
   });
   // `mutate` is stable across renders; the object useMutation returns is not.
@@ -239,8 +236,8 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
       label: cat,
       onRemove: () => toggleCategory(cat),
     })),
-    ...(priceMax < PRICE_MAX_CAP
-      ? [{ key: "price", label: `≤ $${priceMax}`, onRemove: () => setPriceMax(PRICE_MAX_CAP) }]
+    ...(priceMax < PRICE_ANY
+      ? [{ key: "price", label: `Up to $${priceMax}`, onRemove: () => setPriceMax(PRICE_ANY) }]
       : []),
     ...(condition !== "Any"
       ? [{ key: "condition", label: condition, onRemove: () => setCondition("Any") }]
@@ -256,7 +253,8 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
   // Search is offset-paginated (see useSearchListings), so hasNextPage means
   // there's at least one more page beyond what's loaded — say "N+" rather
   // than implying results.length is the exact total match count.
-  const resultsCountLabel = hasNextPage ? `${results.length}+` : `${results.length}`;
+  const itemsLabel = `${results.length}${hasNextPage ? "+" : ""} ${
+    results.length === 1 && !hasNextPage ? "item" : "items"}`;
 
   // Stable so the memoized ListingCard cells don't re-render on each keystroke.
   const keyExtractor = useCallback((item: Listing | GridSpacer) => item.id, []);
@@ -292,7 +290,7 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
       <View style={styles.resultsRow}>
         <Text style={styles.resultsCount} maxFontSizeMultiplier={1.5}>
           {isLoading || isPlaceholderData ? "Searching…" :
-            `${resultsCountLabel} ${resultsCountLabel === "1" ? "item" : "items"}`}
+            itemsLabel}
         </Text>
         <PressableScale
           style={styles.filterBtn}
@@ -419,7 +417,11 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetContent}
+            >
               {/* Category */}
               <Text style={styles.filterLabel}>Category</Text>
               <View style={styles.chipWrap}>
@@ -436,7 +438,6 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
                         haptics.tap();
                         toggleCategory(cat);
                       }}
-                      scaleTo={0.94}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                     >
@@ -453,80 +454,33 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
                 })}
               </View>
 
-              {/* Price Range — the track is display-only (not draggable); the
-                  fill/thumb mirror the +/− buttons' value so the visual can't
-                  drift from the real filter. */}
-              <Text style={styles.filterLabel}>Price</Text>
-              <View style={styles.priceRow}>
-                <Text style={styles.priceLabel}>$0</Text>
-                <Text style={styles.priceLabel}>${priceMax}</Text>
-              </View>
-              <View style={styles.sliderTrack}>
-                <View
-                  style={[
-                    styles.sliderFill,
-                    { width: `${(priceMax / PRICE_MAX_CAP) * 100}%` },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.sliderThumb,
-                    { left: `${(priceMax / PRICE_MAX_CAP) * 100}%` },
-                  ]}
-                />
-              </View>
-              <View style={styles.priceAdjustRow}>
-                <PressableScale
-                  style={styles.priceBtn}
-                  onPress={() => {
-                    haptics.tap();
-                    setPriceMax((m) => Math.max(10, m - 10));
-                  }}
-                  scaleTo={0.9}
-                  accessibilityRole="button"
-                  accessibilityLabel="Decrease maximum price"
-                >
-                  <Text style={styles.priceBtnText}>−</Text>
-                </PressableScale>
-                <Text style={styles.priceDisplay}>${priceMax}</Text>
-                <PressableScale
-                  style={styles.priceBtn}
-                  onPress={() => {
-                    haptics.tap();
-                    setPriceMax((m) => Math.min(PRICE_MAX_CAP, m + 10));
-                  }}
-                  scaleTo={0.9}
-                  accessibilityRole="button"
-                  accessibilityLabel="Increase maximum price"
-                >
-                  <Text style={styles.priceBtnText}>+</Text>
-                </PressableScale>
+              <View style={styles.price}>
+                <PriceFilter value={priceMax} onChange={setPriceMax} />
               </View>
 
               {/* Condition */}
               <Text style={styles.filterLabel}>Condition</Text>
-              <View style={styles.conditionRow}>
+              <View style={styles.chipWrap}>
                 {CONDITIONS.map((c) => {
                   const selected = condition === c;
                   return (
                     <PressableScale
                       key={c}
                       style={[
-                        styles.conditionBtn,
-                        selected ? styles.conditionBtnActive : null,
+                        styles.filterChip,
+                        selected ? styles.filterChipActive : null,
                       ]}
                       onPress={() => {
                         haptics.tap();
                         setCondition(c);
                       }}
-                      scaleTo={0.96}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                     >
                       <Text
                         style={[
-                          styles.conditionText,
-                          selected ? styles.conditionTextActive : null,
+                          styles.filterChipText,
+                          selected ? styles.filterChipTextActive : null,
                         ]}
                       >
                         {c}
@@ -548,7 +502,8 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
               accessibilityRole="button"
             >
               <Text style={styles.showResultsText}>
-                Show {resultsCountLabel} results
+                {isLoading || isPlaceholderData ? "Searching…"
+                  : results.length ? `Show ${itemsLabel}` : "No items"}
               </Text>
             </PressableScale>
           </Animated.View>
@@ -652,140 +607,21 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: "500",
   },
+  // Full width, so the slider handle's shadow isn't cut off at the edge.
+  sheetScroll: { marginHorizontal: -24 },
+  sheetContent: { paddingHorizontal: 24 },
   filterLabel: {
-    fontSize: 14,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-    marginBottom: 10,
-    marginTop: 4,
+    fontSize: 15, lineHeight: 20, fontFamily: FONTS.semibold, color: "#121214", marginBottom: 10,
   },
-  chipWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 20,
-  },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 26 },
   filterChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: SIZES.borderRadiusLg,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    backgroundColor: COLORS.white,
+    minHeight: 40, justifyContent: "center", paddingHorizontal: 15, paddingVertical: 9,
+    borderRadius: 12, borderCurve: "continuous", backgroundColor: "#F2F2F5",
   },
-  filterChipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  filterChipText: {
-    fontSize: 13,
-    color: COLORS.text,
-    fontWeight: "500",
-  },
-  filterChipTextActive: {
-    color: COLORS.white,
-    fontWeight: "600",
-  },
-  priceRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  priceLabel: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    fontVariant: ["tabular-nums"],
-  },
-  sliderTrack: {
-    height: 4,
-    backgroundColor: COLORS.inputBorder,
-    borderRadius: 2,
-    marginBottom: 8,
-    position: "relative",
-    justifyContent: "center",
-  },
-  sliderFill: {
-    position: "absolute",
-    left: 0,
-    height: 4,
-    backgroundColor: COLORS.primary,
-    borderRadius: 2,
-  },
-  sliderThumb: {
-    position: "absolute",
-    // Centered on the end of the fill (left % is set inline from priceMax).
-    marginLeft: -9,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: COLORS.primary,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 3,
-    marginTop: -7,
-  },
-  priceAdjustRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 20,
-    marginBottom: 20,
-  },
-  priceBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  priceBtnText: {
-    fontSize: 18,
-    color: COLORS.text,
-    lineHeight: 22,
-  },
-  priceDisplay: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-    minWidth: 60,
-    textAlign: "center",
-    fontVariant: ["tabular-nums"],
-  },
-  conditionRow: {
-    flexWrap: "wrap",
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 24,
-  },
-  conditionBtn: {
-    flexGrow: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    borderRadius: SIZES.borderRadius,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    alignItems: "center",
-    backgroundColor: COLORS.white,
-  },
-  conditionBtnActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  conditionText: {
-    fontSize: 13,
-    color: COLORS.text,
-    fontWeight: "500",
-  },
-  conditionTextActive: {
-    color: COLORS.white,
-    fontWeight: "600",
-  },
+  filterChipActive: { backgroundColor: COLORS.primary },
+  filterChipText: { fontSize: 15, lineHeight: 20, color: "#121214" },
+  filterChipTextActive: { color: COLORS.white, fontWeight: "600" },
+  price: { marginBottom: 18 },
   showResultsBtn: {
     backgroundColor: COLORS.primary,
     borderRadius: SIZES.borderRadius,
@@ -794,7 +630,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,
-    ...SHADOWS.brand,
   },
   showResultsText: {
     color: COLORS.white,
