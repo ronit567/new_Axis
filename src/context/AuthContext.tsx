@@ -9,6 +9,7 @@ import React, {
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { setViewer, signOut } from '../providers/QueryProvider';
+import { readSignup, useSignup, type SignupState } from './useSignup';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -44,7 +45,11 @@ type AuthContextValue = {
   canBrowse: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName?: string) => Promise<SignUpResult>;
-  verifyOtp: (email: string, token: string) => Promise<void>;
+  verifyOtp: (email: string, token: string, password?: string) => Promise<void>;
+  signup: SignupState | null;
+  cancelSignup: () => Promise<void>;
+  restoreFailed: boolean;
+  retryRestore: () => void;
   resend: (email: string) => Promise<void>;
   /** Emails a recovery code. Silent on unknown addresses — see below. */
   requestPasswordReset: (email: string) => Promise<void>;
@@ -85,11 +90,6 @@ export async function signUp(
   // identities array is empty and no confirmation email is sent.
   if (data.user && data.user.identities?.length === 0) return 'exists';
   return 'verify';
-}
-
-async function verifyOtp(email: string, token: string): Promise<void> {
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' });
-  if (error) throw error;
 }
 
 async function resend(email: string): Promise<void> {
@@ -134,32 +134,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [guest, setGuest] = useState(false);
   const browseAsGuest = useCallback(() => setGuest(true), []);
 
+  const [attempt, setAttempt] = useState(0);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const retryRestore = useCallback(() => {
+    setLoading(true);
+    setRestoreFailed(false);
+    setAttempt(n => n + 1);
+  }, []);
+  const apply = useCallback((next: Session | null) => {
+    setViewer(next?.user.id ?? null);
+    if (next) setGuest(false);
+    setSession(next);
+  }, []);
+  const { signup, begin, hold, cancelSignup, verifyOtp } = useSignup(apply);
+  const register = useCallback(async (email: string, password: string, fullName?: string) => {
+    const result = await signUp(email, password, fullName);
+    if (result === 'verify') await begin(email, password, fullName);
+    return result;
+  }, [begin]);
+
   useEffect(() => {
     let active = true;
-    let changed = false;
-    function apply(next: Session | null) {
-      if (!active) return;
-      setViewer(next?.user.id ?? null);
-      if (next) setGuest(false);
-      setSession(next);
-    }
+    let ready = false;
+    let latest: Session | null | undefined;
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!active || event === 'INITIAL_SESSION') return;
+      if (!ready) latest = next;
+      else if (!hold(next)) apply(next);
+    });
 
-    restoreSession(() => supabase.auth.getSession())
-      .then(restored => { if (!changed) apply(restored); })
-      .catch(() => { if (!changed) apply(null); })
+    Promise.all([readSignup(), restoreSession(() => supabase.auth.getSession())])
+      .then(([pending, restored]) => {
+        if (!active) return;
+        const next = latest === undefined ? restored : latest;
+        ready = true;
+        if (!hold(next, pending)) apply(next);
+      })
+      .catch(() => { if (active) setRestoreFailed(true); })
       .finally(() => { if (active) setLoading(false); });
 
-    const { data } = supabase.auth.onAuthStateChange((event, next) => {
-      if (event === 'INITIAL_SESSION') return;
-      changed = true;
-      apply(next);
-    });
     return () => {
       active = false;
       data.subscription.unsubscribe();
       setViewer(null);
     };
-  }, []);
+  }, [apply, hold, attempt]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -171,7 +190,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       browseAsGuest,
       canBrowse: !!session || guest,
       signIn,
-      signUp,
+      signUp: register,
+      signup,
+      cancelSignup,
+      restoreFailed,
+      retryRestore,
       verifyOtp,
       resend,
       requestPasswordReset: email => requestPasswordReset(session ? session.user.email ?? '' : email),
@@ -179,7 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       signOut,
     }),
-    [session, loading, guest, browseAsGuest],
+    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, restoreFailed, retryRestore],
   );
 
   return (

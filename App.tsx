@@ -69,7 +69,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading } = useAuth();
+  const { isSignedIn, isGuest, loading, signup, restoreFailed, retryRestore } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -82,6 +82,10 @@ function RootNavigator() {
   // NavigationContainer) stays mounted while the session/profile are loading.
   if (loading || (isSignedIn && profileLoading)) {
     return <ActivitySpinner size="large" style={{ flex: 1 }} />;
+  }
+
+  if (restoreFailed) {
+    return <ErrorState message="Couldn't restore your account." onRetry={retryRestore} />;
   }
 
   // A failed fetch leaves `profile` as `undefined`, not `null` — treat that
@@ -113,7 +117,6 @@ function RootNavigator() {
     <>
       <Stack.Screen name="SignIn" component={SignInScreen} />
       <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
-      <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
     </>
@@ -152,7 +155,13 @@ function RootNavigator() {
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: pushAnimation }}
     >
-      {isGuest ? (
+      {signup ? (
+        <Stack.Screen
+          name="VerifyEmail"
+          component={VerifyEmailScreen}
+          initialParams={{ email: signup.email }}
+        />
+      ) : isGuest ? (
         // Guest browsing (App Review Guideline 5.1.1(v)): the feed, search and
         // listing detail, which 0053 lets anon read. Everything account-based
         // either isn't registered here or asks the guest to sign in first

@@ -15,6 +15,8 @@ import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES, FONTS } from '../constants/theme';
+import InputField from '../components/InputField';
+import { isPasswordAcceptable, PASSWORD_HINT } from '../lib/password';
 import PrimaryButton from '../components/PrimaryButton';
 import StepHeader from '../components/StepHeader';
 import CodeInput, { emptyCode, isCodeFilled } from '../components/CodeInput';
@@ -26,13 +28,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'VerifyEmail'>;
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
-export default function VerifyEmailScreen({ navigation, route }: Props) {
-  const { verifyOtp, resend } = useAuth();
-  // No fallback address here on purpose. This screen both verifies and
-  // resends against `email`, so a placeholder would send a real person's code
-  // to a stranger's inbox and fail verification with a confusing error. The
-  // route param is required, and CreateAccountScreen always passes it.
+export default function VerifyEmailScreen({ route }: Props) {
+  const { verifyOtp, resend, signup, cancelSignup } = useAuth();
   const email = route.params.email;
+  const confirmed = signup?.confirmed;
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [code, setCode] = useState<string[]>(emptyCode());
   const [countdown, setCountdown] = useState(RESEND_COOLDOWN_SECONDS);
   const [submitting, setSubmitting] = useState(false);
@@ -46,14 +47,16 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
     }
   }, [countdown]);
 
-  // A successful verifyOtp establishes a session; RootNavigator then swaps to
-  // the signed-in stack automatically, so there is no manual navigation here.
+  const cancel = () => {
+    if (submitting || resending) return;
+    void cancelSignup().catch(e => Alert.alert("Couldn't close sign-up", errorMessage(e)));
+  };
   const handleVerify = async () => {
     if (!isFilled || submitting) return;
     haptics.impact();
     setSubmitting(true);
     try {
-      await verifyOtp(email, code.join(''));
+      await verifyOtp(email, code.join(''), signup?.needsPassword ? password : undefined);
     } catch (e) {
       Alert.alert(
         'Verification failed',
@@ -82,7 +85,8 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
     }
   };
 
-  const isFilled = isCodeFilled(code);
+  const isFilled = (confirmed || isCodeFilled(code)) &&
+    (!signup?.needsPassword || (isPasswordAcceptable(password) && password === confirmPassword));
   const formattedTime = `${Math.floor(countdown / 60)}:${String(countdown % 60).padStart(2, '0')}`;
 
   return (
@@ -96,7 +100,7 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <StepHeader currentStep={2} totalSteps={3} onBack={() => navigation.goBack()} />
+          <StepHeader currentStep={2} totalSteps={3} onBack={cancel} />
 
           <Text style={styles.stepLabel}>Step 2 of 3</Text>
 
@@ -104,44 +108,68 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
             <Ionicons name="mail-outline" size={32} color={COLORS.primary} />
           </View>
 
-          <Text style={styles.title}>Check your inbox</Text>
-          <Text style={styles.subtitle}>
-            We sent a 6-digit code to{'\n'}
-            <Text style={styles.emailHighlight}>{email}</Text>
-          </Text>
-
-          <CodeInput value={code} onChange={setCode} firstInputRef={firstBoxRef} />
-
-          <TouchableOpacity
-            style={styles.resendRow}
-            onPress={countdown === 0 ? handleResend : undefined}
-            activeOpacity={countdown === 0 ? 0.7 : 1}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: countdown > 0 }}
-          >
-            <Text style={styles.resendText}>
-              Resend code in{' '}
-              <Text style={[styles.timerText, countdown === 0 ? styles.resendActive : null]}>
-                {countdown === 0 ? 'Resend now' : formattedTime}
+          {confirmed ? (
+            <Text style={styles.title}>Finish setting up your account</Text>
+          ) : (
+            <>
+              <Text style={styles.title}>Check your inbox</Text>
+              <Text style={styles.subtitle}>
+                We sent a 6-digit code to{'\n'}
+                <Text style={styles.emailHighlight}>{email}</Text>
               </Text>
-            </Text>
-          </TouchableOpacity>
+
+              <CodeInput value={code} onChange={setCode} firstInputRef={firstBoxRef} />
+
+              <TouchableOpacity
+                style={styles.resendRow}
+                onPress={!submitting && countdown === 0 ? handleResend : undefined}
+                activeOpacity={countdown === 0 ? 0.7 : 1}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: countdown > 0 }}
+              >
+                <Text style={styles.resendText}>
+                  Resend code in{' '}
+                  <Text style={[styles.timerText, countdown === 0 ? styles.resendActive : null]}>
+                    {countdown === 0 ? 'Resend now' : formattedTime}
+                  </Text>
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {signup?.needsPassword && (
+            <View style={{ width: '100%' }}>
+              <InputField
+                label="Choose a password"
+                secureTextEntry
+                value={password}
+                onChangeText={setPassword}
+                hint={PASSWORD_HINT}
+              />
+              <InputField
+                label="Confirm password"
+                secureTextEntry
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+              />
+            </View>
+          )}
 
           <PrimaryButton
-            title="Verify & continue"
+            title={confirmed ? (signup.needsPassword ? 'Set password' : 'Retry') : 'Verify & continue'}
             onPress={handleVerify}
-            disabled={!isFilled}
+            disabled={!isFilled || resending}
             loading={submitting}
             style={styles.verifyBtn}
           />
 
           <View style={styles.wrongEmailRow}>
-            <Text style={styles.wrongEmailText}>Wrong email? </Text>
+            {!confirmed && <Text style={styles.wrongEmailText}>Wrong email? </Text>}
             <TouchableOpacity
-              onPress={() => navigation.goBack()}
+              onPress={cancel}
               accessibilityRole="button"
             >
-              <Text style={styles.changeLink}>Change it</Text>
+              <Text style={styles.changeLink}>{confirmed ? 'Sign out' : 'Change it'}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

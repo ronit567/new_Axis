@@ -63,11 +63,6 @@ export default function CreateAccountScreen({ navigation }: Props) {
         );
         return;
       }
-      // 'signed-in': the session swap navigates for us — don't push VerifyEmail
-      // onto a stack that's being torn down.
-      if (result === 'verify') {
-        navigation.navigate('VerifyEmail', { email: trimmedEmail });
-      }
     } catch (e) {
       Alert.alert(
         'Sign up failed',
