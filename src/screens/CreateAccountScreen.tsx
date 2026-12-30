@@ -14,7 +14,8 @@ import {
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { COLORS, SIZES } from '../constants/theme';
+import { authStyles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
 import StepHeader from '../components/StepHeader';
@@ -89,7 +90,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
           <StepHeader currentStep={1} totalSteps={3} onBack={() => navigation.goBack()} />
 
           <Text style={styles.stepLabel}>Step 1 of 3</Text>
-          <Text style={styles.title}>Create your account</Text>
+          <Text accessibilityRole="header" style={styles.title}>Create your account</Text>
           <Text style={styles.subtitle}>Use your Western email so we can verify you.</Text>
 
           <View style={styles.form}>
@@ -98,14 +99,14 @@ export default function CreateAccountScreen({ navigation }: Props) {
               value={fullName}
               maxLength={LIMITS.name}
               onChangeText={setFullName}
-              placeholder="Ronit Sharma"
+              placeholder="First and last name"
               autoCapitalize="words"
             />
             <InputField
               label="Western email"
               value={email}
               onChangeText={setEmail}
-              placeholder="rsharma42@uwo.ca"
+              placeholder="userid@uwo.ca"
               keyboardType="email-address"
               hint={
                 email.length > 4
@@ -192,17 +193,17 @@ export default function CreateAccountScreen({ navigation }: Props) {
               onPress={handleContinue}
               disabled={!canContinue}
               loading={submitting}
-              style={styles.continueBtn}
+              style={styles.submit}
             />
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Already have an account? </Text>
+            <Text style={styles.note}>Already have an account? </Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('SignIn')}
               accessibilityRole="button"
             >
-              <Text style={styles.footerLink}>Sign in</Text>
+              <Text style={styles.link}>Sign in</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -212,39 +213,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  stepLabel: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    marginBottom: 6,
-    fontWeight: '500',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: SIZES.base,
-    lineHeight: 21,
-    color: COLORS.textSecondary,
-    marginBottom: 28,
-  },
-  form: {
-    flex: 1,
-  },
+  ...authStyles,
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -272,29 +241,8 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     flex: 1,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
     lineHeight: 18,
-  },
-  link: {
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  continueBtn: {
-    marginTop: 4,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 32,
-  },
-  footerText: {
-    color: COLORS.textSecondary,
-    fontSize: SIZES.md,
-  },
-  footerLink: {
-    color: COLORS.primary,
-    fontSize: SIZES.md,
-    fontWeight: '600',
   },
 });

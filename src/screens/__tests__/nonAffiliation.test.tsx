@@ -1,7 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import WelcomeScreen from '../WelcomeScreen';
+import CommunityGuidelinesScreen from '../CommunityGuidelinesScreen';
+import PrivacyPolicyScreen from '../PrivacyPolicyScreen';
 import TermsOfServiceScreen from '../TermsOfServiceScreen';
 
 // Axis names Western University throughout sign-up. App Review (Guidelines
@@ -14,7 +16,8 @@ jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ browseAsGuest: jest.fn() }),
 }));
 
-const navigation = { navigate: jest.fn(), goBack: jest.fn() } as never;
+const goBack = jest.fn();
+const navigation = { navigate: jest.fn(), goBack } as never;
 
 function renderScreen(ui: React.ReactElement) {
   return render(
@@ -42,4 +45,17 @@ describe('Western non-affiliation', () => {
       screen.getByText(/not affiliated with, endorsed by,\s+sponsored by, or operated by Western University/),
     ).toBeOnTheScreen();
   });
+});
+
+it.each([
+  ['Privacy policy', <PrivacyPolicyScreen navigation={navigation} route={{} as never} />],
+  ['Terms of service', <TermsOfServiceScreen navigation={navigation} route={{} as never} />],
+  ['Community guidelines', <CommunityGuidelinesScreen navigation={navigation} route={{} as never} />],
+] as const)('announces %s as the page heading and keeps a back action', (name, page) => {
+  goBack.mockClear();
+  renderScreen(page);
+  expect(screen.getByRole('header', { name })).toBeOnTheScreen();
+  expect(screen.getByText(/^Last updated:/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Go back'));
+  expect(goBack).toHaveBeenCalledTimes(1);
 });

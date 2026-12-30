@@ -47,10 +47,11 @@ export default function BlockedUsersScreen({ navigation }: Props) {
       <Avatar
         url={item.avatarUrl}
         initials={item.initials}
-        color={item.avatarColor}
+        color={COLORS.primarySoft}
+        textStyle={styles.initials}
         size={44}
       />
-      <Text style={styles.name} numberOfLines={1}>
+      <Text style={styles.name} numberOfLines={2}>
         {item.name}
       </Text>
       <PressableScale
@@ -61,14 +62,14 @@ export default function BlockedUsersScreen({ navigation }: Props) {
         accessibilityRole="button"
         accessibilityLabel={`Unblock ${item.name}`}
       >
-        <Text style={styles.unblockText}>Unblock</Text>
+        <Text style={styles.unblockText} maxFontSizeMultiplier={1.5}>Unblock</Text>
       </PressableScale>
     </View>
   );
 
   return (
-    <Screen>
-      <ScreenHeader title="Blocked users" onBack={() => navigation.goBack()} bordered />
+    <Screen background="surface">
+      <ScreenHeader title="Blocked users" onBack={() => navigation.goBack()} variant="large" />
 
       {isLoading ? (
         <ActivitySpinner size="large" style={{ flex: 1 }} />
@@ -90,7 +91,6 @@ export default function BlockedUsersScreen({ navigation }: Props) {
           keyExtractor={item => item.id}
           renderItem={renderRow}
           contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={styles.divider} />}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -116,20 +116,10 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semibold,
     color: COLORS.text,
   },
+  initials: { color: COLORS.primary, fontSize: SIZES.lg, fontFamily: FONTS.bold },
   unblockBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: SIZES.borderRadiusSm,
-    borderWidth: 1.5,
-    borderColor: COLORS.error,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8,
+    borderRadius: SIZES.borderRadius, backgroundColor: COLORS.surfaceAlt,
   },
-  unblockText: {
-    fontSize: SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.error,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: COLORS.divider,
-  },
+  unblockText: { fontSize: SIZES.base, fontFamily: FONTS.semibold, color: COLORS.text },
 });

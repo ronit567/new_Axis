@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   TouchableOpacity,
   TextInput,
   KeyboardAvoidingView,
@@ -13,8 +12,8 @@ import {
 } from 'react-native';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
+import { authStyles as styles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
 import CodeInput, { emptyCode, isCodeFilled } from '../components/CodeInput';
@@ -130,6 +129,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <HeaderIconButton
+            plain
             icon="chevron-back"
             onPress={() => navigation.goBack()}
             accessibilityLabel="Go back"
@@ -138,11 +138,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
             style={styles.backBtn}
           />
 
-          <View style={styles.iconWrapper}>
-            <Ionicons name="lock-open-outline" size={30} color={COLORS.primary} />
-          </View>
-
-          <Text style={styles.title}>Set a new password</Text>
+          <Text accessibilityRole="header" style={styles.title}>Set a new password</Text>
           <Text style={styles.subtitle}>
             If an Axis account exists for{'\n'}
             <Text style={styles.emailHighlight}>{email}</Text>
@@ -158,7 +154,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
             accessibilityRole="button"
             accessibilityState={{ disabled: countdown > 0 }}
           >
-            <Text style={styles.resendText}>
+            <Text style={styles.note}>
               Resend code in{' '}
               <Text style={[styles.timerText, countdown === 0 ? styles.resendActive : null]}>
                 {countdown === 0 ? 'Resend now' : formattedTime}
@@ -199,7 +195,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
               onPress={handleReset}
               disabled={!canSubmit}
               loading={submitting}
-              style={styles.submitBtn}
+              style={styles.submit}
             />
           </View>
         </ScrollView>
@@ -207,53 +203,3 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  // Size, shape and tint come from HeaderIconButton, the same control every
-  // other header uses; this only positions it.
-  backBtn: {
-    alignSelf: 'flex-start',
-    marginBottom: 24,
-  },
-  iconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 10,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: SIZES.base,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 21,
-    marginBottom: 28,
-  },
-  emailHighlight: { color: COLORS.text, fontWeight: '600' },
-  resendRow: { marginBottom: 28, alignSelf: 'center' },
-  resendText: { fontSize: SIZES.md, color: COLORS.textSecondary },
-  timerText: {
-    color: COLORS.primary,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  resendActive: { textDecorationLine: 'underline' },
-  form: { flex: 1 },
-  submitBtn: { marginTop: 8 },
-});

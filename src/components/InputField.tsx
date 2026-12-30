@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, TextInput, Text, StyleSheet, ViewStyle, TextInputProps, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
+import { fieldStyles } from './listing/fieldStyles';
 import { CURVE, DURATION } from '../constants/motion';
 import PressableScale from './PressableScale';
 import AnimatedIconToggle from './AnimatedIconToggle';
 
 type Props = {
   label?: string;
+  multiline?: boolean;
   maxLength?: number;
   value: string;
   onChangeText: (text: string) => void;
@@ -24,6 +26,7 @@ type Props = {
 
 export default function InputField({
   label,
+  multiline = false,
   maxLength,
   value,
   onChangeText,
@@ -60,18 +63,17 @@ export default function InputField({
     <View style={[styles.container, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={styles.inputWrapper}>
-        {/* Inset by the wrapper's own border width so this ring lands exactly
-            on top of it — at absoluteFill it would sit inside and read as a
-            second, doubled border. Behind the TextInput in paint order, so
-            the tint never washes over the text. */}
         <Animated.View
           pointerEvents="none"
-          style={[styles.focusRing, { opacity: focusProgress }]}
+          style={[styles.focusRing, { opacity: focusProgress, backgroundColor: COLORS.primaryTint }]}
         />
+        {hintType === 'error' && !!hint && <View pointerEvents="none" style={[styles.focusRing, styles.error]} />}
         <TextInput
           ref={inputRef}
           maxLength={maxLength}
-          style={styles.input}
+          accessibilityLabel={label}
+          multiline={multiline}
+          style={[styles.input, multiline && styles.multiline]}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
@@ -91,14 +93,16 @@ export default function InputField({
             accessibilityRole="button"
             accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
           >
-            <AnimatedIconToggle
-              active={showPassword}
-              activeName="eye-off-outline"
-              inactiveName="eye-outline"
-              activeColor={COLORS.textMuted}
-              inactiveColor={COLORS.textMuted}
-              size={18}
-            />
+            {({ pressed }) => (
+              <AnimatedIconToggle
+                active={showPassword}
+                activeName="eye-off"
+                inactiveName={pressed ? 'eye' : 'eye-outline'}
+                activeColor={COLORS.textMuted}
+                inactiveColor={COLORS.textMuted}
+                size={18}
+              />
+            )}
           </PressableScale>
         )}
         {rightElement && !isPassword && <View style={styles.rightBtn}>{rightElement}</View>}
@@ -106,7 +110,7 @@ export default function InputField({
       {hint ? (
         <View style={styles.hintRow}>
           {hintType === 'success' ? (
-            <Ionicons name="checkmark-circle" size={13} color={COLORS.success} />
+            <Ionicons name="checkmark-circle-outline" size={13} color={COLORS.success} />
           ) : null}
           <Text style={[styles.hint, hintType === 'success' ? styles.hintSuccess : null, hintType === 'error' ? styles.hintError : null]}>
             {hint}
@@ -121,43 +125,18 @@ const styles = StyleSheet.create({
   container: {
     marginBottom: 16,
   },
-  label: {
-    fontSize: SIZES.sm,
-    color: COLORS.textSecondary,
-    marginBottom: 6,
-    fontWeight: '500',
-  },
+  label: { ...fieldStyles.label, marginBottom: 6 },
   inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadiusSm,
-    borderCurve: 'continuous',
-    backgroundColor: COLORS.inputBackground,
-    height: SIZES.inputHeight,
-    paddingHorizontal: 14,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.surfaceAlt,
+    borderRadius: SIZES.borderRadius, paddingRight: 14,
   },
   focusRing: {
-    position: 'absolute',
-    top: -1.5,
-    left: -1.5,
-    right: -1.5,
-    bottom: -1.5,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorderFocused,
-    borderRadius: SIZES.borderRadiusSm,
-    borderCurve: 'continuous',
-    backgroundColor: COLORS.primaryTint,
+    ...StyleSheet.absoluteFill, borderRadius: SIZES.borderRadius,
+    borderWidth: 1.5, borderColor: COLORS.inputBorderFocused,
   },
-  input: {
-    flex: 1,
-    fontSize: SIZES.base,
-    color: COLORS.text,
-    // The animated focus ring paints a background, so the input itself must
-    // stay transparent or it would mask the tint behind an opaque block.
-    backgroundColor: 'transparent',
-  },
+  error: { borderColor: COLORS.error },
+  input: { ...fieldStyles.input, backgroundColor: 'transparent', paddingRight: 0, flex: 1 },
+  multiline: { minHeight: 96, maxHeight: 140, paddingTop: 12, textAlignVertical: 'top' },
   rightBtn: {
     paddingLeft: 8,
   },

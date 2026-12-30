@@ -1,11 +1,12 @@
 // A background refresh that fails leaves usable data and isError together.
 // None of these screens should throw that data, or what was typed, away.
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import ManageListingsScreen from '../../screens/ManageListingsScreen';
 import ProfileScreen from '../../screens/ProfileScreen';
 import SavedScreen from '../SavedScreen';
+import NotificationsScreen from '../NotificationsScreen';
 import BlockedUsersScreen from '../BlockedUsersScreen';
 import MessagesScreen from '../../screens/MessagesScreen';
 
@@ -18,7 +19,7 @@ const mockIdle = { mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false }
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' }, signOut: jest.fn() }) }));
 jest.mock('../../hooks/useListings', () => ({
-  useMyListings: () => ({ ...mockError, data: [mockMine] }),
+  useMyListings: () => ({ ...mockError, data: [mockMine, { ...mockMine, id: 's', title: 'Lamp', status: 'sold', soldFor: 12 }] }),
   useMarkListingSold: () => mockIdle, useDeleteListing: () => mockIdle, useRelistListing: () => mockIdle,
 }));
 jest.mock('../../hooks/useProfile', () => ({ useCurrentProfile: () => ({ isLoading: false, isError: false, refetch: jest.fn(), data: {
@@ -31,6 +32,18 @@ jest.mock('../../hooks/useSavedListings', () => ({
 jest.mock('../../hooks/useBlocks', () => ({
   useBlockedUsers: () => ({ ...mockError, data: [{ id: 'b', name: 'Alex', initials: 'A', avatarColor: '#eee', avatarUrl: null }] }),
   useUnblockUser: () => mockIdle,
+}));
+const mockMark = jest.fn();
+const mockMarkAll = jest.fn();
+let mockRead = false;
+let mockUnread = 1;
+jest.mock('../../hooks/useNotifications', () => ({
+  useNotifications: () => ({ ...mockError, data: [
+    { id: 'n', message: 'Saved your desk', type: 'listing_saved', listingId: 'l', createdAt: '2020-01-01', read: mockRead },
+  ] }),
+  useUnreadNotificationCount: () => ({ data: mockUnread }),
+  useMarkNotificationRead: () => ({ mutate: mockMark }),
+  useMarkAllNotificationsRead: () => ({ mutate: mockMarkAll }),
 }));
 jest.mock('../../hooks/useMessages', () => ({
   useDeleteConversation: () => mockIdle,
@@ -61,4 +74,45 @@ it('keeps saved listings visible after a failed refresh', () => {
 it('keeps blocked users visible after a failed refresh', () => {
   const view = render(show(<BlockedUsersScreen navigation={navigation} route={{} as never} />));
   expect(view.queryByText('Alex')).toBeTruthy();
+});
+
+it('switches inventory with one count per tab and keeps actions on the selected listing', () => {
+  const navigate = jest.fn();
+  const view = render(show(<ManageListingsScreen navigation={{ navigate } as never} route={{} as never} />));
+  expect(view.getByText('Active  1')).toBeOnTheScreen();
+  expect(view.getByRole('button', { name: 'Active  1', selected: true })).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Edit Oak desk'));
+  expect(navigate).toHaveBeenCalledWith('EditListing', { listingId: 'l' });
+  fireEvent.press(view.getByLabelText('Mark Oak desk as sold'));
+  expect(mockIdle.mutate).toHaveBeenLastCalledWith('l', expect.anything());
+  fireEvent.press(view.getByLabelText('Sold  1'));
+  expect(view.getByRole('button', { name: 'Sold  1', selected: true })).toBeOnTheScreen();
+  expect(view.queryByText('Oak desk')).toBeNull();
+  expect(view.getByText('$12')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Relist Lamp'));
+  expect(mockIdle.mutate).toHaveBeenLastCalledWith('s', expect.anything());
+  expect(view.getByLabelText('Delete Lamp')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Create new listing'));
+  expect(navigate).toHaveBeenLastCalledWith('CreateListing');
+});
+
+it('keeps unread notifications and their actions after a failed refresh', () => {
+  const navigate = jest.fn();
+  const view = render(show(<NotificationsScreen navigation={{ navigate } as never} route={{} as never} />));
+  expect(view.getByRole('header', { name: 'Notifications' })).toBeOnTheScreen();
+  fireEvent.press(view.getByRole('button', { name: 'Saved your desk', selected: true }));
+  expect(mockMark).toHaveBeenCalledWith('n');
+  expect(navigate).toHaveBeenCalledWith('ListingDetail', { listingId: 'l' });
+  fireEvent.press(view.getByLabelText('Mark all notifications read'));
+  expect(mockMarkAll).toHaveBeenCalled();
+});
+
+it('offers Mark all read while anything is unread, even past the end of the list', () => {
+  mockRead = true;
+  const screen = () => show(<NotificationsScreen navigation={{ navigate: jest.fn() } as never} route={{} as never} />);
+  const view = render(screen());
+  expect(view.getByLabelText('Mark all notifications read')).toBeOnTheScreen();
+  mockUnread = 0;
+  view.rerender(screen());
+  expect(view.queryByLabelText('Mark all notifications read')).toBeNull();
 });

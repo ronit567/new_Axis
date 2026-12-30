@@ -7,10 +7,7 @@ import ReportModal from '../ReportModal';
 // worth pinning is where the Block affordance appears, who it names, that it
 // is confirmed, and that it never requires filing a report first.
 
-jest.mock('expo-blur', () => {
-  const { View } = require('react-native');
-  return { BlurView: View };
-});
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 jest.mock('../../lib/haptics', () => ({
   haptics: { tap: jest.fn(), impact: jest.fn(), success: jest.fn() },
@@ -244,4 +241,20 @@ describe('ReportModal block affordance', () => {
     await waitFor(() => expect(lastAlert().title).toBe('Something went wrong'));
     expect(onBlocked).not.toHaveBeenCalled();
   });
+});
+
+it('announces report steps and keeps the reason, submit and close controls available', async () => {
+  const onSubmit = jest.fn().mockResolvedValue(undefined);
+  const onClose = jest.fn();
+  render(<ReportModal visible target="chat" onClose={onClose} onSubmit={onSubmit} />);
+  expect(screen.getByRole('header', { name: 'Report conversation' })).toBeOnTheScreen();
+  expect(screen.getByLabelText('Close')).toBeOnTheScreen();
+  expect(screen.getByText('Submit report')).toBeDisabled();
+  fireEvent.press(screen.getByRole('radio', { name: 'Harassment' }));
+  expect(screen.getByRole('radio', { name: 'Harassment', checked: true })).toBeOnTheScreen();
+  await act(async () => { fireEvent.press(screen.getByText('Submit report')); });
+  expect(onSubmit).toHaveBeenCalledWith('harassment');
+  expect(screen.getByRole('header', { name: 'Report submitted' })).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('Done'));
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

@@ -391,12 +391,15 @@ describe('MainScreen for a guest', () => {
 describe('Welcome', () => {
   it('offers browsing without an account', async () => {
     mockAuth.isGuest = false;
-    // Reduce Motion takes the single-fade path, and settling the promise in
-    // act() keeps its setState inside the test.
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
     renderWithInsets(<WelcomeScreen navigation={navigation} route={{} as never} />);
     await act(async () => {});
 
+    expect(screen.getByRole('header', { name: 'Axis' })).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Create account'));
+    expect(navigate).toHaveBeenLastCalledWith('CreateAccount');
+    fireEvent.press(screen.getByText('Sign in'));
+    expect(navigate).toHaveBeenLastCalledWith('SignIn');
     fireEvent.press(screen.getByText('Browse without an account'));
 
     expect(mockAuth.browseAsGuest).toHaveBeenCalledTimes(1);

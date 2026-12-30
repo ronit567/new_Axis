@@ -6,10 +6,11 @@ import {
   StyleSheet,
   RefreshControl,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, FONTS, SHADOWS } from '../constants/theme';
+import { COLORS, SIZES, FONTS } from '../constants/theme';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
@@ -22,26 +23,18 @@ import {
   useNotifications,
   useMarkNotificationRead,
   useMarkAllNotificationsRead,
+  useUnreadNotificationCount,
 } from '../hooks/useNotifications';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
 
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
-function iconForType(type: NotificationType): {
-  icon: IoniconsName;
-  iconBg: string;
-  iconColor: string;
-} {
-  switch (type) {
-    case 'message':
-      return { icon: 'chatbubble-outline', iconBg: COLORS.primarySoft, iconColor: COLORS.primary };
-    case 'listing_saved':
-      return { icon: 'heart-outline', iconBg: '#FEE8E8', iconColor: COLORS.like };
-    case 'listing_edited':
-      return { icon: 'create-outline', iconBg: COLORS.primarySoft, iconColor: COLORS.primary };
-  }
-}
+const icons: Record<NotificationType, IoniconsName> = {
+  message: 'chatbubble-outline',
+  listing_saved: 'heart-outline',
+  listing_edited: 'create-outline',
+};
 
 function isToday(iso: string): boolean {
   const date = new Date(iso);
@@ -54,11 +47,11 @@ function isToday(iso: string): boolean {
 }
 
 function NotifItem({ item, onPress }: { item: Notification; onPress: () => void }) {
-  const { icon, iconBg, iconColor } = iconForType(item.type);
+  const icon = icons[item.type];
   const unread = !item.read;
   return (
     <PressableScale
-      style={[styles.item, unread ? styles.itemUnread : null]}
+      style={styles.item}
       onPress={() => {
         haptics.tap();
         onPress();
@@ -68,16 +61,19 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
       accessibilityLabel={item.message}
       accessibilityState={{ selected: unread }}
     >
-      <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
-        <Ionicons name={icon} size={20} color={iconColor} />
-      </View>
-      <View style={styles.itemContent}>
-        <Text style={[styles.itemText, unread ? styles.itemTextUnread : null]}>
-          {item.message}
-        </Text>
-        <Text style={styles.itemTime}>{item.timeAgo}</Text>
-      </View>
-      {unread && <View style={styles.unreadDot} />}
+      {({ pressed }) => (
+        <>
+          <View style={styles.iconCircle}>
+            <Ionicons name={pressed ? icon.replace(/-outline$/, '') as IoniconsName : icon}
+              size={20} color={COLORS.textSecondary} />
+          </View>
+          <View style={styles.itemContent}>
+            <Text style={[styles.itemText, unread && styles.itemTextUnread]}>{item.message}</Text>
+            <Text style={styles.itemTime}>{item.timeAgo}</Text>
+          </View>
+          {unread && <View style={styles.unreadDot} />}
+        </>
+      )}
     </PressableScale>
   );
 }
@@ -85,6 +81,7 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
 export default function NotificationsScreen({ navigation }: Props) {
   const { data: loaded, isLoading, isError, error: loadError, refetch } = useNotifications();
   const data = loaded ?? [];
+  const { data: unreadCount = 0 } = useUnreadNotificationCount();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
@@ -129,26 +126,35 @@ export default function NotificationsScreen({ navigation }: Props) {
     }
   };
 
+  const { width, fontScale } = useWindowDimensions();
+  const stackAction = width < 354 || fontScale > 1.1;
+  // The count includes unread notifications older than this list, which only
+  // this button can clear.
+  const markAllButton = (unreadCount > 0 || data.some(n => !n.read)) && (
+    <PressableScale
+      style={styles.markAllButton}
+      onPress={() => {
+        haptics.tap();
+        markAll.mutate();
+      }}
+      scaleTo={0.94}
+      accessibilityRole="button"
+      accessibilityLabel="Mark all notifications read"
+    >
+      <Text style={styles.markAll} maxFontSizeMultiplier={1.6}>Mark all read</Text>
+    </PressableScale>
+  );
+
   return (
     <Screen background="surface">
       <ScreenHeader
         title="Notifications"
+        variant="large"
         onBack={() => navigation.goBack()}
         scrollY={scrollY}
-        trailing={
-          <PressableScale
-            onPress={() => {
-              haptics.tap();
-              markAll.mutate();
-            }}
-            scaleTo={0.94}
-            accessibilityRole="button"
-            accessibilityLabel="Mark all notifications read"
-          >
-            <Text style={styles.markAll}>Mark all read</Text>
-          </PressableScale>
-        }
+        trailing={!stackAction && markAllButton}
       />
+      {stackAction && markAllButton && <View style={styles.stacked}>{markAllButton}</View>}
 
       {isLoading ? (
         <View style={styles.body}>
@@ -228,73 +234,20 @@ export default function NotificationsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  markAll: {
-    fontSize: SIZES.md,
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  body: {
-    // 20 is the gutter every other main-app screen uses (Home, Saved,
-    // Search, Manage listings, Settings); this was the only one at 16.
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  sectionLabel: {
-    fontSize: SIZES.xs,
-    fontFamily: FONTS.bold,
-    color: COLORS.textMuted,
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: SIZES.borderRadiusSm,
-    borderCurve: 'continuous',
-    marginBottom: 4,
-    gap: 12,
-  },
-  itemUnread: {
-    backgroundColor: COLORS.primaryTint,
-  },
+  stacked: { alignItems: 'flex-end', paddingRight: 12 },
+  markAllButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  markAll: { fontSize: SIZES.md, color: COLORS.primary, fontFamily: FONTS.semibold },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
+  sectionLabel: { fontSize: SIZES.md, fontFamily: FONTS.semibold, color: COLORS.textSecondary, marginBottom: 4 },
+  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 14 },
   iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    ...SHADOWS.card,
+    width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.surfaceAlt,
+    alignItems: 'center', justifyContent: 'center',
   },
-  itemContent: {
-    flex: 1,
-  },
-  skeletonContent: {
-    flex: 1,
-    gap: 7,
-  },
-  itemText: {
-    fontSize: SIZES.md,
-    color: COLORS.textSecondary,
-    lineHeight: 18,
-  },
-  itemTextUnread: {
-    color: COLORS.text,
-    fontWeight: '500',
-  },
-  itemTime: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    marginTop: 3,
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.primary,
-    flexShrink: 0,
-  },
+  itemContent: { flex: 1 },
+  skeletonContent: { flex: 1, gap: 7 },
+  itemText: { fontSize: SIZES.base, color: COLORS.textSecondary, lineHeight: 21 },
+  itemTextUnread: { color: COLORS.text, fontFamily: FONTS.semibold },
+  itemTime: { fontSize: SIZES.sm, color: COLORS.textMuted, marginTop: 3 },
+  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary },
 });

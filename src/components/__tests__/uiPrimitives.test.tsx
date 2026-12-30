@@ -2,7 +2,6 @@ import { Text } from 'react-native';
 import { render, fireEvent, screen, act } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import ListingCard from '../ListingCard';
-import CategoryChip from '../CategoryChip';
 import CategoryTabs from '../CategoryTabs';
 import EmptyState from '../EmptyState';
 import AnimatedIconToggle from '../AnimatedIconToggle';
@@ -92,27 +91,6 @@ describe('ListingCard', () => {
     // a screen-reader user the wrong thing on every already-saved card.
     rerender(<ListingCard item={{ ...listing, saved: true }} onPress={jest.fn()} onSave={onSave} />);
     expect(screen.getByLabelText('Remove from saved')).toBeOnTheScreen();
-  });
-});
-
-describe('CategoryChip', () => {
-  it('renders both stacked label copies and reports selection', () => {
-    render(<CategoryChip label="Textbooks" active onPress={jest.fn()} />);
-
-    // Two copies by design: one in-flow copy sizes the chip, one overlay copy
-    // carries the active color, and they cross-fade. Losing one would silently
-    // break the fade into a hard snap.
-    expect(screen.getAllByText('Textbooks')).toHaveLength(2);
-    expect(screen.getByLabelText('Textbooks').props.accessibilityState).toMatchObject({
-      selected: true,
-    });
-  });
-
-  it('fires onPress', () => {
-    const onPress = jest.fn();
-    render(<CategoryChip label="Furniture" active={false} onPress={onPress} />);
-    fireEvent.press(screen.getByLabelText('Furniture'));
-    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -282,10 +260,6 @@ describe('reduced motion', () => {
     render(<ListingCard item={listing} onPress={jest.fn()} onSave={jest.fn()} />);
     await flush();
     expect(screen.getByText('$45')).toBeOnTheScreen();
-
-    render(<CategoryChip label="Bikes" active onPress={jest.fn()} />);
-    await flush();
-    expect(screen.getAllByText('Bikes')).toHaveLength(2);
 
     render(<CategoryTabs index={0} onSelect={jest.fn()} />);
     await flush();

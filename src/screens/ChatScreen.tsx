@@ -10,7 +10,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   Animated,
   PanResponder,
 } from 'react-native';
@@ -19,9 +18,9 @@ import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import HeaderIconButton from '../components/layout/HeaderIconButton';
 import * as Crypto from 'expo-crypto';
-import { COLORS, SIZES, GRADIENTS, FONTS, SHADOWS } from '../constants/theme';
+import { COLORS, SIZES, FONTS } from '../constants/theme';
 import { Message, RootStackParamList } from '../types';
 import ReportModal from '../components/ReportModal';
 import PressableScale from '../components/PressableScale';
@@ -134,6 +133,8 @@ export default function ChatScreen({ navigation, route }: Props) {
   // Only offered when the thread has a listing we can still show (title
   // present means the row is visible under RLS) — ListingDetail loads by id.
   const canViewListing = listingId !== null && listingTitle != null;
+  const price = listingPrice == null ? null
+    : formatPrice({ price: listingPrice, isFree: listingIsFree, isTrade: listingIsTrade });
   const handleViewListing = () => {
     if (listingId === null) return;
     haptics.tap();
@@ -187,32 +188,21 @@ export default function ChatScreen({ navigation, route }: Props) {
               sent ? { transform: [{ translateX: revealX }] } : null,
             ]}
           >
-            {sent ? (
-              <LinearGradient
-                colors={GRADIENTS.primary}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.bubble, styles.bubbleSent]}
-              >
-                <Text style={[styles.bubbleText, styles.bubbleTextSent]}>{message.body}</Text>
-              </LinearGradient>
-            ) : (
-              <View style={[styles.bubble, styles.bubbleReceived]}>
-                <Text style={styles.bubbleText}>{message.body}</Text>
-              </View>
-            )}
+            <View style={[styles.bubble, sent ? styles.bubbleSent : styles.bubbleReceived]}>
+              <Text style={[styles.bubbleText, sent && styles.bubbleTextSent]}>{message.body}</Text>
+            </View>
             {message.delivery === 'sending' && <Text style={styles.timestamp}>Sending…</Text>}
             {message.delivery === 'failed' && (
               <View>
-                <Text style={{ color: COLORS.error }}>{message.failure}</Text>
-                <View style={{ flexDirection: 'row', gap: 24 }}>
+                <Text style={styles.failure}>{message.failure}</Text>
+                <View style={styles.retryActions}>
                   <PressableScale accessibilityRole="button" onPress={() => sendMessage.mutate({
                     id: message.id, listingId, receiverId: partnerId, body: message.body,
                   })}>
-                    <Text style={{ color: COLORS.primary }}>Retry</Text>
+                    <Text style={[styles.action, { color: COLORS.primary }]}>Retry</Text>
                   </PressableScale>
                   <PressableScale accessibilityRole="button" onPress={() => discard(message.id)}>
-                    <Text>Discard</Text>
+                    <Text style={styles.action}>Discard</Text>
                   </PressableScale>
                 </View>
               </View>
@@ -244,15 +234,14 @@ export default function ChatScreen({ navigation, route }: Props) {
 
   return (
     <Screen background="surface">
-      {/* The header's subject is a person, not a string, so it goes through
-          titleContent — same bar geometry, back button and hairline as every
-          other pushed screen. */}
       <ScreenHeader
         onBack={() => navigation.goBack()}
-        bordered
+        variant="large"
         titleContent={
           <PressableScale
             style={styles.headerIdentity}
+            disabled={!partnerProfile}
+            accessibilityState={{ disabled: !partnerProfile }}
             onPress={() => {
               // partnerProfile is null while loading or when RLS hides the
               // profile (blocked/deleted) — no profile page to open then.
@@ -267,7 +256,7 @@ export default function ChatScreen({ navigation, route }: Props) {
             <Avatar
               url={partner.avatarUrl}
               initials={partner.initials}
-              color={partner.avatarColor}
+              color={COLORS.primarySoft}
               size={36}
               textStyle={styles.headerAvatarText}
             />
@@ -277,35 +266,22 @@ export default function ChatScreen({ navigation, route }: Props) {
           </PressableScale>
         }
         trailing={
-          <>
-            {canViewListing && (
-              <PressableScale
-                style={styles.viewBtn}
-                onPress={handleViewListing}
-                scaleTo={0.94}
-                accessibilityRole="button"
-                accessibilityLabel="View listing"
-              >
-                <Text style={styles.viewBtnText}>View</Text>
-              </PressableScale>
-            )}
-            <PressableScale
-              style={styles.flagBtn}
-              onPress={() => setReportVisible(true)}
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-              scaleTo={0.9}
-              accessibilityLabel="Report or block"
-              accessibilityRole="button"
-            >
-              <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textMuted} />
-            </PressableScale>
-          </>
+          <HeaderIconButton plain icon="ellipsis-horizontal" color={COLORS.text} size={22}
+            accessibilityLabel="Report or block" onPress={() => setReportVisible(true)} />
         }
       />
 
-      {/* Listing preview banner */}
       {listingTitle != null && (
-        <View style={styles.listingBanner}>
+        <PressableScale
+          style={styles.listingBanner}
+          onPress={handleViewListing}
+          disabled={!canViewListing}
+          accessible={canViewListing}
+          accessibilityRole={canViewListing ? 'button' : undefined}
+          accessibilityLabel={canViewListing ? 'View listing' : undefined}
+          accessibilityValue={canViewListing ? { text: [listingTitle, price].filter(Boolean).join(', ') } : undefined}
+          scaleTo={0.98}
+        >
           {listingThumbUrl ? (
             <RemoteImage
               uri={listingThumbUrl}
@@ -317,27 +293,11 @@ export default function ChatScreen({ navigation, route }: Props) {
             <View style={styles.listingThumb} />
           )}
           <View style={styles.listingInfo}>
-            <Text style={styles.listingTitle}>{listingTitle}</Text>
-            {/* Chat is handed a bare number, not the Free/Trade flags, and those
-                listings are stored at 0 — so only a real price is printed. */}
-            {listingPrice != null && (
-              <Text style={styles.listingPrice}>
-                {formatPrice({ price: listingPrice, isFree: listingIsFree, isTrade: listingIsTrade })}
-              </Text>
-            )}
+            <Text style={styles.listingTitle} numberOfLines={2}>{listingTitle}</Text>
+            {price && <Text style={styles.listingPrice}>{price}</Text>}
           </View>
-          {canViewListing && (
-            <PressableScale
-              style={styles.viewBannerBtn}
-              onPress={handleViewListing}
-              scaleTo={0.94}
-              accessibilityRole="button"
-              accessibilityLabel="View listing"
-            >
-              <Text style={styles.viewBannerBtnText}>View</Text>
-            </PressableScale>
-          )}
-        </View>
+          {canViewListing && <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />}
+        </PressableScale>
       )}
 
       <KeyboardAvoidingView
@@ -444,7 +404,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headerAvatarText: {
-    color: COLORS.white,
+    color: COLORS.primary,
     fontSize: SIZES.md,
     fontFamily: FONTS.bold,
   },
@@ -456,32 +416,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     color: COLORS.text,
   },
-  viewBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: SIZES.borderRadiusSm,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-  },
-  flagBtn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewBtnText: {
-    fontSize: SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.text,
-  },
   listingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.divider,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.separator,
     gap: 12,
   },
   listingThumb: {
@@ -489,41 +430,30 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: SIZES.borderRadiusSm,
     borderCurve: 'continuous',
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.surfaceAlt,
   },
   listingInfo: {
     flex: 1,
   },
   listingTitle: {
-    fontSize: SIZES.sm,
-    fontWeight: '600',
+    fontSize: SIZES.base,
+    fontFamily: FONTS.semibold,
     color: COLORS.text,
   },
   listingPrice: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textMuted,
     marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
-  viewBannerBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: SIZES.borderRadiusSm,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-  },
-  viewBannerBtnText: {
-    fontSize: SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.text,
-  },
-  // ActivitySpinner centers its own content; this just fills the list area.
+  failure: { color: COLORS.error, fontSize: SIZES.md },
+  retryActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },
+  action: { fontFamily: FONTS.semibold, color: COLORS.text, fontSize: SIZES.base },
   centerFill: {
     flex: 1,
   },
   messageList: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 12,
   },
@@ -565,6 +495,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   bubbleSent: {
+    backgroundColor: COLORS.primary,
     borderBottomRightRadius: 4,
   },
   bubbleReceived: {
@@ -590,35 +521,33 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingHorizontal: 12,
     paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.separator,
     gap: 8,
     backgroundColor: COLORS.white,
   },
   textInput: {
     flex: 1,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: 22,
+    minHeight: 44,
+    textAlignVertical: 'center',
+    borderRadius: SIZES.borderRadius,
     borderCurve: 'continuous',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 12,
     fontSize: SIZES.base,
     color: COLORS.text,
     maxHeight: 120,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surfaceAlt,
   },
   sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: COLORS.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
   },
   sendBtnActive: {
     backgroundColor: COLORS.primary,
-    ...SHADOWS.brand,
   },
 });

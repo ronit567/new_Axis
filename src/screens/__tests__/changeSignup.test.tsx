@@ -37,8 +37,8 @@ async function openSignup(restarted = false) {
   const view = render(<App />);
   if (!restarted) {
     fireEvent.press(await view.findByText('Create account'));
-    fireEvent.changeText(view.getByPlaceholderText('Ronit Sharma'), name);
-    fireEvent.changeText(view.getByPlaceholderText('rsharma42@uwo.ca'), email);
+    fireEvent.changeText(view.getByPlaceholderText('First and last name'), name);
+    fireEvent.changeText(view.getByPlaceholderText('userid@uwo.ca'), email);
     fireEvent.changeText(view.getByPlaceholderText('Create a password'), password);
     fireEvent.changeText(view.getByPlaceholderText('Re-enter your password'), password);
     fireEvent.press(view.getByLabelText('I am at least 16 and agree to the Terms, Privacy Policy and Community Guidelines'));

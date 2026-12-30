@@ -9,7 +9,7 @@ import NotificationsScreen from '../../screens/NotificationsScreen';
 const mockList = jest.fn();
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('../../repositories/NotificationRepository', () => ({ NotificationRepository: {
-  list: () => mockList(), subscribe: () => () => {},
+  list: () => mockList(), unreadCount: () => Promise.resolve(0), subscribe: () => () => {},
 } }));
 
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };

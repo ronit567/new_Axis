@@ -1,49 +1,32 @@
 import { errorMessage } from '../lib/errors';
 import ErrorState from '../components/ErrorState';
 import { LIMITS } from '../constants/limits';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   View,
-  Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  TextInput,
   ActivityIndicator,
   Alert,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
-import { COLORS, SIZES, SHADOWS } from '../constants/theme';
+import { fieldStyles } from '../components/listing/fieldStyles';
+import { COLORS } from '../constants/theme';
 import { RootStackParamList, SellerProfile, YearOfStudy } from '../types';
-import RotatingChevron from '../components/RotatingChevron';
-import PressableScale from '../components/PressableScale';
+import ProfileFields from '../components/ProfileFields';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
-import Avatar from '../components/Avatar';
 import { haptics } from '../lib/haptics';
 import { useCurrentProfile, useUpsertProfile } from '../hooks/useProfile';
-import { deriveInitials } from '../repositories/mappers';
 import { LocalPhoto } from '../repositories/StorageRepository';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditProfile'>;
-
-const PROGRAMS = [
-  'Ivey HBA',
-  'Computer Science',
-  'Medical Sciences',
-  'Engineering',
-  'Business Administration',
-  'Arts and Humanities',
-  'Social Science',
-  'Science',
-];
-
-const YEARS: YearOfStudy[] = [1, 2, 3, 4, 'Grad'];
 
 export default function EditProfileScreen({ navigation }: Props) {
   const { data: profile, isLoading, isError, error, refetch } = useCurrentProfile();
@@ -51,7 +34,7 @@ export default function EditProfileScreen({ navigation }: Props) {
   if (isError && !profile) {
     return (
       <Screen background="surface">
-        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} bordered />
+        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} variant="large" />
         <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
       </Screen>
     );
@@ -59,7 +42,7 @@ export default function EditProfileScreen({ navigation }: Props) {
   if (isLoading || !profile) {
     return (
       <Screen background="surface">
-        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} bordered />
+        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} variant="large" />
         <View style={styles.loadingContainer}>
           <ActivityIndicator color={COLORS.primary} />
         </View>
@@ -83,7 +66,6 @@ function EditProfileForm({
   const [year, setYear] = useState<YearOfStudy>(profile.year);
   const [bio, setBio] = useState(profile.bio);
   const [pickupArea, setPickupArea] = useState(profile.location);
-  const [showProgramPicker, setShowProgramPicker] = useState(false);
   // A freshly-picked photo, previewed immediately but only uploaded on Save
   // (inside useUpsertProfile) — backing out discards it, like every other field.
   const [pickedPhoto, setPickedPhoto] = useState<LocalPhoto | null>(null);
@@ -92,7 +74,8 @@ function EditProfileForm({
   const [removedAvatar, setRemovedAvatar] = useState<string | null>(null);
   const removePhoto = removedAvatar != null;
 
-  const [bioFocused, setBioFocused] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const footerHeight = useRef(0);
 
   const canSave = name.trim().length > 0 && !upsertProfile.isPending;
   const hasPhoto = pickedPhoto != null || (!removePhoto && profile.avatarUrl != null);
@@ -167,163 +150,32 @@ function EditProfileForm({
   };
 
   return (
-    <Screen background="surface">
-      <ScreenHeader
-        title="Edit profile"
-        onBack={() => navigation.goBack()}
-        bordered
-        trailing={
-          <PressableScale
-            onPress={handleSave}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            scaleTo={0.92}
-            disabled={!canSave}
-            accessibilityRole="button"
-            accessibilityLabel="Save profile"
-          >
-            <Text style={[styles.saveText, !canSave ? styles.saveTextDisabled : null]}>Save</Text>
-          </PressableScale>
-        }
-      />
-
+    <Screen background="surface" edges={['top', 'bottom']}>
+      <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} variant="large" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          ref={scroll}
+          onLayout={() => {
+            const focused = TextInput.State.currentlyFocusedInput();
+            if (focused) scroll.current?.getScrollResponder()?.scrollResponderScrollNativeHandleToKeyboard(
+              focused, footerHeight.current + 12, true,
+            );
+          }}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Avatar */}
-          <View style={styles.avatarSection}>
-            <PressableScale
-              style={styles.avatarWrap}
-              onPress={handlePhotoPress}
-              scaleTo={0.96}
-              accessibilityRole="button"
-              accessibilityLabel={hasPhoto ? 'Change or remove profile photo' : 'Add profile photo'}
-            >
-              <Avatar
-                url={pickedPhoto?.uri ?? (removePhoto ? null : profile.avatarUrl)}
-                initials={deriveInitials(name) || '?'}
-                color={profile.avatarColor}
-                size={84}
-                style={styles.avatarShadow}
-                textStyle={styles.avatarText}
-              />
-              {/* Outside the Avatar so its overflow:hidden circle can't clip it. */}
-              <View style={styles.cameraBtn}>
-                <Ionicons name="camera" size={13} color={COLORS.white} />
-              </View>
-            </PressableScale>
-            <PressableScale
-              onPress={handlePhotoPress}
-              scaleTo={0.94}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel={hasPhoto ? 'Change or remove profile photo' : 'Add profile photo'}
-            >
-              <Text style={styles.changePhoto}>{hasPhoto ? 'Change photo' : 'Add photo'}</Text>
-            </PressableScale>
-          </View>
-
-          {/* Full name */}
-          <InputField
-            label="Full name"
-            value={name}
-            maxLength={LIMITS.name}
-            onChangeText={setName}
-            placeholder="Your name"
-            autoCapitalize="words"
+          <ProfileFields
+            photo={pickedPhoto?.uri ?? (removePhoto ? null : profile.avatarUrl)}
+            onPhotoPress={handlePhotoPress}
+            name={name} setName={setName}
+            program={program} setProgram={setProgram}
+            year={year} setYear={setYear}
+            bio={bio} setBio={setBio}
           />
-
-          {/* Program */}
-          <Text style={styles.fieldLabel}>Program</Text>
-          <PressableScale
-            style={styles.dropdown}
-            onPress={() => {
-              haptics.tap();
-              setShowProgramPicker(!showProgramPicker);
-            }}
-            scaleTo={0.98}
-            accessibilityRole="button"
-            accessibilityLabel={`Program, ${program}`}
-            accessibilityState={{ expanded: showProgramPicker }}
-          >
-            <Text style={styles.dropdownText}>{program}</Text>
-            <RotatingChevron open={showProgramPicker} size={16} color={COLORS.textMuted} />
-          </PressableScale>
-          {showProgramPicker && (
-            <View style={styles.dropdownList}>
-              {PROGRAMS.map(p => (
-                <PressableScale
-                  key={p}
-                  style={[styles.dropdownItem, p === program ? styles.dropdownItemActive : null]}
-                  onPress={() => {
-                    haptics.tap();
-                    setProgram(p);
-                    setShowProgramPicker(false);
-                  }}
-                  scaleTo={0.98}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: p === program }}
-                >
-                  <Text style={[styles.dropdownItemText, p === program ? styles.dropdownItemTextActive : null]}>
-                    {p}
-                  </Text>
-                </PressableScale>
-              ))}
-            </View>
-          )}
-
-          {/* Year */}
-          <Text style={[styles.fieldLabel, { marginTop: 16 }]}>Year of study</Text>
-          <View style={styles.yearsRow}>
-            {YEARS.map(y => (
-              <PressableScale
-                key={y}
-                style={[styles.yearBtn, year === y ? styles.yearBtnActive : null]}
-                onPress={() => {
-                  haptics.tap();
-                  setYear(y);
-                }}
-                scaleTo={0.94}
-                accessibilityRole="button"
-                accessibilityState={{ selected: year === y }}
-              >
-                <Text style={[styles.yearBtnText, year === y ? styles.yearBtnTextActive : null]}>
-                  {y}
-                </Text>
-              </PressableScale>
-            ))}
-          </View>
-
-          {/* Bio */}
-          <View style={styles.descHeader}>
-            <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Bio</Text>
-            <Text style={styles.charCount}>{bio.length}/{LIMITS.bio}</Text>
-          </View>
-          {/*
-            InputField (shared component) doesn't support multiline, so the
-            bio field reproduces its border/focus styling locally instead of
-            editing the shared component.
-          */}
-          <View style={[styles.bioWrapper, bioFocused ? styles.bioWrapperFocused : null]}>
-            <TextInput
-              style={styles.bioInput}
-              value={bio}
-              maxLength={LIMITS.bio}
-              onChangeText={t => setBio(t.slice(0, LIMITS.bio))}
-              placeholder="Tell buyers a bit about yourself."
-              placeholderTextColor={COLORS.textMuted}
-              multiline
-              textAlignVertical="top"
-              onFocus={() => setBioFocused(true)}
-              onBlur={() => setBioFocused(false)}
-            />
-          </View>
-
           {/* Default pickup area */}
           <InputField
             label="Default pickup area"
@@ -332,181 +184,21 @@ function EditProfileForm({
             onChangeText={setPickupArea}
             placeholder="e.g. UCC, Richmond Row"
           />
-
+        </ScrollView>
+        <View style={fieldStyles.footer} onLayout={e => { footerHeight.current = e.nativeEvent.layout.height; }}>
           <PrimaryButton
             title="Save changes"
             onPress={handleSave}
             disabled={!canSave}
             loading={upsertProfile.isPending}
-            style={styles.saveBtn}
           />
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  saveText: {
-    fontSize: SIZES.base,
-    fontWeight: '700',
-    color: COLORS.primary,
-  },
-  saveTextDisabled: {
-    opacity: 0.4,
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 48,
-  },
-
-  /* avatar */
-  avatarSection: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  avatarWrap: {
-    marginBottom: 10,
-  },
-  avatarShadow: {
-    ...SHADOWS.raised,
-  },
-  avatarText: {
-    fontSize: SIZES.xl,
-  },
-  cameraBtn: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.white,
-    ...SHADOWS.card,
-  },
-  changePhoto: {
-    fontSize: SIZES.sm,
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-
-  /* fields */
-  fieldLabel: {
-    fontSize: SIZES.sm,
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-    marginBottom: 8,
-  },
-  dropdown: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadiusSm,
-    height: SIZES.inputHeight,
-    paddingHorizontal: 14,
-    backgroundColor: COLORS.white,
-  },
-  dropdownText: {
-    fontSize: SIZES.base,
-    color: COLORS.text,
-  },
-  dropdownList: {
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadiusSm,
-    backgroundColor: COLORS.white,
-    marginTop: 4,
-    overflow: 'hidden',
-  },
-  dropdownItem: {
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.divider,
-  },
-  dropdownItemActive: {
-    backgroundColor: COLORS.primaryTint,
-  },
-  dropdownItemText: {
-    fontSize: SIZES.base,
-    color: COLORS.text,
-  },
-  dropdownItemTextActive: {
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  yearsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  yearBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: SIZES.borderRadiusSm,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.white,
-  },
-  yearBtnActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  yearBtnText: {
-    fontSize: SIZES.sm,
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-  },
-  yearBtnTextActive: {
-    color: COLORS.white,
-    fontWeight: '700',
-  },
-  descHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  charCount: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  bioWrapper: {
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadiusSm,
-    backgroundColor: COLORS.white,
-    marginBottom: 16,
-  },
-  bioWrapperFocused: {
-    borderColor: COLORS.inputBorderFocused,
-    backgroundColor: COLORS.primaryTint,
-  },
-  bioInput: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
-    fontSize: SIZES.base,
-    color: COLORS.text,
-    minHeight: 90,
-    textAlignVertical: 'top',
-  },
-  saveBtn: {
-    marginTop: 12,
-  },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
 });
