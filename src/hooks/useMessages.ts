@@ -242,67 +242,44 @@ export function useReadReceipts(
   const { user } = useAuth()
   const client = useQueryClient()
   const [active, setActive] = useState(AppState.currentState === 'active')
-  // Navigation can replace the conversation without remounting the screen.
-  const thread = useMemo(() => ({ userId: user?.id, partnerId, listingId }), [user?.id, partnerId, listingId])
-  const settled = useMemo(() => new Set<string>(), [thread])
-  const deferred = useMemo(() => new Set<string>(), [thread])
-  const visible = useRef<typeof thread | null>(null)
+  const settled = useRef(new Set<string>())
+  const deferred = useRef(new Set<string>())
+  const visible = useRef(false)
   useEffect(() => {
-    visible.current = active && focused ? thread : null
+    visible.current = active && focused
     const subscription = AppState.addEventListener('change', state => {
-      visible.current = focused && state === 'active' ? thread : null
+      visible.current = focused && state === 'active'
       setActive(state === 'active')
     })
-    return () => { visible.current = null; subscription.remove() }
-  }, [active, focused, thread])
-
-  const retries = {
-    retry: (count: number, error: unknown) => visible.current === thread && count < 3 && isRetryableError(error),
-    retryDelay: (attempt: number) => retryDelayMs(attempt),
-  }
-  const notification = useMutation({
-    mutationKey: ['markThreadRead', thread],
-    ...retries,
-    mutationFn: async ({ thread: target, through }: { thread: typeof thread; through: string }) => {
-      if (!target.userId || visible.current !== target) return false
-      await NotificationRepository.markThreadRead(target.userId, target.partnerId, target.listingId, through)
-      return true
-    },
-    onSuccess: saved => {
-      if (!user || !saved || visible.current !== thread) return
-      client.invalidateQueries({ queryKey: queryKeys.notifications(user.id) })
-      client.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(user.id) })
-    },
-  })
-  const previous = notification.variables?.thread === thread ? notification.variables : undefined
-  // The message may already be read by the next visit.
-  useEffect(() => {
-    if (focused && active && previous && !notification.isPending &&
-        (notification.data === false || isRetryableError(notification.error))) {
-      notification.mutate(previous)
-    }
-  }, [focused, active, thread])
+    return () => { visible.current = false; subscription.remove() }
+  }, [active, focused])
 
   const { mutate, isPending } = useMutation({
-    mutationKey: ['markConversationRead', thread],
-    ...retries,
+    mutationKey: ['markConversationRead'],
+    retry: (count, error) => visible.current && count < 3 && isRetryableError(error),
+    retryDelay: attempt => retryDelayMs(attempt),
     mutationFn: async (unread: Message[]) => {
-      if (!user || visible.current !== thread) return false
+      if (!user || !visible.current) return false
+      const through = unread[unread.length - 1].createdAt
+      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through).catch(error => {
+        if (isRetryableError(error)) throw error
+      })
+      if (!visible.current) return false
       await MessageRepository.markConversationRead(partnerId, user.id, listingId, unread.map(m => m.id))
       return true
     },
     onError: (error, unread) => {
       // Only temporary failures get a new attempt on the next visit.
       if (isRetryableError(error)) {
-        if (visible.current === thread) unread.forEach(m => deferred.add(m.id))
+        if (visible.current) unread.forEach(m => deferred.current.add(m.id))
       } else {
-        unread.forEach(m => settled.add(m.id))
+        unread.forEach(m => settled.current.add(m.id))
       }
     },
     onSuccess: (saved, unread) => {
-      if (!user || !saved || visible.current !== thread) return
+      if (!user || !saved || !visible.current) return
       const ids = new Set(unread.map(m => m.id))
-      ids.forEach(id => settled.add(id))
+      ids.forEach(id => settled.current.add(id))
       const readAt = new Date().toISOString()
       client.setQueryData<Message[]>(queryKeys.messages(user?.id ?? '', partnerId, listingId), old =>
         old?.map(m => ids.has(m.id) && !m.readAt ? { ...m, readAt } : m))
@@ -314,21 +291,20 @@ export function useReadReceipts(
         }
         return clearUnreadInInbox(old, partnerId, listingId)
       })
+      client.invalidateQueries({ queryKey: queryKeys.notifications(user.id) })
+      client.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(user.id) })
     },
   })
   useEffect(() => {
     if (!focused || !active) {
-      deferred.clear()
+      deferred.current.clear()
       return
     }
     if (!user || isPending) return
     const unread = messages.filter(m => m.receiverId === user.id && !m.readAt &&
-      !settled.has(m.id) && !deferred.has(m.id))
-    if (!unread.length) return
-    const through = unread[unread.length - 1].createdAt
-    if (through !== previous?.through) notification.mutate({ thread, through })
-    mutate(unread)
-  }, [thread, messages, active, focused, isPending, mutate])
+      !settled.current.has(m.id) && !deferred.current.has(m.id))
+    if (unread.length) mutate(unread)
+  }, [user?.id, messages, active, focused, isPending, mutate])
 }
 
 export function useComposer(partnerId: string, listingId: string | null) {

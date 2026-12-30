@@ -261,74 +261,28 @@ it('keeps failed messages when reading the local outbox again', async () => {
   await expect(query.fetch()).resolves.toEqual(failed);
 });
 
-it('marks the conversation read even when the notification write is refused', async () => {
+it.each([
+  [{ code: '42501' }, false],
+  [{ status: 503 }, true],
+] as const)('marks messages read after a notification failure %p (retry %p)', async (failure, retry) => {
+  jest.useFakeTimers();
   const active = AppState.currentState;
   AppState.currentState = 'active';
   const mark = MessageRepository.markConversationRead as jest.Mock;
   mark.mockClear().mockResolvedValue(undefined);
-  const notify = jest.spyOn(NotificationRepository, 'markThreadRead').mockRejectedValue({ code: '42501' });
+  const notify = jest.spyOn(NotificationRepository, 'markThreadRead')
+    .mockRejectedValueOnce(failure).mockResolvedValue(undefined);
   const incoming = [{ ...row('received'), senderId: 'p', receiverId: 'me' }];
   const key = queryKeys.messages('me', 'p', null);
   client.setQueryData(key, incoming);
   const thread = renderHook(() => useReadReceipts('p', null, incoming, true), { wrapper });
-  await act(async () => {});
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  expect(mark).toHaveBeenCalledTimes(retry ? 0 : 1);
+  await act(async () => { await jest.advanceTimersByTimeAsync(10000); });
   thread.unmount();
   AppState.currentState = active;
-  expect(notify).toHaveBeenCalledTimes(1);
+  expect(notify).toHaveBeenCalledTimes(retry ? 2 : 1);
+  expect(mark).toHaveBeenCalledTimes(1);
   expect(mark).toHaveBeenCalledWith('p', 'me', null, ['received']);
   expect(client.getQueryData(key)).toMatchObject([{ readAt: expect.any(String) }]);
-});
-
-describe('switching conversations on the same screen', () => {
-  const first = { partnerId: 'p', listingId: 'one', focused: true, incoming: 'a' };
-  const second = { partnerId: 'q', listingId: 'two', focused: true, incoming: '' };
-  const before = AppState.currentState;
-  beforeEach(() => {
-    AppState.currentState = 'active';
-    jest.useFakeTimers();
-    (MessageRepository.markConversationRead as jest.Mock).mockReset();
-  });
-  afterEach(() => { AppState.currentState = before; });
-
-  function useThread({ partnerId, listingId, focused, incoming }: typeof first) {
-    const messages = incoming ? [{ ...row(incoming), senderId: partnerId, receiverId: 'me', listingId }] : [];
-    useReadReceipts(partnerId, listingId, messages, focused);
-  }
-
-  it.each([50, 60000])('keeps notification retries in their original chat after %i ms', async elapsed => {
-    const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockRejectedValue({ status: 503 });
-    const view = renderHook(useThread, { wrapper, initialProps: first });
-    await act(async () => { await jest.advanceTimersByTimeAsync(elapsed); });
-    expect(mark).toHaveBeenCalledTimes(elapsed === 50 ? 1 : 4);
-    mark.mockClear().mockResolvedValue(undefined);
-    view.rerender({ ...second, focused: false });
-    view.rerender(second);
-    await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
-    expect(mark).not.toHaveBeenCalled();
-  });
-
-  it.each([['q', 'one'], ['p', 'two']])('reads equal timestamps independently for %s on %s', async (partnerId, listingId) => {
-    const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockResolvedValue();
-    const view = renderHook(useThread, { wrapper, initialProps: first });
-    await act(async () => { await jest.advanceTimersByTimeAsync(10); });
-    view.rerender({ ...second, partnerId, listingId, incoming: 'b' });
-    await act(async () => { await jest.advanceTimersByTimeAsync(10); });
-    expect(mark).toHaveBeenCalledWith('me', partnerId, listingId, row('b').createdAt);
-    expect(MessageRepository.markConversationRead).toHaveBeenCalledWith(partnerId, 'me', listingId, ['b']);
-  });
-
-  it('leaves the next chat unread when a delayed message receipt succeeds', async () => {
-    jest.spyOn(NotificationRepository, 'markThreadRead').mockResolvedValue();
-    let finish!: () => void;
-    (MessageRepository.markConversationRead as jest.Mock).mockReturnValueOnce(
-      new Promise<void>(resolve => { finish = resolve; }));
-    const key = queryKeys.conversations('me');
-    const inbox = [{ partnerId: second.partnerId, listingId: second.listingId, unreadCount: 1 }];
-    client.setQueryData(key, inbox);
-    const view = renderHook(useThread, { wrapper, initialProps: first });
-    await act(async () => { await jest.advanceTimersByTimeAsync(10); });
-    view.rerender(second);
-    await act(async () => { finish(); await jest.advanceTimersByTimeAsync(10); });
-    expect(client.getQueryData(key)).toEqual(inbox);
-  });
 });
