@@ -41,7 +41,7 @@ async function openSignup(restarted = false) {
     fireEvent.changeText(view.getByPlaceholderText('rsharma42@uwo.ca'), email);
     fireEvent.changeText(view.getByPlaceholderText('Create a password'), password);
     fireEvent.changeText(view.getByPlaceholderText('Re-enter your password'), password);
-    fireEvent.press(view.getByLabelText('I agree to the Terms, Privacy Policy and Community Guidelines'));
+    fireEvent.press(view.getByLabelText('I am at least 16 and agree to the Terms, Privacy Policy and Community Guidelines'));
     fireEvent.press(view.getByLabelText('Continue'));
   }
   await view.findByText('Change it');

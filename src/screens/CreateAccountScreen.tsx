@@ -150,7 +150,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
                 activeOpacity={0.8}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: agreed }}
-                accessibilityLabel="I agree to the Terms, Privacy Policy and Community Guidelines"
+                accessibilityLabel="I am at least 16 and agree to the Terms, Privacy Policy and Community Guidelines"
               >
                 <View style={[styles.checkbox, agreed ? styles.checkboxChecked : null]}>
                   {agreed && (
@@ -163,7 +163,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
                   not a wrapping TouchableOpacity — so leaving it inside would
                   have toggled the checkbox while opening the document. */}
               <Text style={styles.checkboxLabel} onPress={() => setAgreed(!agreed)}>
-                I agree to the{' '}
+                I am at least 16 and agree to the{' '}
                 <Text
                   style={styles.link}
                   onPress={() => navigation.navigate('TermsOfService')}

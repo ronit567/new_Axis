@@ -69,6 +69,10 @@ export const legalStyles = StyleSheet.create({
     lineHeight: 23,
     color: COLORS.textSecondary,
   },
+  strong: {
+    fontFamily: FONTS.semibold,
+    color: COLORS.text,
+  },
   emailLink: {
     color: COLORS.primary,
     fontWeight: '600',
