@@ -10,7 +10,7 @@ import React, {
 import { Session, User } from '@supabase/supabase-js';
 import { clearDeviceSession, supabase } from '../lib/supabase';
 import { setViewer, signOut } from '../providers/QueryProvider';
-import { discardStoredSignup, readSignup, useSignup, type SignupState, type SignupReturn } from './useSignup';
+import { discardStoredSignup, readSignup, saveSignup, useSignup, type SignupState, type SignupReturn } from './useSignup';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -192,7 +192,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (next?.user.email && registration && next.user.email.toLowerCase() !== registration.email.toLowerCase()) {
           await discardStoredSignup();
           if (!active) return;
-          apply(latest === undefined ? next : latest);
+          const newest = latest === undefined ? next : latest;
+          if (newest?.user.email?.toLowerCase() === registration.email.toLowerCase()) {
+            hold(newest, registration);
+            ready.current = true;
+            await saveSignup(registration);
+            return;
+          }
+          apply(newest);
         } else if (!hold(next, registration)) {
           apply(next);
         }

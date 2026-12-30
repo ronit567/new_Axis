@@ -26,7 +26,7 @@ export async function discardStoredSignup() {
   await storage().removeItem(DISCARD)
 }
 
-type Registration = { email: string; fullName?: string }
+type Registration = { email: string; fullName?: string; replyLost?: boolean }
 type SignupForm = Registration & { password?: string }
 export type SignupReturn =
   | { screen: 'CreateAccount'; form: () => SignupForm }
@@ -39,7 +39,7 @@ export class SignupReplyLost extends DisplayError {
 }
 
 type Pending = SignupForm & {
-  unansweredCode?: string
+  unsaved?: boolean
   session?: Session
   passwordSet?: boolean
   nameSet?: boolean
@@ -59,8 +59,13 @@ export async function readSignup(): Promise<Registration | null> {
     await discardStoredSignup()
     return null
   }
-  const { email, fullName } = JSON.parse(saved)
-  return { email, fullName }
+  const { email, fullName, replyLost } = JSON.parse(saved)
+  return { email, fullName, replyLost }
+}
+
+export async function saveSignup({ email, fullName, replyLost }: Registration) {
+  await SecureStore.setItemAsync(PENDING, JSON.stringify({ email, fullName, replyLost }))
+  await storage().removeItem(DISCARD)
 }
 
 // The auth SDK emits SIGNED_IN before verifyOtp resolves and USER_UPDATED
@@ -82,10 +87,10 @@ export function useSignup(admit: (session: Session) => void) {
   }, [])
 
   const begin = useCallback(async (email: string, password: string, fullName?: string) => {
-    // Only non-secret fields survive a restart.
-    await SecureStore.setItemAsync(PENDING, JSON.stringify({ email, fullName }))
-    await storage().removeItem(DISCARD)
-    publish({ email, fullName, password })
+    const pending: Pending = { email, fullName, password }
+    // The code was sent. Retry persistence before verification creates a session.
+    await saveSignup(pending).catch(() => { pending.unsaved = true })
+    publish(pending)
   }, [publish])
 
   const hold = useCallback((session: Session | null, restored?: Registration | null) => {
@@ -133,18 +138,26 @@ export function useSignup(admit: (session: Session) => void) {
         throw new Error('Enter a password to continue.')
       }
       if (!pending.session) {
+        if (pending.unsaved) {
+          await saveSignup(pending)
+          pending.unsaved = false
+        }
         try {
           const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' })
           if (error) throw error
           if (!data.session || !matches(email, data.session)) throw new Error('Please verify your email again.')
           pending.session = data.session
-          pending.unansweredCode = undefined
+          pending.replyLost = false
         } catch (error) {
           const code = (error as { code?: string } | null)?.code
-          if (pending.unansweredCode === token && (code === 'otp_expired' || code === 'otp_used')) {
+          if (pending.replyLost && (code === 'otp_expired' || code === 'otp_used')) {
             throw new SignupReplyLost()
           }
-          pending.unansweredCode = isRetryableError(error) ? token : undefined
+          const lost = isRetryableError(error)
+          if (lost !== !!pending.replyLost) {
+            pending.replyLost = lost
+            await saveSignup(pending).catch(() => { pending.unsaved = true })
+          }
           throw error
         }
         publish(pending)

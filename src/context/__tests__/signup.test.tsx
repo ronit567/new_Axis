@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { SignupReplyLost } from '../useSignup';
 import { AuthProvider, useAuth } from '../AuthContext';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -195,4 +196,48 @@ it('blocks password setup until cancellation has finished', async () => {
   });
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(result.current.signup).toBeNull();
+});
+
+it('keeps verification available after a successful sign-up even if the keychain write fails', async () => {
+  const { result } = await open();
+  mockWrite.mockRejectedValueOnce(new Error('Keychain unavailable'));
+  await act(async () => {
+    await expect(result.current.signUp(email, password, 'Alex')).resolves.toBe('verify');
+  });
+  expect(result.current.signup).toMatchObject({ email, needsPassword: false });
+  await act(async () => result.current.verifyOtp(email, '123456'));
+  expect(mockUpdate).toHaveBeenCalledWith({ password });
+  expect(result.current.isSignedIn).toBe(true);
+});
+
+it('offers recovery after relaunch when the verification reply was lost', async () => {
+  const first = await open();
+  mockVerify.mockRejectedValueOnce(new Error('Network request failed'));
+  await act(async () => {
+    await first.result.current.signUp(email, password);
+    await expect(first.result.current.verifyOtp(email, '456789')).rejects.toThrow('Network request failed');
+  });
+  expect(JSON.stringify(mockWrite.mock.calls)).not.toMatch(/456789|Example123/);
+  first.unmount();
+  const { result } = await open();
+  mockVerify.mockResolvedValueOnce({ error: { code: 'otp_expired' } });
+  await act(async () => {
+    await expect(result.current.verifyOtp(email, '456789', password)).rejects.toBeInstanceOf(SignupReplyLost);
+  });
+  expect(result.current.isSignedIn).toBe(false);
+});
+
+it('holds a matching session received while discarding a different registration', async () => {
+  mockStored = JSON.stringify({ email });
+  mockSession = { user: { id: 'other', email: 'other@uwo.ca' } };
+  mockDelete.mockImplementationOnce(async () => {
+    mockStored = null;
+    mockSession = session;
+    mockNotify('SIGNED_IN', session);
+  });
+  const view = await open();
+  expect(view.result.current).toMatchObject({ isSignedIn: false, signup: { confirmed: true, needsPassword: true } });
+  view.unmount();
+  const restarted = await open();
+  expect(restarted.result.current.isSignedIn).toBe(false);
 });
