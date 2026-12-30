@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { COLORS, GRADIENTS, SHADOWS, FONTS } from '../constants/theme';
 import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
+import { listingGridStyles } from '../components/listingGridStyles';
 import ListingCard from '../components/ListingCard';
 import ListingCardSkeleton from '../components/ListingCardSkeleton';
 import ErrorState from '../components/ErrorState';
@@ -354,10 +355,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: FLOATING_TAB_BAR_CLEARANCE,
   },
-  row: {
-    gap: 12,
-    marginBottom: 12,
-  },
+  row: listingGridStyles.row,
   card: {
     flex: 1,
   },

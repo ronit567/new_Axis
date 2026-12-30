@@ -57,10 +57,21 @@ describe('ListingCard', () => {
 
     expect(screen.getByText('$45')).toBeOnTheScreen();
     expect(screen.getByText('Calculus textbook, 8th edition')).toBeOnTheScreen();
-    expect(screen.getByText('New')).toBeOnTheScreen();
+    expect(screen.queryByText('New')).toBeNull();
+    expect(screen.queryByText(/Avery/)).toBeNull();
+    expect(screen.getByText(listing.title)).toHaveProp('numberOfLines', 1);
 
     fireEvent.press(screen.getByText('$45'));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows sold status and only the metadata supplied by the caller', () => {
+    const props = { onPress: jest.fn(), onSave: jest.fn() };
+    const { rerender } = render(<ListingCard item={{ ...listing, seller: null }} {...props} />);
+    expect(screen.queryByText(/2h ago/)).toBeNull();
+    rerender(<ListingCard item={{ ...listing, status: 'sold' }} meta="Good · 2h ago" {...props} />);
+    expect(screen.getByText('Sold')).toBeOnTheScreen();
+    expect(screen.getByText('Good · 2h ago')).toBeOnTheScreen();
   });
 
   it('exposes the save control with state-dependent labelling', () => {

@@ -13,6 +13,7 @@ import { COLORS, FONTS } from '../constants/theme';
 import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
 import HeaderIconButton from '../components/layout/HeaderIconButton';
+import { listingGridStyles } from '../components/listingGridStyles';
 import ListingCard from '../components/ListingCard';
 import ListingCardSkeleton from '../components/ListingCardSkeleton';
 import EmptyState from '../components/EmptyState';
@@ -292,8 +293,7 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     paddingHorizontal: 20,
-    gap: 12,
-    marginBottom: 12,
+    ...listingGridStyles.row,
   },
   gridItem: {
     flex: 1,

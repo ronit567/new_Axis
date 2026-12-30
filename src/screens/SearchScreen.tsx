@@ -28,6 +28,7 @@ import { useCurrentProfile } from "../hooks/useProfile";
 import { useAccountGate } from "../hooks/useAccountGate";
 import { useAuth } from "../context/AuthContext";
 
+import { listingGridStyles } from "../components/listingGridStyles";
 import ListingCard from "../components/ListingCard";
 import ListingCardSkeleton from "../components/ListingCardSkeleton";
 import ErrorState from "../components/ErrorState";
@@ -783,10 +784,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
-  row: {
-    gap: 12,
-    marginBottom: 12,
-  },
+  row: listingGridStyles.row,
   card: {
     flex: 1,
   },
