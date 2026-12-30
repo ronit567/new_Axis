@@ -35,10 +35,13 @@ jest.mock('../../hooks/useBlocks', () => ({
 }));
 const mockMark = jest.fn();
 const mockMarkAll = jest.fn();
+let mockRead = false;
+let mockUnread = 1;
 jest.mock('../../hooks/useNotifications', () => ({
   useNotifications: () => ({ ...mockError, data: [
-    { id: 'n', message: 'Saved your desk', type: 'listing_saved', listingId: 'l', createdAt: '2020-01-01', read: false },
+    { id: 'n', message: 'Saved your desk', type: 'listing_saved', listingId: 'l', createdAt: '2020-01-01', read: mockRead },
   ] }),
+  useUnreadNotificationCount: () => ({ data: mockUnread }),
   useMarkNotificationRead: () => ({ mutate: mockMark }),
   useMarkAllNotificationsRead: () => ({ mutate: mockMarkAll }),
 }));
@@ -102,4 +105,14 @@ it('keeps unread notifications and their actions after a failed refresh', () => 
   expect(navigate).toHaveBeenCalledWith('ListingDetail', { listingId: 'l' });
   fireEvent.press(view.getByLabelText('Mark all notifications read'));
   expect(mockMarkAll).toHaveBeenCalled();
+});
+
+it('offers Mark all read while anything is unread, even past the end of the list', () => {
+  mockRead = true;
+  const screen = () => show(<NotificationsScreen navigation={{ navigate: jest.fn() } as never} route={{} as never} />);
+  const view = render(screen());
+  expect(view.getByLabelText('Mark all notifications read')).toBeOnTheScreen();
+  mockUnread = 0;
+  view.rerender(screen());
+  expect(view.queryByLabelText('Mark all notifications read')).toBeNull();
 });

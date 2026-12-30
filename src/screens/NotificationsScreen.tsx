@@ -23,6 +23,7 @@ import {
   useNotifications,
   useMarkNotificationRead,
   useMarkAllNotificationsRead,
+  useUnreadNotificationCount,
 } from '../hooks/useNotifications';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
@@ -80,6 +81,7 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
 export default function NotificationsScreen({ navigation }: Props) {
   const { data: loaded, isLoading, isError, error: loadError, refetch } = useNotifications();
   const data = loaded ?? [];
+  const { data: unreadCount = 0 } = useUnreadNotificationCount();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
@@ -126,7 +128,9 @@ export default function NotificationsScreen({ navigation }: Props) {
 
   const { width, fontScale } = useWindowDimensions();
   const stackAction = width < 354 || fontScale > 1.1;
-  const markAllButton = data.some(n => !n.read) && (
+  // The count includes unread notifications older than this list, which only
+  // this button can clear.
+  const markAllButton = (unreadCount > 0 || data.some(n => !n.read)) && (
     <PressableScale
       style={styles.markAllButton}
       onPress={() => {
