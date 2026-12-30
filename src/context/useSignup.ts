@@ -25,8 +25,8 @@ export async function discardStoredSignup() {
 }
 
 type Registration = { email: string; fullName?: string }
-type Pending = Registration & {
-  password?: string
+export type SignupForm = Registration & { password?: string }
+type Pending = SignupForm & {
   session?: Session
   passwordSet?: boolean
   nameSet?: boolean
@@ -55,6 +55,8 @@ export async function readSignup(): Promise<Registration | null> {
 export function useSignup(admit: (session: Session) => void) {
   const current = useRef<Pending | null>(null)
   const running = useRef(false)
+  const [editSignup, setEditSignup] = useState<(() => SignupForm) | null>(null)
+  const clearSignupForm = useCallback(() => setEditSignup(null), [])
   const [signup, setSignup] = useState<SignupState | null>(null)
 
   const publish = useCallback((pending: Pending | null) => {
@@ -88,8 +90,15 @@ export function useSignup(admit: (session: Session) => void) {
 
   const cancelSignup = useCallback(async () => {
     if (running.current) return
-    if (current.current?.session) await signOut()
+    const pending = current.current
+    const confirmed = !!pending?.session
+    if (confirmed) await signOut()
     await SecureStore.deleteItemAsync(PENDING)
+    if (pending && !confirmed) {
+      // Only the mounted form consumes this in-memory copy, never navigation.
+      const { email, fullName, password } = pending
+      setEditSignup(() => () => ({ email, fullName, password }))
+    }
     publish(null)
   }, [publish])
 
@@ -140,5 +149,5 @@ export function useSignup(admit: (session: Session) => void) {
     }
   }, [admit, publish])
 
-  return { signup, begin, hold, cancelSignup, verifyOtp }
+  return { signup, begin, hold, cancelSignup, verifyOtp, editSignup, clearSignupForm }
 }

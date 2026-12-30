@@ -115,3 +115,16 @@ it('ends other sessions even if saving the name must be retried', async () => {
   expect(mockUpdate.mock.calls.filter(([change]) => change.password)).toHaveLength(1);
   expect(result.current.isSignedIn).toBe(true);
 });
+
+it('does not reopen the form when signing out of a confirmed registration', async () => {
+  mockStored = JSON.stringify({ email, fullName: 'Alex' });
+  mockSession = session;
+  const { result } = await open();
+  mockEnd.mockImplementationOnce(async () => {
+    mockNotify('SIGNED_OUT', null);
+    return { error: null };
+  });
+  await act(async () => { await result.current.cancelSignup(); });
+  expect(result.current.editSignup).toBeNull();
+  expect(result.current.signup).toBeNull();
+});

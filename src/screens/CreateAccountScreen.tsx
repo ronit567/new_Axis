@@ -1,6 +1,6 @@
 import { errorMessage } from '../lib/errors';
 import { LIMITS } from '../constants/limits';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -27,12 +27,14 @@ import { haptics } from '../lib/haptics';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateAccount'>;
 
 export default function CreateAccountScreen({ navigation }: Props) {
-  const { signUp } = useAuth();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [agreed, setAgreed] = useState(false);
+  const { signUp, editSignup, clearSignupForm } = useAuth();
+  const initial = editSignup?.();
+  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [email, setEmail] = useState(initial?.email ?? '');
+  const [password, setPassword] = useState(initial?.password ?? '');
+  const [confirmPassword, setConfirmPassword] = useState(initial?.password ?? '');
+  const [agreed, setAgreed] = useState(!!initial?.password);
+  useEffect(() => { if (editSignup) clearSignupForm(); }, [editSignup, clearSignupForm]);
   const [submitting, setSubmitting] = useState(false);
 
   const passwordsMatch = password === confirmPassword;

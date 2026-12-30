@@ -10,7 +10,7 @@ import React, {
 import { Session, User } from '@supabase/supabase-js';
 import { clearDeviceSession, supabase } from '../lib/supabase';
 import { setViewer, signOut } from '../providers/QueryProvider';
-import { discardStoredSignup, readSignup, useSignup, type SignupState } from './useSignup';
+import { discardStoredSignup, readSignup, useSignup, type SignupState, type SignupForm } from './useSignup';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -49,6 +49,8 @@ type AuthContextValue = {
   verifyOtp: (email: string, token: string, password?: string) => Promise<void>;
   signup: SignupState | null;
   cancelSignup: () => Promise<void>;
+  editSignup: (() => SignupForm) | null;
+  clearSignupForm: () => void;
   restoreFailed: boolean;
   retryRestore: () => void;
   continueSignedOut: () => Promise<void>;
@@ -148,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (next) setGuest(false);
     setSession(next);
   }, []);
-  const { signup, begin, hold, cancelSignup, verifyOtp } = useSignup(apply);
+  const { signup, begin, hold, cancelSignup, verifyOtp, editSignup, clearSignupForm } = useSignup(apply);
   const register = useCallback(async (email: string, password: string, fullName?: string) => {
     const result = await signUp(email, password, fullName);
     if (result === 'verify') await begin(email, password, fullName);
@@ -212,6 +214,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUp: register,
       signup,
       cancelSignup,
+      editSignup,
+      clearSignupForm,
       restoreFailed,
       retryRestore,
       continueSignedOut,
@@ -222,7 +226,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       signOut,
     }),
-    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, restoreFailed, retryRestore, continueSignedOut],
+    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, editSignup, clearSignupForm, restoreFailed, retryRestore, continueSignedOut],
   );
 
   return (
