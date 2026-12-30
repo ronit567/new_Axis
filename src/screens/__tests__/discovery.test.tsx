@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { AccessibilityInfo, Alert, Animated } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LISTING_CATEGORIES } from '../../constants/categories';
@@ -221,4 +221,44 @@ it('keeps offline retry scoped to the selected category', () => {
   expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
   fireEvent.press(screen.getByLabelText('Try again'));
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+function scrollFeed(category: string, y: number) {
+  fireEvent.scroll(screen.getByTestId(`feed-${category}`), {
+    nativeEvent: {
+      contentOffset: { x: 0, y },
+      contentSize: { width: 390, height: 1800 },
+      layoutMeasurement: { width: 390, height: 700 },
+    },
+  });
+}
+
+it('collapses only past 40pt, retains each mounted grid depth and expands on pull-down', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  const location = () => screen.queryByText('Western University, London');
+  const original = screen.getByTestId('feed-All');
+  scrollFeed('All', 40);
+  expect(location()).toBeOnTheScreen();
+  scrollFeed('All', 41);
+  expect(location()).toBeNull();
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  swipeTo(1);
+  expect(location()).toBeOnTheScreen();
+  swipeTo(0);
+  expect(location()).toBeNull();
+  expect(screen.getByTestId('feed-All')).toBe(original);
+  scrollFeed('All', -10);
+  expect(location()).toBeOnTheScreen();
+});
+
+it('switches header states with no timing animation under Reduce Motion', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  mount(<HomeScreen navigation={navigation} />);
+  await act(async () => {});
+  const timing = jest.spyOn(Animated, 'timing');
+  scrollFeed('All', 70);
+  expect(screen.queryByText('Western University, London')).toBeNull();
+  scrollFeed('All', 0);
+  expect(screen.getByText('Western University, London')).toBeOnTheScreen();
+  expect(timing).not.toHaveBeenCalled();
 });

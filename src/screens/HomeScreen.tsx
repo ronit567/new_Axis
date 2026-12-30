@@ -4,13 +4,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationProp } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { BlurTargetView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
 import CategoryFeed from '../components/CategoryFeed';
-import CategoryTabs from '../components/CategoryTabs';
-import GreetingRow from '../components/GreetingRow';
+import HomeHeader, { COMPACT } from '../components/HomeHeader';
 import { BROWSE_CATEGORIES } from '../constants/categories';
-import { COLORS, GRADIENTS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useAccountGate } from '../hooks/useAccountGate';
 import { useUnreadNotificationCount } from '../hooks/useNotifications';
@@ -41,6 +40,8 @@ export default function HomeScreen({ navigation }: Props) {
     [navigation],
   );
 
+  const contentRef = useRef<View>(null);
+  const [collapsed, setCollapsed] = useState(false);
   const [index, setIndex] = useState(0);
   const [vertical, setVertical] = useState(false);
   const pager = useRef<ScrollView>(null);
@@ -69,65 +70,63 @@ export default function HomeScreen({ navigation }: Props) {
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
-      <LinearGradient
-        colors={GRADIENTS.primaryRadiant}
-        start={{ x: 0.4, y: 0 }}
-        end={{ x: 0.6, y: 1 }}
-        style={[styles.header, { paddingTop: insets.top }]}
-      >
-        <GreetingRow
-          onSavedPress={() => navigation.navigate('Saved')}
-          firstName={firstName}
-          unreadCount={unreadNotifications}
-          onBellPress={() => navigation.navigate('Notifications')}
-          onSignInPress={isGuest ? () => navigation.navigate('SignIn') : undefined}
-        />
-      </LinearGradient>
-      <CategoryTabs index={index} onSelect={setIndex} />
-      <ScrollView
-        testID="category-pager"
-        ref={pager}
-        horizontal
-        pagingEnabled
-        directionalLockEnabled
-        scrollsToTop={false}
-        scrollEnabled={!vertical}
-        showsHorizontalScrollIndicator={false}
-        onScrollBeginDrag={() => { swiping.current = !vertical; }}
-        onMomentumScrollEnd={settlePage}
-        onScrollEndDrag={event => {
-          // A drag released at rest on the page boundary can end without momentum.
-          const { velocity, contentOffset, layoutMeasurement } = event.nativeEvent;
-          if (velocity?.x === 0 && contentOffset.x % layoutMeasurement.width === 0) {
-            settlePage(event);
-          }
-        }}
-      >
-        {BROWSE_CATEGORIES.map((category, position) => (
-          <View
-            key={category}
-            style={{ width }}
-            accessibilityElementsHidden={position !== index}
-            importantForAccessibility={position === index ? 'auto' : 'no-hide-descendants'}
-          >
-            {Math.abs(position - index) <= 1 && (
-              <CategoryFeed
-                category={category}
-                active={index === position}
-                onOpen={onOpen}
-                onSave={onSave}
-                onPost={onPost}
-                onVerticalDrag={onVerticalDrag}
-              />
-            )}
-          </View>
-        ))}
-      </ScrollView>
+      <BlurTargetView ref={contentRef} style={{ flex: 1, marginTop: insets.top + COMPACT }}>
+        <ScrollView
+          testID="category-pager"
+          ref={pager}
+          horizontal
+          pagingEnabled
+          directionalLockEnabled
+          scrollsToTop={false}
+          scrollEnabled={!vertical}
+          showsHorizontalScrollIndicator={false}
+          onScrollBeginDrag={() => { swiping.current = !vertical; }}
+          onMomentumScrollEnd={settlePage}
+          onScrollEndDrag={event => {
+            // A drag released at rest on the page boundary can end without momentum.
+            const { velocity, contentOffset, layoutMeasurement } = event.nativeEvent;
+            if (velocity?.x === 0 && contentOffset.x % layoutMeasurement.width === 0) {
+              settlePage(event);
+            }
+          }}
+        >
+          {BROWSE_CATEGORIES.map((category, position) => (
+            <View
+              key={category}
+              style={{ width }}
+              accessibilityElementsHidden={position !== index}
+              importantForAccessibility={position === index ? 'auto' : 'no-hide-descendants'}
+            >
+              {Math.abs(position - index) <= 1 && (
+                <CategoryFeed
+                  category={category}
+                  active={index === position}
+                  onOpen={onOpen}
+                  onSave={onSave}
+                  onPost={onPost}
+                  onCollapse={setCollapsed}
+                  onVerticalDrag={onVerticalDrag}
+                />
+              )}
+            </View>
+          ))}
+        </ScrollView>
+      </BlurTargetView>
+      <HomeHeader
+        blurTarget={contentRef}
+        collapsed={collapsed}
+        index={index}
+        onSelect={setIndex}
+        firstName={firstName}
+        unreadCount={unreadNotifications}
+        onSavedPress={() => navigation.navigate('Saved')}
+        onBellPress={() => navigation.navigate('Notifications')}
+        onSignInPress={isGuest ? () => navigation.navigate('SignIn') : undefined}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.white },
-  header: { borderBottomLeftRadius: 28, borderBottomRightRadius: 28, paddingBottom: 12 },
 });

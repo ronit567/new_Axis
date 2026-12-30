@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { ActivityIndicator, FlatList, NativeScrollEvent, NativeSyntheticEvent, RefreshControl, StyleSheet, View } from 'react-native';
 import { BROWSE_CATEGORIES } from '../constants/categories';
 import { CATEGORY_ICONS } from '../constants/categoryIcons';
 import { COLORS } from '../constants/theme';
@@ -12,6 +12,7 @@ import { Listing } from '../types';
 import { FLOATING_TAB_BAR_CLEARANCE } from './BottomTabBar';
 import EmptyState from './EmptyState';
 import ErrorState from './ErrorState';
+import { FEED_INSET } from './HomeHeader';
 import ListingCard from './ListingCard';
 import ListingCardSkeleton from './ListingCardSkeleton';
 import { listingGridStyles } from './listingGridStyles';
@@ -22,17 +23,34 @@ type Props = {
   onOpen: (item: Listing) => void;
   onSave: (item: Listing) => void;
   onPost: () => void;
+  onCollapse: (collapsed: boolean) => void;
   onVerticalDrag: (dragging: boolean) => void;
 };
 
 const keyExtractor = (item: Listing | GridSpacer) => item.id;
 
-function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag }: Props) {
+function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag, onCollapse }: Props) {
   const {
     data, isLoading, isError, isPaused, error, refetch, refreshFirstPage, isRefetching,
     fetchNextPage, hasNextPage, isFetchingNextPage,
   } = useListings(category === 'All' ? undefined : category);
   const columns = useGridColumns();
+  // The neighbouring grid may still be coasting. Only the active page
+  // drives the header, and only threshold crossings update React state.
+  const compact = useRef(false);
+  useLayoutEffect(() => {
+    compact.current = false;
+  }, [columns]);
+  useLayoutEffect(() => {
+    if (active) onCollapse(compact.current);
+  }, [active, columns, onCollapse]);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = event.nativeEvent.contentOffset.y > 40;
+    if (compact.current === next) return;
+    compact.current = next;
+    if (active) onCollapse(next);
+  }, [active, onCollapse]);
+
   const pulse = useSkeletonPulse(isLoading);
   const grid = useMemo(() => withGridSpacer(data?.pages.flatMap(page => page.items) ?? [], columns),
     [data, columns]);
@@ -71,6 +89,8 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
       scrollsToTop={active}
       showsVerticalScrollIndicator={false}
       directionalLockEnabled
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       onScrollBeginDrag={() => onVerticalDrag(true)}
       onScrollEndDrag={() => onVerticalDrag(false)}
       ListEmptyComponent={isLoading ? (
@@ -96,6 +116,7 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
       ) : grid.length ? failure : null}
       refreshControl={
         <RefreshControl
+          progressViewOffset={FEED_INSET}
           refreshing={!!isRefetching && !isFetchingNextPage}
           onRefresh={refreshFirstPage}
           tintColor={COLORS.primary}
@@ -111,7 +132,7 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
 export default memo(CategoryFeed);
 
 const styles = StyleSheet.create({
-  content: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
+  content: { paddingTop: FEED_INSET + 16, paddingHorizontal: 20, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   cell: { flex: 1 },
   loading: { paddingVertical: 20 },
 });

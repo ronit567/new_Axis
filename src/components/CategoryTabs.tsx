@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BROWSE_CATEGORIES } from '../constants/categories';
@@ -16,11 +16,14 @@ const MARKER_WIDTH = 22;
 export const CATEGORY_HEIGHT = 76;
 
 type Props = {
+  progress?: Animated.Value;
   index: number;
   onSelect: (index: number) => void;
 };
 
-function CategoryTabs({ index, onSelect }: Props) {
+function CategoryTabs({ index, onSelect, progress }: Props) {
+  const iconOpacity = progress?.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: 'clamp' });
+  const labelOffset = progress?.interpolate({ inputRange: [0, 1], outputRange: [0, 3] }) ?? 0;
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const row = useRef<ScrollView>(null);
@@ -75,19 +78,21 @@ function CategoryTabs({ index, onSelect }: Props) {
                 else onSelect(position);
               }}
             >
-              <Ionicons
-                name={CATEGORY_ICONS[category]}
-                size={24}
-                color={selected ? COLORS.primary : '#8A8A92'}
-              />
-              <Text
+              <Animated.View style={{ height: 24, opacity: iconOpacity }}>
+                <Ionicons
+                  name={CATEGORY_ICONS[category]}
+                  size={24}
+                  color={selected ? COLORS.primary : '#8A8A92'}
+                />
+              </Animated.View>
+              <Animated.Text
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.12}
                 adjustsFontSizeToFit
-                style={[styles.label, selected && styles.selected]}
+                style={[styles.label, selected && styles.selected, { transform: [{ translateY: labelOffset }] }]}
               >
                 {category}
-              </Text>
+              </Animated.Text>
             </Pressable>
           );
         })}

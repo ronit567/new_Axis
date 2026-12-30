@@ -1,9 +1,11 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { Animated, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../constants/theme';
 import PressableScale from './PressableScale';
 
 type Props = {
+  progress: Animated.Value;
+  collapsed: boolean;
   firstName: string;
   unreadCount: number;
   onSavedPress: () => void;
@@ -12,28 +14,36 @@ type Props = {
 };
 
 export default function GreetingRow({
-  firstName, unreadCount, onSavedPress, onBellPress, onSignInPress,
+  progress, collapsed, firstName, unreadCount, onSavedPress, onBellPress, onSignInPress,
 }: Props) {
+  // The purple block moves up 36pt. Counter that by 24pt to keep the
+  // actions centred in the remaining 44pt strip.
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 24] });
+  const lift = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 10] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] });
+  const opacity = progress.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
-    <View style={styles.header}>
+    <Animated.View style={[styles.header, { transform: [{ translateY }] }]}>
       <View style={styles.copy}>
-        <Text
+        <Animated.Text
           accessibilityRole="header"
-          style={styles.greeting}
+          style={[styles.greeting, { transform: [{ translateY: lift }, { scale }] }]}
           maxFontSizeMultiplier={1.15}
           numberOfLines={1}
           adjustsFontSizeToFit
         >
           {onSignInPress ? 'Hi there' : firstName ? `Hi, ${firstName}` : 'Hi'}
-        </Text>
-        <Text
-          style={styles.location}
+        </Animated.Text>
+        <Animated.Text
+          accessibilityElementsHidden={collapsed}
+          importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
+          style={[styles.location, { opacity }]}
           maxFontSizeMultiplier={1.15}
           numberOfLines={1}
           adjustsFontSizeToFit
         >
           Western University, London
-        </Text>
+        </Animated.Text>
       </View>
       {onSignInPress ? (
         <PressableScale style={styles.signIn} onPress={onSignInPress} accessibilityRole="button">
@@ -60,7 +70,7 @@ export default function GreetingRow({
           </PressableScale>
         </>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -70,6 +80,7 @@ const styles = StyleSheet.create({
   },
   copy: { flex: 1 },
   greeting: {
+    transformOrigin: 'left center',
     fontFamily: FONTS.bold, fontSize: 27, lineHeight: 32, letterSpacing: -0.54, color: COLORS.white,
   },
   location: { fontSize: 15, lineHeight: 20, color: 'rgba(255,255,255,0.8)' },
