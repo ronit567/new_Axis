@@ -1,4 +1,5 @@
 // ListingRepository tests. getAll + setSaved (AX-201, home feed) assert query
+import { StorageRepository } from '../StorageRepository';
 // shape via jest.fn spies (makeQueryBuilder); search (AX-204) asserts the exact
 // filter arguments via a call-recording builder (createSearchBuilder). Both
 // suites drive the single mocked `supabase.from(...)`, which resolves as a
@@ -1142,4 +1143,22 @@ describe('ListingRepository.deleteListing', () => {
 
     await expect(ListingRepository.deleteListing('l1', seller.id)).rejects.toThrow('delete failed');
   });
+});
+
+it('cleans up only removed photos after the saved row confirms the edit', async () => {
+  const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
+  const kept = base + '1.jpg';
+  const updated = makeQueryBuilder({
+    data: { image_urls: [kept], thumb_urls: [kept] }, error: null,
+  });
+  mockFrom.mockReturnValue(updated);
+  const remove = jest.spyOn(StorageRepository, 'deleteListingImages').mockResolvedValue();
+  const before = [base + '0.jpg', base + '0_thumb.jpg', kept, kept, base + '../other.jpg'];
+  const patch = { image_urls: [kept], thumb_urls: [kept] };
+  await ListingRepository.updateListing('l1', seller.id, patch, before);
+  expect(remove).toHaveBeenCalledWith(['seller-1/l1/0.jpg', 'seller-1/l1/0_thumb.jpg']);
+  mockFrom.mockReturnValue(makeQueryBuilder({ data: null, error: new Error('offline') }));
+  await expect(ListingRepository.updateListing('l1', seller.id, patch, before)).rejects.toThrow();
+  expect(remove).toHaveBeenCalledTimes(1);
+  remove.mockRestore();
 });

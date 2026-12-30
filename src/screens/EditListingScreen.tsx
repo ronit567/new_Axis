@@ -186,6 +186,7 @@ function EditListingForm({
         try {
           await updateListing.mutateAsync({
             listingId: listing.id,
+            previousPhotos: [...listing.imageUrls, ...listing.thumbUrls],
             patch: {
               ...scamPatch,
               ...(resolvedPhotos
