@@ -199,7 +199,7 @@ describe('StorageRepository.uploadListingImages', () => {
         photo('file:///a.jpg'),
         photo('file:///b.jpg'),
       ]),
-    ).rejects.toThrow("Couldn't upload photo 2 of 2: mime type not allowed");
+    ).rejects.toThrow("Couldn't upload photo 2 of 2: Please try again.");
 
     expect(mockRemove).toHaveBeenCalledWith([
       'seller-1/listing-1/0.jpg',
@@ -215,7 +215,7 @@ describe('StorageRepository.uploadListingImages', () => {
 
     await expect(
       StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
-    ).rejects.toThrow("Couldn't upload photo 1 of 1: network down");
+    ).rejects.toThrow("Couldn't upload photo 1 of 1: Check your connection");
 
     expect(mockRemove).toHaveBeenCalledWith(['seller-1/listing-1/0.jpg']);
   });
@@ -258,7 +258,7 @@ describe('StorageRepository.uploadListingImages', () => {
 
     await expect(
       StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
-    ).rejects.toThrow('network down');
+    ).rejects.toThrow('Check your connection');
 
     expect(mockRemove).not.toHaveBeenCalled();
   });
@@ -303,7 +303,7 @@ describe('StorageRepository.uploadListingImageAdditions', () => {
         photo('file:///a.jpg'),
         photo('file:///b.jpg'),
       ]),
-    ).rejects.toThrow('mime type not allowed');
+    ).rejects.toThrow('Please try again.');
 
     expect(mockRemove).toHaveBeenCalledTimes(1);
   });

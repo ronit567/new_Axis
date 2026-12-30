@@ -4,14 +4,26 @@ function fields(error: unknown): Failure {
   return error && typeof error === 'object' ? error : { message: error }
 }
 
-const offline = /offline|network request failed|failed to fetch|network connection was lost|internet connection/i
+const offline = /offline|network (?:request failed|down|connection was lost)|failed to fetch|fetch failed|internet connection|check your connection|abort|cancel|timed? ?out/i
+const publicCodes = new Set([
+  'P0001', '23514', 'invalid_credentials', 'email_not_confirmed', 'email_exists',
+  'user_already_exists', 'weak_password', 'same_password', 'otp_expired',
+  'over_email_send_rate_limit', 'over_request_rate_limit', 'email_address_invalid',
+])
+
+// For copy authored in the app, including the photo index on upload errors.
+export class DisplayError extends Error {}
 
 export function errorMessage(error: unknown, fallback = 'Please try again.'): string {
-  const { message, code } = fields(error)
-  if (typeof message !== 'string' || !message.trim()) return fallback
-  if (offline.test(message)) return 'Check your connection and try again.'
-  if (code === '23505') return 'This already exists.'
-  if (/violates .*constraint|row-level security|permission denied for|invalid input syntax|^\[object Object\]$/i.test(message)) {
+  const { message, name, code } = fields(error)
+  if (error instanceof DisplayError) return error.message
+  if ([message, name, code].some(value => typeof value === 'string' && offline.test(value))) {
+    return 'Check your connection and try again.'
+  }
+  if (typeof message !== 'string' || !message.trim() || typeof code !== 'string' || !publicCodes.has(code)) {
+    return fallback
+  }
+  if (/^\s*\{\s*\}\s*$|<[^>]+>|violates .*constraint|row-level security|permission denied for|invalid input syntax|\[object Object\]/i.test(message)) {
     return fallback
   }
   return message
@@ -26,7 +38,7 @@ export function asError(value: unknown): Error {
 export function operationCode(error: unknown): string | null {
   const { message, name, code, status, statusCode } = fields(error)
   const reason = [name, code, message].filter(value => typeof value === 'string').join(' ')
-  if (offline.test(reason) || /cancelled|canceled|abort|not signed in|signed out|session_missing|AuthSessionMissing/i.test(reason)) {
+  if (offline.test(reason) || /not signed in|signed out|session_missing|AuthSessionMissing/i.test(reason)) {
     return null
   }
   const value = code || status || statusCode

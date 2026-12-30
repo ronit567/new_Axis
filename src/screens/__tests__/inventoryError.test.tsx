@@ -5,7 +5,7 @@ import ManageListingsScreen from '../ManageListingsScreen';
 const mockRetry = jest.fn();
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../hooks/useListings', () => ({
-  useMyListings: () => ({ isError: true, error: { message: 'Please check back later.' }, refetch: mockRetry }),
+  useMyListings: () => ({ isError: true, error: { code: 'P0001', message: 'Please check back later.' }, refetch: mockRetry }),
   useMarkListingSold: jest.fn(), useDeleteListing: jest.fn(), useRelistListing: jest.fn(),
 }));
 

@@ -1,12 +1,12 @@
 import { asError, errorMessage, operationCode } from '../errors';
 
-it('preserves server copy for plain objects, strings and errors', () => {
+it('preserves server copy for app and authentication errors', () => {
   const message = 'Please wait before posting another listing.';
-  for (const failure of [{ code: 'P0001', message }, new Error(message), message]) {
+  for (const failure of [{ code: 'P0001', message }, { code: '23514', message }, { code: 'otp_expired', message }]) {
     expect(errorMessage(failure)).toBe(message);
     expect(asError(failure).message).toBe(message);
   }
-  for (const failure of [null, {}, { message: 3 }, undefined, 2, '']) {
+  for (const failure of [null, {}, { message: 3 }, undefined, 2, '', 'raw', new Error('detail'), { code: 'P0001', message: '{}' }]) {
     expect(errorMessage(failure, 'Try again')).toBe('Try again');
   }
 });
