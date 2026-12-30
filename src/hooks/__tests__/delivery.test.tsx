@@ -124,3 +124,23 @@ it('keeps an unsent draft separate from other threads', () => {
   expect(renderHook(() => useComposer('p', 'listing'), { wrapper }).result.current[0]).toBe('');
   expect(renderHook(() => useComposer('p', null), { wrapper }).result.current[0]).toBe('unfinished');
 });
+
+it.each([
+  [{ code: '42501' }, 1],
+  [{ status: 503 }, 4],
+] as const)('bounds receipt attempts after %p', async (failure, expected) => {
+  jest.useFakeTimers();
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockImplementation(
+    () => new Promise((_, reject) => setTimeout(() => reject(failure), 1500)),
+  );
+  const messages = [{ ...row('a'), senderId: 'p', receiverId: 'me' }];
+  const view = renderHook(() => useReadReceipts('p', null, messages, true), { wrapper });
+  for (let i = 0; i < 60; i++) {
+    await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+  }
+  view.unmount();
+  AppState.currentState = active;
+  expect(mark).toHaveBeenCalledTimes(expected);
+});

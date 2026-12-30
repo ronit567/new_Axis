@@ -5,6 +5,7 @@ import {
   MessageRepository,
   SendMessageInput,
 } from '../repositories/MessageRepository'
+import { isRetryableError, retryDelayMs } from '../lib/retryPolicy'
 import { errorMessage } from '../lib/errors'
 import { NotificationRepository } from '../repositories/NotificationRepository'
 import { useAuth } from '../context/AuthContext'
@@ -240,8 +241,10 @@ export function useReadReceipts(
     return () => { visible.current = false; subscription.remove() }
   }, [active, focused])
 
-  const { mutate, isPending, isError } = useMutation({
+  const { mutate, isPending, isError, variables } = useMutation({
     mutationKey: ['markConversationRead'],
+    retry: (count, error) => visible.current && count < 3 && isRetryableError(error),
+    retryDelay: attempt => retryDelayMs(attempt),
     mutationFn: async (unread: Message[]) => {
       if (!user || !visible.current) return false
       const through = unread[unread.length - 1].createdAt
@@ -273,12 +276,10 @@ export function useReadReceipts(
     if (!user || !focused || !active || isPending) return
     const unread = messages.filter(m => m.receiverId === user.id && !m.readAt && !acknowledged.current.has(m.id))
     if (!unread.length) return
-    if (isError) {
-      const timer = setTimeout(() => mutate(unread), 5000)
-      return () => clearTimeout(timer)
-    }
+    // A failed batch stays settled until there are new messages to acknowledge.
+    if (isError && variables && unread.every(m => variables.some(sent => sent.id === m.id))) return
     mutate(unread)
-  }, [user?.id, messages, active, focused, isPending, isError, mutate])
+  }, [user?.id, messages, active, focused, isPending, isError, variables, mutate])
 }
 
 export function useComposer(partnerId: string, listingId: string | null) {
