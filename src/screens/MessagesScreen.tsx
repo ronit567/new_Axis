@@ -1,3 +1,4 @@
+import { inboxTime } from '../lib/timeAgo';
 import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useRef } from 'react';
 import {
@@ -17,7 +18,7 @@ import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
 import { Ionicons } from '@expo/vector-icons';
 import RemoteImage from '../components/RemoteImage';
-import HeaderIconButton from '../components/layout/HeaderIconButton';
+import PressableScale from '../components/PressableScale';
 import BottomSheet from '../components/layout/BottomSheet';
 import SheetOptions from '../components/layout/SheetOptions';
 import SwipeableRow from '../components/SwipeableRow';
@@ -188,7 +189,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
                   {item.partner.name}
                 </Text>
                 <Text style={styles.time} maxFontSizeMultiplier={1.4}>
-                  {item.lastMessageAt.replace(/ ago$/, '')}
+                  {item.lastCreatedAt ? inboxTime(item.lastCreatedAt) : item.lastMessageAt.replace(/ ago$/, '')}
                 </Text>
               </View>
               {listing && (
@@ -215,16 +216,21 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
           variant="large"
           title="Messages"
           trailing={conversations.length > 0 && (
-            <HeaderIconButton
-              plain icon="filter-outline" size={23}
-              color={activeFilter === 'All' ? COLORS.ink : COLORS.primary}
+            <PressableScale
+              style={styles.filterButton}
+              accessibilityRole="button"
               accessibilityLabel={`Filter messages, ${activeFilter}`}
               onPress={() => {
                 closeOpenRow();
                 haptics.tap();
                 setFilterOpen(true);
               }}
-            />
+            >
+              {activeFilter !== 'All' && (
+                <Text style={styles.filter} maxFontSizeMultiplier={1.4}>{activeFilter}</Text>
+              )}
+              <Ionicons name="filter-outline" size={23} color={activeFilter === 'All' ? COLORS.ink : COLORS.primary} />
+            </PressableScale>
           )}
         />
         <ScrollHairline opacity={hairlineOpacity} />
@@ -303,6 +309,8 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
 }
 
 const styles = StyleSheet.create({
+  filterButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, minHeight: 44 },
+  filter: { fontSize: 15, color: COLORS.primary, fontWeight: '600' },
   listContent: { paddingTop: 4, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 14,

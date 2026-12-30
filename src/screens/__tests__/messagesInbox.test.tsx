@@ -161,6 +161,20 @@ describe('MessagesScreen rows', () => {
     expect(screen.getByText('2m')).toBeOnTheScreen();
   });
 
+  it('uses weekdays for recent messages and dates for older ones', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 30, 12) });
+    try {
+      renderInbox([
+        conversation({ lastCreatedAt: new Date(2026, 11, 29, 10).toISOString(), lastMessageAt: '1d ago' }),
+        conversation({ listingId: 'lst2', lastCreatedAt: new Date(2026, 11, 21, 12).toISOString(), lastMessageAt: '1w ago' }),
+      ]);
+      expect(screen.getByText('Tue')).toBeOnTheScreen();
+      expect(screen.getByText('Dec 21')).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('keeps Buying and Selling in the filter menu', () => {
     mockReducedMotion = true;
     renderInbox([conversation(), conversation({ listingId: 'lst2', listingTitle: 'Lamp', type: 'Selling' })]);
@@ -169,6 +183,7 @@ describe('MessagesScreen rows', () => {
     fireEvent.press(screen.getByText('Selling'));
     expect(screen.queryByText('Organic Chem 2 textbook')).toBeNull();
     expect(screen.getByText('Lamp')).toBeOnTheScreen();
+    expect(screen.getByText('Selling')).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText('Filter messages, Selling'));
     fireEvent.press(screen.getByText('All'));
     expect(screen.getByText('Organic Chem 2 textbook')).toBeOnTheScreen();
