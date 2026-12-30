@@ -1,5 +1,7 @@
 // The real screen, draft store and form inside a real navigator.
-import { Alert, Text } from 'react-native';
+import { ImageManipulator } from 'expo-image-manipulator';
+import PhotoCropModal from '../../components/listing/PhotoCropModal';
+import { Alert, PanResponder, Text, TextInput, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
@@ -13,6 +15,7 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   const store = require('@react-native-async-storage/async-storage/jest/async-storage-mock');
   return { __esModule: true, default: store };
 });
+jest.mock('expo-image-manipulator', () => ({ ImageManipulator: { manipulate: jest.fn() } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
 jest.mock('expo', () => ({ ...jest.requireActual('expo'), requireNativeModule: () => ({
   documentDirectory: 'file:///docs/', copyAsync: async () => {}, makeDirectoryAsync: async () => {}, deleteAsync: async () => {},
@@ -136,4 +139,47 @@ it('rechecks an offline draft before posting without replacing the live item', a
   const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
   expect(saved.id).not.toBe('d1');
   expect(saved.initial.title).toBe('Bike');
+});
+
+it('uses a friendly message if the device cannot crop a photo', async () => {
+  const gestures = jest.spyOn(PanResponder, 'create');
+  const crop = jest.spyOn(ImageManipulator, 'manipulate').mockImplementation(() => {
+    throw new Error('internal file path');
+  });
+  const view = render(<SafeAreaProvider initialMetrics={metrics}>
+    <PhotoCropModal visible photo={{ uri: 'file://photo', width: 300, height: 300 }}
+      onCancel={jest.fn()} onDone={jest.fn()} />
+  </SafeAreaProvider>);
+  const workspace = view.UNSAFE_getAllByType(View).find(node => node.props.onLayout)!;
+  fireEvent(workspace, 'layout', { nativeEvent: { layout: { width: 300, height: 300 } } });
+  const corner = gestures.mock.calls[1][0];
+  act(() => {
+    corner.onPanResponderGrant?.({} as never, {} as never);
+    corner.onPanResponderMove?.({} as never, { dx: 20, dy: 20 } as never);
+  });
+  await act(async () => { fireEvent.press(view.getByLabelText('Done cropping')); });
+  expect(crop).toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledWith("Couldn't crop photo", expect.stringMatching(/try again/i));
+  crop.mockRestore();
+  gestures.mockRestore();
+});
+
+it('locks the form from the start of the draft check and unlocks after failure', async () => {
+  await savedPost();
+  let fail!: (reason: Error) => void;
+  (ListingRepository.findOwned as jest.Mock)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+  const { view } = await open();
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect(ListingRepository.create).not.toHaveBeenCalled();
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  for (const field of view.UNSAFE_getAllByType(TextInput)) expect(field.props.editable).toBe(false);
+  const title = view.getByDisplayValue('Desk', { includeHiddenElements: true });
+  fireEvent.changeText(title, 'Changed');
+  expect(title.props.value).toBe('Desk');
+  await act(async () => { fail(new Error('offline')); });
+  expect(view.getByLabelText('Post listing')).toBeEnabled();
+  await type(view, 'Changed');
+  expect(view.getByDisplayValue('Changed')).toBeTruthy();
 });

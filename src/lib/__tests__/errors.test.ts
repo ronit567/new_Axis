@@ -36,3 +36,12 @@ it('describes unavailable edits while keeping the server signal for the edit flo
   expect(asError(failure).message).toBe(failure.message);
   expect(errorMessage(asError(failure))).toBe(expected);
 });
+
+it('reports a server statement timeout and uses the supplied fallback', () => {
+  const failure = { code: '57014', message: 'canceling statement due to statement timeout' };
+  expect([errorMessage(failure, 'Try later'), operationCode(failure)]).toEqual(['Try later', '57014']);
+  for (const local of [{ name: 'AbortError' }, new Error('Request timed out')]) {
+    expect(errorMessage(local)).toBe('Check your connection and try again.');
+    expect(operationCode(local)).toBeNull();
+  }
+});

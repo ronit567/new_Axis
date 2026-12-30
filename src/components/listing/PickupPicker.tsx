@@ -9,11 +9,12 @@ const QUICK_SPOTS = ['Library', 'Student center', 'Dorm lobby', 'Campus cafe', '
 // Pickup is always low-risk (never review-gated) — no locked variant, same as
 // PriceToggles/DescriptionField.
 type Props = {
+  editable?: boolean;
   value: string;
   onChange: (pickup: string) => void;
 };
 
-export default function PickupPicker({ value, onChange }: Props) {
+export default function PickupPicker({ value, editable = true, onChange }: Props) {
   return (
     <View>
       <View style={styles.chipRow}>
@@ -38,6 +39,7 @@ export default function PickupPicker({ value, onChange }: Props) {
       <TextInput
         maxLength={LIMITS.pickup}
         style={styles.input}
+        editable={editable}
         value={value}
         onChangeText={onChange}
         placeholder="Where on campus will you meet?"

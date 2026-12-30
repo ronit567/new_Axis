@@ -38,8 +38,7 @@ export function newestFirst(a: Conversation, b: Conversation) {
 // listing disagreed; now a disagreeing listing is simply a different thread,
 // and "no row for it" is the ordinary miss above.
 //
-// `countsAsUnread` is the caller's call, not inferred here: only the caller
-// knows whether this event is a duplicate of one it has already applied.
+// The caller can also recognize earlier duplicates in a loaded thread.
 export function applyMessageToInbox(
   inbox: Conversation[] | undefined,
   message: Message,
@@ -54,6 +53,7 @@ export function applyMessageToInbox(
   )
   if (index === -1) return null
   const current = inbox[index]
+  if (current.lastMessageId === message.id) return inbox
 
   const unreadCount = current.unreadCount + (countsAsUnread ? 1 : 0)
   const order = current.lastCreatedAt

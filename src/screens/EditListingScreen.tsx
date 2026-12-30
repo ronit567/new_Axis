@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState } from 'react';
 import {
   View,
@@ -226,14 +227,12 @@ function EditListingForm({
       if (lowRiskSaved) {
         Alert.alert(
           'Some changes saved',
-          `Your price, description, and pickup changes were saved, but the changes that need review couldn't be submitted. Please try again.${
-            error instanceof Error ? ` ${error.message}` : ''
-          }`,
+          `Your price, description, and pickup changes were saved, but the changes that need review couldn't be submitted. ${errorMessage(error)}`,
         );
       } else {
         Alert.alert(
           "Couldn't save changes",
-          error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+          errorMessage(error, 'Something went wrong. Please try again.'),
         );
       }
     } finally {

@@ -71,3 +71,18 @@ it('leaves after saving without prompting again', async () => {
   expect(alert).not.toHaveBeenCalled();
   alert.mockRestore();
 });
+
+it.each([false, true])('shows a friendly edit error (partial save %p)', async partial => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  alert.mockClear();
+  const { view } = open();
+  if (partial) {
+    fireEvent.changeText(view.getByDisplayValue('Oak desk'), 'Desk');
+    mockIdle.mutateAsync.mockResolvedValueOnce(undefined);
+  }
+  mockIdle.mutateAsync.mockRejectedValueOnce(new Error('internal storage details'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(alert.mock.calls[0][1]).not.toContain('internal storage details');
+  expect(alert.mock.calls[0][1]).toMatch(/try again/i);
+  alert.mockRestore();
+});

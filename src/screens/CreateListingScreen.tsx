@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { errorMessage } from '../lib/errors';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Alert,
@@ -52,10 +54,13 @@ export default function CreateListingScreen({ navigation }: Props) {
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
   const { form, busy, done, fields, error, edited } = useDraftForm(draft);
   const createListing = useCreateListing();
+  const [posting, setPosting] = useState(false);
 
   const handlePost = async () => {
     if (form.parsedPrice == null || !form.canPost || busy.current) return;
     busy.current = true;
+    setPosting(true);
+    Keyboard.dismiss();
     haptics.impact();
     try {
       if (await draft.alreadyPosted()) {
@@ -89,7 +94,10 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         errorMessage(error, 'Something went wrong. Please try again.'),
       );
     } finally {
-      if (!done.current) busy.current = false;
+      if (!done.current) {
+        busy.current = false;
+        setPosting(false);
+      }
     }
   };
 
@@ -109,7 +117,9 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
-          pointerEvents={createListing.isPending ? 'none' : 'auto'}
+          accessibilityElementsHidden={posting}
+          importantForAccessibility={posting ? 'no-hide-descendants' : 'auto'}
+          pointerEvents={posting ? 'none' : 'auto'}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -130,12 +140,12 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
 
             <Text style={styles.fieldLabel}>Title</Text>
             <View style={styles.field}>
-              <TitleField value={form.title} onChange={form.setTitle} />
+              <TitleField editable={!posting} value={form.title} onChange={form.setTitle} />
             </View>
 
             <Text style={styles.fieldLabel}>Description</Text>
             <View style={styles.field}>
-              <DescriptionField value={form.description} onChange={form.setDescription} />
+              <DescriptionField editable={!posting} value={form.description} onChange={form.setDescription} />
             </View>
 
             <Text style={styles.fieldLabel}>Category</Text>
@@ -148,6 +158,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
             <Text style={styles.fieldLabel}>Price</Text>
             <View style={styles.field}>
               <PriceToggles
+                editable={!posting}
                 price={form.price}
                 onPriceChange={form.setPrice}
                 isFree={form.isFree}
@@ -163,7 +174,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
             </View>
 
             <Text style={styles.fieldLabel}>Pickup spot</Text>
-            <PickupPicker value={form.pickup} onChange={form.setPickup} />
+            <PickupPicker editable={!posting} value={form.pickup} onChange={form.setPickup} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -180,13 +191,13 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         <PressableScale
           style={[styles.postBtn, !form.canPost ? styles.postBtnDisabled : null]}
           onPress={handlePost}
-          disabled={!form.canPost || createListing.isPending}
+          disabled={!form.canPost || posting}
           accessibilityLabel="Post listing"
           accessibilityRole="button"
-          accessibilityState={{ disabled: !form.canPost || createListing.isPending }}
+          accessibilityState={{ disabled: !form.canPost || posting }}
         >
           <Text style={styles.postBtnText}>
-            {createListing.isPending ? 'Posting…' : 'Post listing'}
+            {posting ? 'Posting…' : 'Post listing'}
           </Text>
         </PressableScale>
       </View>

@@ -10,16 +10,16 @@ export const queryKeys = {
   // would let broad setQueriesData calls assume the wrong shape.
   sellerListings: (sellerId: string) => ['sellerListings', sellerId] as const,
   savedListings: (userId: string) => ['savedListings', userId] as const,
-  profile: (userId: string) => ['profile', userId] as const,
-  currentProfile: ['profile', 'me'] as const,
+  profile: (viewer: string, userId: string) => ['profile', viewer, userId] as const,
+  currentProfile: (viewer: string) => ['profile', viewer, 'me'] as const,
   conversations: (userId: string) => ['conversations', userId] as const,
   // The thread is the (listing, person) pair (0051), so the cache key is too:
   // two chats with the same partner about different listings are two entries.
   // `null` — the listing-less bucket — is spelled 'none' rather than left as
   // null so the key is a plain string tuple that serializes predictably and
   // can never collide with a real listing id.
-  messages: (partnerId: string, listingId: string | null) =>
-    ['messages', partnerId, listingId ?? 'none'] as const,
+  messages: (viewer: string, partnerId: string, listingId: string | null) =>
+    ['messages', viewer, partnerId, listingId ?? 'none'] as const,
   blockedUsers: (userId: string) => ['blockedUsers', userId] as const,
   notifications: (userId: string) => ['notifications', userId] as const,
   unreadNotificationCount: (userId: string) => ['unreadNotificationCount', userId] as const,

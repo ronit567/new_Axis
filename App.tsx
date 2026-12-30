@@ -1,4 +1,5 @@
 import 'react-native-url-polyfill/auto';
+import { Alert } from 'react-native';
 import { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -20,6 +21,8 @@ import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
+import Screen from './src/components/layout/Screen';
+import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import { initCrashReporting } from './src/lib/sentry';
@@ -69,7 +72,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading } = useAuth();
+  const { isSignedIn, isGuest, loading, signup, signupReturn, restoreFailed, retryRestore, continueSignedOut } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -78,10 +81,27 @@ function RootNavigator() {
     refetch: refetchProfile,
   } = useCurrentProfile();
 
+  useEffect(() => {
+    if (signupReturn && !signup && !isSignedIn) navigationRef.navigate(signupReturn.screen);
+  }, [signupReturn, signup, isSignedIn]);
+
   // Gate here rather than in AuthProvider so the provider tree (and
   // NavigationContainer) stays mounted while the session/profile are loading.
   if (loading || (isSignedIn && profileLoading)) {
     return <ActivitySpinner size="large" style={{ flex: 1 }} />;
+  }
+
+  if (restoreFailed) {
+    return (
+      <Screen edges={['top', 'bottom']} style={{ padding: 20 }}>
+        <ErrorState message="Couldn't restore your account." onRetry={retryRestore} />
+        <PrimaryButton
+          title="Continue signed out"
+          onPress={() => void continueSignedOut().catch(() =>
+            Alert.alert("Couldn't clear this device", 'Please try again.'))}
+        />
+      </Screen>
+    );
   }
 
   // A failed fetch leaves `profile` as `undefined`, not `null` — treat that
@@ -113,7 +133,6 @@ function RootNavigator() {
     <>
       <Stack.Screen name="SignIn" component={SignInScreen} />
       <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
-      <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
     </>
@@ -152,7 +171,13 @@ function RootNavigator() {
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: pushAnimation }}
     >
-      {isGuest ? (
+      {signup ? (
+        <Stack.Screen
+          name="VerifyEmail"
+          component={VerifyEmailScreen}
+          initialParams={{ email: signup.email }}
+        />
+      ) : isGuest ? (
         // Guest browsing (App Review Guideline 5.1.1(v)): the feed, search and
         // listing detail, which 0053 lets anon read. Everything account-based
         // either isn't registered here or asks the guest to sign in first

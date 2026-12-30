@@ -1,6 +1,6 @@
 import { errorMessage } from '../lib/errors';
 import { LIMITS } from '../constants/limits';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -27,12 +27,14 @@ import { haptics } from '../lib/haptics';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateAccount'>;
 
 export default function CreateAccountScreen({ navigation }: Props) {
-  const { signUp } = useAuth();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [agreed, setAgreed] = useState(false);
+  const { signUp, signupReturn, clearSignupReturn } = useAuth();
+  const initial = signupReturn?.screen === 'CreateAccount' ? signupReturn.form() : undefined;
+  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [email, setEmail] = useState(initial?.email ?? '');
+  const [password, setPassword] = useState(initial?.password ?? '');
+  const [confirmPassword, setConfirmPassword] = useState(initial?.password ?? '');
+  const [agreed, setAgreed] = useState(!!initial?.password);
+  useEffect(() => { if (signupReturn) clearSignupReturn(); }, [signupReturn, clearSignupReturn]);
   const [submitting, setSubmitting] = useState(false);
 
   const passwordsMatch = password === confirmPassword;
@@ -62,11 +64,6 @@ export default function CreateAccountScreen({ navigation }: Props) {
           'An account with this email already exists. Try signing in instead.',
         );
         return;
-      }
-      // 'signed-in': the session swap navigates for us — don't push VerifyEmail
-      // onto a stack that's being torn down.
-      if (result === 'verify') {
-        navigation.navigate('VerifyEmail', { email: trimmedEmail });
       }
     } catch (e) {
       Alert.alert(

@@ -117,8 +117,8 @@ function renderWithInsets(ui: React.ReactElement) {
   );
 }
 
-function renderDetail(data: Listing) {
-  mockUseListing.mockReturnValue({ data, isLoading: false, isError: false, refetch: jest.fn() });
+function renderDetail(data: Listing, isError = false) {
+  mockUseListing.mockReturnValue({ data, isLoading: false, isError, refetch: jest.fn() });
   return renderWithInsets(
     <ListingDetailScreen
       navigation={navigation}
@@ -153,6 +153,11 @@ afterEach(() => {
 });
 
 describe('ListingDetail for a guest', () => {
+  it('keeps listing details visible after a failed refresh', () => {
+    renderDetail(listing(), true);
+    expect(screen.queryByText('Great condition.')).toBeTruthy();
+  });
+
   it('shows the product, but not who is selling it and not the owner controls', () => {
     renderDetail(listing());
 

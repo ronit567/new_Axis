@@ -130,10 +130,12 @@ export function useMessages(partnerId: string, listingId: string | null, focused
   const client = useQueryClient()
   const key = outbox(user?.id ?? '', partnerId, listingId)
   const { data: outgoing } = useQuery<Message[]>({
-    queryKey: key, initialData: [], enabled: false, gcTime: Infinity,
+    queryKey: key,
+    queryFn: () => client.getQueryData<Message[]>(key) ?? [],
+    initialData: [], enabled: false, gcTime: Infinity,
   })
   const history = useQuery<Message[]>({
-    queryKey: queryKeys.messages(partnerId, listingId),
+    queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
     queryFn: () => user ? MessageRepository.getMessages(partnerId, user.id, listingId) : [],
     enabled: !!user && !!partnerId && focused,
     staleTime: 0,
@@ -161,13 +163,17 @@ export function useDeleteConversation() {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.hideConversation(user.id, partnerId, listingId)
     },
-    onSuccess: (_result, { partnerId, listingId }) => {
+    onSuccess: async (_result, { partnerId, listingId }) => {
       if (!user) return
+      const inbox = queryKeys.conversations(user.id)
+      const filter = { queryKey: inbox, exact: true }
+      const refreshing = queryClient.isFetching(filter) > 0
+      await queryClient.cancelQueries(filter)
       // Drop the row locally rather than refetching: the inbox is the screen
       // the user is looking at, and a round trip would leave the row sitting
       // there after they confirmed the delete.
       queryClient.setQueryData<Conversation[]>(
-        queryKeys.conversations(user.id),
+        inbox,
         (previous) =>
           (previous ?? []).filter(
             (conversation) =>
@@ -177,12 +183,17 @@ export function useDeleteConversation() {
               ),
           ),
       )
+      if (refreshing) scheduleInboxRefresh(queryClient, user.id)
       // The thread's own cache is now a view of messages the user has
       // cleared. Removing it means reopening the chat (after a reply brings it
       // back) refetches against the new hide mark instead of rendering the
       // history from cache.
       queryClient.removeQueries({
-        queryKey: queryKeys.messages(partnerId, listingId),
+        queryKey: queryKeys.messages(user.id, partnerId, listingId),
+        exact: true,
+      })
+      queryClient.removeQueries({
+        queryKey: outbox(user.id, partnerId, listingId),
         exact: true,
       })
     },
@@ -217,7 +228,7 @@ export function useSendMessage() {
     },
     onSuccess: (sent, input) => {
       if (!user) return
-      queryClient.setQueryData<Message[]>(queryKeys.messages(input.receiverId, input.listingId),
+      queryClient.setQueryData<Message[]>(queryKeys.messages(user.id, input.receiverId, input.listingId),
         old => mergeMessages(old, [sent]))
       removeOutgoing(queryClient, user.id, input)
       applyToInbox(queryClient, user.id, sent, false)
@@ -250,7 +261,9 @@ export function useReadReceipts(
     mutationFn: async (unread: Message[]) => {
       if (!user || !visible.current) return false
       const through = unread[unread.length - 1].createdAt
-      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through)
+      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through).catch(error => {
+        if (isRetryableError(error)) throw error
+      })
       if (!visible.current) return false
       await MessageRepository.markConversationRead(partnerId, user.id, listingId, unread.map(m => m.id))
       return true
@@ -268,7 +281,7 @@ export function useReadReceipts(
       const ids = new Set(unread.map(m => m.id))
       ids.forEach(id => settled.current.add(id))
       const readAt = new Date().toISOString()
-      client.setQueryData<Message[]>(queryKeys.messages(partnerId, listingId), old =>
+      client.setQueryData<Message[]>(queryKeys.messages(user?.id ?? '', partnerId, listingId), old =>
         old?.map(m => ids.has(m.id) && !m.readAt ? { ...m, readAt } : m))
       client.setQueryData<Conversation[]>(queryKeys.conversations(user.id), old => {
         const row = old?.find(c => c.partnerId === partnerId && c.listingId === listingId)
@@ -325,6 +338,7 @@ export function useMessagesRealtime() {
     // one.
     const threadKey = (message: Message) =>
       queryKeys.messages(
+        userId,
         message.senderId === userId ? message.receiverId : message.senderId,
         message.listingId,
       )

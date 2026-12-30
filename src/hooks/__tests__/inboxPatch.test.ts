@@ -232,3 +232,11 @@ it('keeps the latest preview when an older unread message arrives late', () => {
   const next = applyMessageToInbox(inbox!, { ...latest, body: 'earlier', id: 'a' }, ME, true);
   expect(next?.[0]).toMatchObject({ lastMessage: 'later', unreadCount: 2 });
 });
+
+it('counts a repeated realtime insert only once without a cached thread', () => {
+  const incoming = message();
+  const first = applyMessageToInbox([conversation('avery')], incoming, ME, true)!;
+  const repeat = applyMessageToInbox(first, incoming, ME, true);
+  expect(first[0].unreadCount).toBe(1);
+  expect(repeat).toEqual(first);
+});
