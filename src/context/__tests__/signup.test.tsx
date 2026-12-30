@@ -10,17 +10,26 @@ const session = { user: { id: 'user', email } };
 let mockSession: typeof session | null;
 let mockNotify: (event: string, data: unknown) => void;
 let mockStored: string | null;
+let mockLocked = false;
 const mockWrite = jest.fn(async (_key, value) => { mockStored = value; });
 const mockUpdate = jest.fn();
 const mockEnd = jest.fn();
 const mockVerify = jest.fn();
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: async () => mockStored,
+  getItemAsync: async () => {
+    if (mockLocked) throw new Error('Keychain unavailable');
+    return mockStored;
+  },
   setItemAsync: (...args: [string, string]) => mockWrite(...args),
   deleteItemAsync: async () => { mockStored = null; },
 }));
 jest.mock('../../lib/supabase', () => ({
   supabase: { auth: {
+    signInWithPassword: async ({ email }: { email: string }) => {
+      mockSession = { user: { id: 'user', email } };
+      mockNotify('SIGNED_IN', mockSession);
+      return { error: null };
+    },
     signUp: async () => ({ data: { session: null, user: { identities: [{}] } }, error: null }),
     getSession: async () => ({ data: { session: mockSession }, error: null }),
     onAuthStateChange: (callback: typeof mockNotify) => {
@@ -41,6 +50,7 @@ async function open() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLocked = false;
   mockSession = null;
   mockStored = null;
   mockVerify.mockImplementation(async () => {
@@ -127,4 +137,27 @@ it('does not reopen the form when signing out of a confirmed registration', asyn
   await act(async () => { await result.current.cancelSignup(); });
   expect(result.current.editSignup).toBeNull();
   expect(result.current.signup).toBeNull();
+});
+
+it('restores the signed-in account when an older registration becomes readable', async () => {
+  mockStored = JSON.stringify({ email: 'old@uwo.ca', fullName: 'Old' });
+  mockLocked = true;
+  const first = await open();
+  expect(first.result.current).toMatchObject({ signup: null, isSignedIn: false });
+  mockLocked = false;
+  await act(async () => { await first.result.current.signIn(email, password); });
+  expect(first.result.current.isSignedIn).toBe(true);
+  first.unmount();
+
+  const next = await open();
+  expect(next.result.current).toMatchObject({ signup: null, isSignedIn: true, user: session.user });
+  expect(mockStored).toBeNull();
+});
+
+it('still holds a matching registration when the email casing changes', async () => {
+  mockStored = JSON.stringify({ email: email.toUpperCase() });
+  mockSession = session;
+  const next = await open();
+  expect(next.result.current).toMatchObject({ signup: { confirmed: true }, isSignedIn: false });
+  expect(mockStored).not.toBeNull();
 });

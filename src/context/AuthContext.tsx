@@ -182,13 +182,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     Promise.allSettled([readSignup(), restoreSession(() => supabase.auth.getSession())])
-      .then(([pending, restored]) => {
+      .then(async ([pending, restored]) => {
         if (!active) return;
         if (restored.status === 'rejected') throw restored.reason;
         const next = latest === undefined ? restored.value : latest;
         // An unreadable registration must never release a restored session.
         if (next && pending.status === 'rejected') throw pending.reason;
-        if (!hold(next, pending.status === 'fulfilled' ? pending.value : null)) apply(next);
+        const registration = pending.status === 'fulfilled' ? pending.value : null;
+        if (next?.user.email && registration && next.user.email.toLowerCase() !== registration.email.toLowerCase()) {
+          await discardStoredSignup();
+          if (!active) return;
+          apply(latest === undefined ? next : latest);
+        } else if (!hold(next, registration)) {
+          apply(next);
+        }
         ready.current = true;
       })
       .catch(() => { if (active) setRestoreFailed(true); })
