@@ -56,7 +56,9 @@ class LargeSecureStore {
 
   async removeItem(key: string): Promise<void> {
     await AsyncStorage.removeItem(key)
-    await SecureStore.deleteItemAsync(key)
+    // Once the encrypted value is gone, an inaccessible key cannot restore it.
+    // The next write to this slot replaces the key.
+    await SecureStore.deleteItemAsync(key).catch(() => undefined)
   }
 }
 

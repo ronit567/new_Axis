@@ -1,4 +1,5 @@
 import 'react-native-url-polyfill/auto';
+import { Alert } from 'react-native';
 import { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -20,6 +21,8 @@ import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
+import Screen from './src/components/layout/Screen';
+import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import { initCrashReporting } from './src/lib/sentry';
@@ -69,7 +72,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading, signup, restoreFailed, retryRestore } = useAuth();
+  const { isSignedIn, isGuest, loading, signup, restoreFailed, retryRestore, continueSignedOut } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -85,7 +88,16 @@ function RootNavigator() {
   }
 
   if (restoreFailed) {
-    return <ErrorState message="Couldn't restore your account." onRetry={retryRestore} />;
+    return (
+      <Screen edges={['top', 'bottom']} style={{ padding: 20 }}>
+        <ErrorState message="Couldn't restore your account." onRetry={retryRestore} />
+        <PrimaryButton
+          title="Continue signed out"
+          onPress={() => void continueSignedOut().catch(() =>
+            Alert.alert("Couldn't clear this device", 'Please try again.'))}
+        />
+      </Screen>
+    );
   }
 
   // A failed fetch leaves `profile` as `undefined`, not `null` — treat that

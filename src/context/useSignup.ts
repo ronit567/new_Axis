@@ -6,6 +6,24 @@ import { supabase } from '../lib/supabase'
 import { signOut } from '../providers/QueryProvider'
 
 const PENDING = 'axis.pending-signup'
+const DISCARD = 'axis.discard-pending-signup'
+
+function storage(): typeof import('@react-native-async-storage/async-storage').default {
+  return require('@react-native-async-storage/async-storage').default
+}
+
+// During account recovery the keychain may refuse both reads and deletes.
+// A non-secret flag keeps that registration cancelled until deletion succeeds.
+export async function discardStoredSignup() {
+  try {
+    await SecureStore.deleteItemAsync(PENDING)
+  } catch {
+    await storage().setItem(DISCARD, '1')
+    return
+  }
+  await storage().removeItem(DISCARD)
+}
+
 type Registration = { email: string; fullName?: string }
 type Pending = Registration & {
   password?: string
@@ -24,6 +42,10 @@ function matches(email: string, session: Session) {
 export async function readSignup(): Promise<Registration | null> {
   const saved = await SecureStore.getItemAsync(PENDING)
   if (!saved) return null
+  if (await storage().getItem(DISCARD)) {
+    await discardStoredSignup()
+    return null
+  }
   const { email, fullName } = JSON.parse(saved)
   return { email, fullName }
 }
@@ -47,6 +69,7 @@ export function useSignup(admit: (session: Session) => void) {
   const begin = useCallback(async (email: string, password: string, fullName?: string) => {
     // Only non-secret fields survive a restart.
     await SecureStore.setItemAsync(PENDING, JSON.stringify({ email, fullName }))
+    await storage().removeItem(DISCARD)
     publish({ email, fullName, password })
   }, [publish])
 

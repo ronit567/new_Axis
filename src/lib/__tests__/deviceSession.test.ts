@@ -3,12 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-crypto', () => ({ getRandomBytes: (n: number) => new Uint8Array(n) }));
+let mockLocked = false;
 jest.mock('expo-secure-store', () => {
   const data = new Map<string, string>();
   return {
     setItemAsync: async (key: string, value: string) => data.set(key, value),
     getItemAsync: async (key: string) => data.get(key),
-    deleteItemAsync: async (key: string) => data.delete(key),
+    deleteItemAsync: async (key: string) => {
+      if (mockLocked) throw new Error('Keychain unavailable');
+      return data.delete(key);
+    },
   };
 });
 
@@ -26,12 +30,14 @@ it('clears the persisted SDK session without another network request', async () 
     expect((await supabase.auth.getSession()).data.session?.user.id).toBe('test');
     const event = jest.fn();
     supabase.auth.onAuthStateChange(event);
+    mockLocked = true;
     await clearDeviceSession();
     expect(event).toHaveBeenCalledWith('SIGNED_OUT', null);
     expect((await supabase.auth.getSession()).data.session).toBeNull();
     expect(await AsyncStorage.getAllKeys()).toEqual([]);
     expect(transport).toHaveBeenCalledTimes(1);
   } finally {
+    mockLocked = false;
     await supabase.auth.dispose();
     transport.mockRestore();
   }

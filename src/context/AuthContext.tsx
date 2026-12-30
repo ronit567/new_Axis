@@ -4,12 +4,13 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { clearDeviceSession, supabase } from '../lib/supabase';
 import { setViewer, signOut } from '../providers/QueryProvider';
-import { readSignup, useSignup, type SignupState } from './useSignup';
+import { discardStoredSignup, readSignup, useSignup, type SignupState } from './useSignup';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -50,6 +51,7 @@ type AuthContextValue = {
   cancelSignup: () => Promise<void>;
   restoreFailed: boolean;
   retryRestore: () => void;
+  continueSignedOut: () => Promise<void>;
   resend: (email: string) => Promise<void>;
   /** Emails a recovery code. Silent on unknown addresses — see below. */
   requestPasswordReset: (email: string) => Promise<void>;
@@ -153,22 +155,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return result;
   }, [begin]);
 
+  const ready = useRef(false);
+  const continueSignedOut = useCallback(async () => {
+    setLoading(true);
+    try {
+      await clearDeviceSession();
+      await discardStoredSignup();
+      apply(null);
+      ready.current = true;
+      setRestoreFailed(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [apply]);
+
   useEffect(() => {
     let active = true;
-    let ready = false;
+    ready.current = false;
     let latest: Session | null | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!active || event === 'INITIAL_SESSION') return;
-      if (!ready) latest = next;
+      if (!ready.current) latest = next;
       else if (!hold(next)) apply(next);
     });
 
-    Promise.all([readSignup(), restoreSession(() => supabase.auth.getSession())])
+    Promise.allSettled([readSignup(), restoreSession(() => supabase.auth.getSession())])
       .then(([pending, restored]) => {
         if (!active) return;
-        const next = latest === undefined ? restored : latest;
-        ready = true;
-        if (!hold(next, pending)) apply(next);
+        if (restored.status === 'rejected') throw restored.reason;
+        const next = latest === undefined ? restored.value : latest;
+        // An unreadable registration must never release a restored session.
+        if (next && pending.status === 'rejected') throw pending.reason;
+        if (!hold(next, pending.status === 'fulfilled' ? pending.value : null)) apply(next);
+        ready.current = true;
       })
       .catch(() => { if (active) setRestoreFailed(true); })
       .finally(() => { if (active) setLoading(false); });
@@ -195,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cancelSignup,
       restoreFailed,
       retryRestore,
+      continueSignedOut,
       verifyOtp,
       resend,
       requestPasswordReset: email => requestPasswordReset(session ? session.user.email ?? '' : email),
@@ -202,7 +222,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       signOut,
     }),
-    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, restoreFailed, retryRestore],
+    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, restoreFailed, retryRestore, continueSignedOut],
   );
 
   return (

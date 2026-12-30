@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AuthProvider, useAuth } from '../AuthContext';
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  ({ default: require('@react-native-async-storage/async-storage/jest/async-storage-mock') }));
+
 const email = 'alex@uwo.ca';
 const password = 'Example123';
 const session = { user: { id: 'user', email } };
