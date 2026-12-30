@@ -123,7 +123,6 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
                   </View>
                   <Text
                     numberOfLines={1}
-                    adjustsFontSizeToFit
                     maxFontSizeMultiplier={1.2}
                     style={[styles.label, { color }]}
                   >

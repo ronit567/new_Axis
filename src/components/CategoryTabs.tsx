@@ -88,7 +88,6 @@ function CategoryTabs({ index, onSelect, progress }: Props) {
               <Animated.Text
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.12}
-                adjustsFontSizeToFit
                 style={[styles.label, selected && styles.selected, { transform: [{ translateY: labelOffset }] }]}
               >
                 {category}

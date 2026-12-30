@@ -80,7 +80,7 @@ function ListingCard({ item, onPress, onSave, meta, style }: Props) {
             </View>
           ) : null}
         </View>
-        <Text style={styles.price} numberOfLines={1} adjustsFontSizeToFit>{formatPrice(item)}</Text>
+        <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(item)}</Text>
         <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
         {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
       </PressableScale>

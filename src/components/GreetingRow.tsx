@@ -30,7 +30,6 @@ export default function GreetingRow({
           style={[styles.greeting, { transform: [{ translateY: lift }, { scale }] }]}
           maxFontSizeMultiplier={1.15}
           numberOfLines={1}
-          adjustsFontSizeToFit
         >
           {onSignInPress ? 'Hi there' : firstName ? `Hi, ${firstName}` : 'Hi'}
         </Animated.Text>
@@ -40,7 +39,6 @@ export default function GreetingRow({
           style={[styles.location, { opacity }]}
           maxFontSizeMultiplier={1.15}
           numberOfLines={1}
-          adjustsFontSizeToFit
         >
           Western University, London
         </Animated.Text>
