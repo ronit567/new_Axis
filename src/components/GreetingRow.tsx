@@ -77,7 +77,7 @@ export default function GreetingRow({
           <PressableScale
             style={styles.action}
             onPress={onSavedPress}
-            hitSlop={5}
+            hitSlop={7}
             accessibilityRole="button"
             accessibilityLabel="Saved"
           >
@@ -88,7 +88,7 @@ export default function GreetingRow({
           <PressableScale
             style={styles.action}
             onPress={onBellPress}
-            hitSlop={5}
+            hitSlop={7}
             accessibilityRole="button"
             accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
           >
