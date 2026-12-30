@@ -6,6 +6,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import ManageListingsScreen from '../../screens/ManageListingsScreen';
 import ProfileScreen from '../../screens/ProfileScreen';
 import SavedScreen from '../SavedScreen';
+import NotificationsScreen from '../NotificationsScreen';
 import BlockedUsersScreen from '../BlockedUsersScreen';
 import MessagesScreen from '../../screens/MessagesScreen';
 
@@ -31,6 +32,15 @@ jest.mock('../../hooks/useSavedListings', () => ({
 jest.mock('../../hooks/useBlocks', () => ({
   useBlockedUsers: () => ({ ...mockError, data: [{ id: 'b', name: 'Alex', initials: 'A', avatarColor: '#eee', avatarUrl: null }] }),
   useUnblockUser: () => mockIdle,
+}));
+const mockMark = jest.fn();
+const mockMarkAll = jest.fn();
+jest.mock('../../hooks/useNotifications', () => ({
+  useNotifications: () => ({ ...mockError, data: [
+    { id: 'n', message: 'Saved your desk', type: 'listing_saved', listingId: 'l', createdAt: '2020-01-01', read: false },
+  ] }),
+  useMarkNotificationRead: () => ({ mutate: mockMark }),
+  useMarkAllNotificationsRead: () => ({ mutate: mockMarkAll }),
 }));
 jest.mock('../../hooks/useMessages', () => ({
   useDeleteConversation: () => mockIdle,
@@ -81,4 +91,15 @@ it('switches inventory with one count per tab and keeps actions on the selected 
   expect(view.getByLabelText('Delete Lamp')).toBeOnTheScreen();
   fireEvent.press(view.getByLabelText('Create new listing'));
   expect(navigate).toHaveBeenLastCalledWith('CreateListing');
+});
+
+it('keeps unread notifications and their actions after a failed refresh', () => {
+  const navigate = jest.fn();
+  const view = render(show(<NotificationsScreen navigation={{ navigate } as never} route={{} as never} />));
+  expect(view.getByRole('header', { name: 'Notifications' })).toBeOnTheScreen();
+  fireEvent.press(view.getByRole('button', { name: 'Saved your desk', selected: true }));
+  expect(mockMark).toHaveBeenCalledWith('n');
+  expect(navigate).toHaveBeenCalledWith('ListingDetail', { listingId: 'l' });
+  fireEvent.press(view.getByLabelText('Mark all notifications read'));
+  expect(mockMarkAll).toHaveBeenCalled();
 });

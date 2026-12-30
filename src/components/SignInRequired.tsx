@@ -1,11 +1,11 @@
 import { ComponentProps } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, SHADOWS, SIZES } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { haptics } from '../lib/haptics';
 import Screen from './layout/Screen';
 import ScreenHeader from './layout/ScreenHeader';
-import Card, { CardDivider, SectionLabel } from './layout/Card';
+import { CardDivider, SectionLabel } from './layout/Card';
 import PrimaryButton from './PrimaryButton';
 import PressableScale from './PressableScale';
 import { FLOATING_TAB_BAR_CLEARANCE } from './BottomTabBar';
@@ -48,7 +48,7 @@ export default function SignInRequired({
 }: Props) {
   return (
     <Screen background="surface">
-      <ScreenHeader variant={onBack ? 'compact' : 'large'} title={title} onBack={onBack} />
+      <ScreenHeader variant="large" title={title} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.iconCircle}>
@@ -75,17 +75,15 @@ export default function SignInRequired({
         {legal ? (
           <>
             <SectionLabel title="LEGAL" />
-            <Card style={styles.card}>
-              <LinkRow icon="document-text-outline" label="Privacy policy" onPress={legal.onPrivacyPolicy} />
-              <CardDivider inset={42} />
-              <LinkRow icon="reader-outline" label="Terms of service" onPress={legal.onTermsOfService} />
-              <CardDivider inset={42} />
-              <LinkRow
-                icon="people-outline"
-                label="Community guidelines"
-                onPress={legal.onCommunityGuidelines}
-              />
-            </Card>
+            <LinkRow icon="document-text-outline" label="Privacy policy" onPress={legal.onPrivacyPolicy} />
+            <CardDivider inset={32} />
+            <LinkRow icon="reader-outline" label="Terms of service" onPress={legal.onTermsOfService} />
+            <CardDivider inset={32} />
+            <LinkRow
+              icon="people-outline"
+              label="Community guidelines"
+              onPress={legal.onCommunityGuidelines}
+            />
           </>
         ) : null}
       </ScrollView>
@@ -106,11 +104,14 @@ function LinkRow({ icon, label, onPress }: { icon: IoniconsName; label: string; 
       scaleTo={0.98}
       accessibilityRole="button"
     >
-      <View style={styles.rowIconBox}>
-        <Ionicons name={icon} size={16} color={COLORS.primary} />
-      </View>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+      {({ pressed }) => (
+        <>
+          <Ionicons name={pressed ? icon.replace(/-outline$/, '') as IoniconsName : icon}
+            size={20} color={COLORS.textSecondary} />
+          <Text style={styles.rowLabel}>{label}</Text>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+        </>
+      )}
     </PressableScale>
   );
 }
@@ -134,7 +135,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
-    ...SHADOWS.card,
   },
   heading: {
     fontSize: SIZES.lg,
@@ -165,22 +165,11 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semibold,
     color: COLORS.primary,
   },
-  card: {
-    paddingHorizontal: 16,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 13,
-  },
-  rowIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   rowLabel: {
     flex: 1,

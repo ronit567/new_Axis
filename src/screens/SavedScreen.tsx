@@ -85,7 +85,7 @@ function SavedListings({ navigation }: Props) {
       {/* Fixed header block with a scroll hairline pinned to its bottom
           edge. */}
       <View style={styles.headerBlock}>
-        <ScreenHeader title="Saved" onBack={() => navigation.goBack()} />
+        <ScreenHeader variant="large" title="Saved" onBack={() => navigation.goBack()} />
 
         <ScrollHairline opacity={hairlineOpacity} />
       </View>
@@ -144,6 +144,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   listContent: {
+    paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
