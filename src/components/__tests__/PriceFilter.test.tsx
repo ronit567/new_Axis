@@ -31,6 +31,14 @@ it('follows a drag and applies the price once, on release', () => {
   expect(onChange.mock.calls).toEqual([[200]]);
 });
 
+it('applies where the finger lifted, even past the last move it saw', () => {
+  open(200);
+  fireEvent(slider(), 'responderGrant', at(204));
+  fireEvent(slider(), 'responderMove', at(494));
+  fireEvent(slider(), 'responderRelease', at(510));
+  expect(onChange.mock.calls).toEqual([[PRICE_ANY]]);
+});
+
 it('does not move when the handle is held off-centre, but jumps to a tap on the line', () => {
   open(200);
   fireEvent(slider(), 'responderGrant', at(204 + 13));

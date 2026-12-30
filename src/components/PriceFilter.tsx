@@ -56,9 +56,9 @@ export default function PriceFilter({ value, onChange }: Props) {
         onResponderTerminationRequest={() => false}
         onResponderGrant={grab}
         onResponderMove={drag}
-        onResponderRelease={() => {
+        onResponderRelease={({ nativeEvent }) => {
           setDragged(null);
-          onChange(shown);
+          onChange(priceAt(nativeEvent.pageX));
         }}
         onResponderTerminate={() => setDragged(null)}
         accessible
@@ -82,7 +82,9 @@ export default function PriceFilter({ value, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  header: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline',
+  },
   title: { fontSize: 15, lineHeight: 20, fontFamily: FONTS.semibold, color: '#121214' },
   value: {
     fontSize: 15, lineHeight: 20, color: '#121214', fontVariant: ['tabular-nums'],
