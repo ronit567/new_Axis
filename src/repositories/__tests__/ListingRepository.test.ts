@@ -1,4 +1,4 @@
-// ListingRepository tests. getAll + toggleSaved (AX-201, home feed) assert query
+// ListingRepository tests. getAll + setSaved (AX-201, home feed) assert query
 // shape via jest.fn spies (makeQueryBuilder); search (AX-204) asserts the exact
 // filter arguments via a call-recording builder (createSearchBuilder). Both
 // suites drive the single mocked `supabase.from(...)`, which resolves as a
@@ -559,7 +559,7 @@ describe('ListingRepository.getActiveBySeller', () => {
   });
 });
 
-describe('ListingRepository.toggleSaved', () => {
+describe('ListingRepository.setSaved', () => {
   it('unsaves by deleting when a save row already exists', async () => {
     const savedListingsBuilder = makeQueryBuilder({
       data: [{ listing_id: 'l1' }],
@@ -570,7 +570,7 @@ describe('ListingRepository.toggleSaved', () => {
       throw new Error(`Unexpected table: ${table}`);
     });
 
-    await ListingRepository.toggleSaved('l1', 'user-1');
+    await ListingRepository.setSaved('l1', 'user-1', false);
 
     expect(savedListingsBuilder.delete).toHaveBeenCalled();
     expect(savedListingsBuilder.eq).toHaveBeenCalledWith('user_id', 'user-1');
@@ -578,15 +578,16 @@ describe('ListingRepository.toggleSaved', () => {
     expect(savedListingsBuilder.insert).not.toHaveBeenCalled();
   });
 
-  it('saves by inserting when no save row was deleted', async () => {
+  it('saves by inserting without a preceding delete', async () => {
     const savedListingsBuilder = makeQueryBuilder({ data: [], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'saved_listings') return savedListingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
     });
 
-    await ListingRepository.toggleSaved('l1', 'user-1');
+    await ListingRepository.setSaved('l1', 'user-1', true);
 
+    expect(savedListingsBuilder.delete).not.toHaveBeenCalled();
     expect(savedListingsBuilder.insert).toHaveBeenCalledWith({
       user_id: 'user-1',
       listing_id: 'l1',
@@ -603,13 +604,18 @@ describe('ListingRepository.toggleSaved', () => {
       throw new Error(`Unexpected table: ${table}`);
     });
 
-    await expect(ListingRepository.toggleSaved('l1', 'user-1')).rejects.toThrow('delete failed');
+    await expect(ListingRepository.setSaved('l1', 'user-1', false)).rejects.toThrow('delete failed');
     expect(savedListingsBuilder.insert).not.toHaveBeenCalled();
   });
 
-  it('throws when the fallback insert errors', async () => {
-    // delete() resolves via the shared builder (empty — nothing to delete);
-    // insert() is overridden separately since it must resolve differently.
+  it('treats an already saved listing as success on retry', async () => {
+    const builder = makeQueryBuilder({ data: null, error: { code: '23505' } });
+    mockFrom.mockReturnValue(builder);
+    await ListingRepository.setSaved('l1', 'user-1', true);
+    expect(builder.delete).not.toHaveBeenCalled();
+  });
+
+  it('throws when the insert errors', async () => {
     const savedListingsBuilder: any = makeQueryBuilder({ data: [], error: null });
     savedListingsBuilder.insert = jest.fn(() => ({
       then: (resolve: (value: QueryResult<unknown>) => unknown) =>
@@ -620,7 +626,7 @@ describe('ListingRepository.toggleSaved', () => {
       throw new Error(`Unexpected table: ${table}`);
     });
 
-    await expect(ListingRepository.toggleSaved('l1', 'user-1')).rejects.toThrow('insert failed');
+    await expect(ListingRepository.setSaved('l1', 'user-1', true)).rejects.toThrow('insert failed');
   });
 });
 

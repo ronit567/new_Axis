@@ -168,9 +168,9 @@ export default function SearchScreen({ navigation, route }: Props) {
   const requireAccount = useAccountGate(navigation);
   const onSave = useCallback(
     (item: Listing) => {
-      if (requireAccount("save")) toggleSaved(item);
+      if (!isPlaceholderData && requireAccount("save")) toggleSaved(item);
     },
-    [requireAccount, toggleSaved],
+    [isPlaceholderData, requireAccount, toggleSaved],
   );
   const { data: unreadNotifications = 0 } = useUnreadNotificationCount();
   // Same profile the Home greeting uses — GreetingRow must render identically

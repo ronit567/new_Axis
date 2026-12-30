@@ -283,23 +283,12 @@ export const ListingRepository = {
       return acc
     }, [])
   },
-  // AX-201 follow-up: real toggle. Try deleting the save first; if a row was
-  // actually removed we're done (now unsaved), otherwise insert it (now saved).
-  // One round trip in the common case instead of a separate exists-check.
-  async toggleSaved(listingId: string, userId: string): Promise<void> {
-    const { data: deleted, error: deleteError } = await supabase
-      .from('saved_listings')
-      .delete()
-      .eq('user_id', userId)
-      .eq('listing_id', listingId)
-      .select('listing_id')
-    if (deleteError) throw deleteError
-    if (deleted && deleted.length > 0) return
-
-    const { error: insertError } = await supabase
-      .from('saved_listings')
-      .insert({ user_id: userId, listing_id: listingId })
-    if (insertError) throw insertError
+  async setSaved(listingId: string, userId: string, saved: boolean): Promise<void> {
+    const table = supabase.from('saved_listings')
+    const { error } = saved
+      ? await table.insert({ user_id: userId, listing_id: listingId })
+      : await table.delete().eq('user_id', userId).eq('listing_id', listingId)
+    if (error && !(saved && error.code === '23505')) throw asError(error)
   },
   // AX-202: saved listings, most-recently-saved first. Two round trips (saved
   // ids, then the listings/sellers themselves) since saved_listings has no
