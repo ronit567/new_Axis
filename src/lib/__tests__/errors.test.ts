@@ -28,3 +28,11 @@ it('gives a suspended account a support contact', () => {
     'This account is suspended. Email axis.app@outlook.com if you think this is a mistake.',
   );
 });
+
+it('describes unavailable edits while keeping the server signal for the edit flow', () => {
+  const failure = { code: '23514', message: 'listing_edit_requires_review' };
+  const expected = 'These changes could not be saved. Open the listing to check its current details.';
+  expect(errorMessage(failure)).toBe(expected);
+  expect(asError(failure).message).toBe(failure.message);
+  expect(errorMessage(asError(failure))).toBe(expected);
+});

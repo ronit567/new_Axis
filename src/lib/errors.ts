@@ -5,6 +5,7 @@ function fields(error: unknown): Failure {
 }
 
 const offline = /offline|network (?:request failed|down|connection was lost)|failed to fetch|fetch failed|internet connection|check your connection|abort|cancel|timed? ?out/i
+const reviewRequired = 'listing_edit_requires_review'
 const publicCodes = new Set([
   'P0001', '23514', 'invalid_credentials', 'email_not_confirmed', 'email_exists',
   'user_already_exists', 'weak_password', 'same_password', 'otp_expired',
@@ -16,6 +17,9 @@ export class DisplayError extends Error {}
 
 export function errorMessage(error: unknown, fallback = 'Please try again.'): string {
   const { message, name, code } = fields(error)
+  if (typeof message === 'string' && message.includes(reviewRequired)) {
+    return 'These changes could not be saved. Open the listing to check its current details.'
+  }
   if (code === 'user_banned') {
     return 'This account is suspended. Email axis.app@outlook.com if you think this is a mistake.'
   }
@@ -35,8 +39,9 @@ export function errorMessage(error: unknown, fallback = 'Please try again.'): st
 
 export function asError(value: unknown): Error {
   if (value instanceof Error) return value
-  const { code, status } = fields(value)
-  return Object.assign(new Error(errorMessage(value)), { code, status })
+  const { code, status, message } = fields(value)
+  // The edit flow handles this signal before any copy is shown.
+  return Object.assign(new Error(message === reviewRequired ? message : errorMessage(value)), { code, status })
 }
 
 export function operationCode(error: unknown): string | null {
