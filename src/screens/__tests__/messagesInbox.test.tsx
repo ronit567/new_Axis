@@ -1,17 +1,10 @@
-// The Messages inbox after 0051: a thread is a (listing, person) pair, so each
-// row is labelled with the LISTING, not the person. The partner's name is
-// supporting information here and only becomes the headline inside the chat —
-// which is exactly the distinction these tests pin, because it is the kind of
-// thing a well-meaning refactor quietly reverts.
-
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import RemoteImage from '../../components/RemoteImage';
 import { Alert } from 'react-native';
 import type { NavigationProp } from '@react-navigation/native';
 import type { Conversation, RootStackParamList } from '../../types';
 
-// Avatar -> avatarUrls -> lib/supabase pulls in AsyncStorage's native module,
-// which does not exist under Jest. Nothing here needs the client; the inbox
-// data comes from the mocked hook below.
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 
 const mockUseConversations = jest.fn();
@@ -52,7 +45,8 @@ function conversation(over: Partial<Conversation> = {}): Conversation {
     listingTitle: 'Organic Chem 2 textbook',
     listingPrice: 45,
     listingThumbUrl: null,
-    listingImageColor: '#E8E0F5',
+    listingSold: false,
+    lastMessageMine: false,
     lastMessage: 'Is this still available?',
     lastMessageAt: '2m ago',
     unreadCount: 0,
@@ -68,7 +62,14 @@ function renderInbox(conversations: Conversation[]) {
     isError: false,
     refetch: jest.fn(),
   });
-  return render(<MessagesScreen navigation={navigation} />);
+  return render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 375, height: 812 },
+      insets: { top: 44, bottom: 34, left: 0, right: 0 },
+    }}>
+      <MessagesScreen navigation={navigation} />
+    </SafeAreaProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -77,14 +78,13 @@ beforeEach(() => {
 });
 
 describe('MessagesScreen rows', () => {
-  it('labels a row with the listing, and shows the partner only as the second line', () => {
+  it('leads with the partner and announces the listing, preview and time', () => {
     renderInbox([conversation()]);
 
     expect(screen.getByText('Organic Chem 2 textbook')).toBeOnTheScreen();
-    // The name is present, but it is no longer what the row is called.
     expect(screen.getByText('Ronit')).toBeOnTheScreen();
     expect(
-      screen.getByLabelText('Organic Chem 2 textbook, with Ronit'),
+      screen.getByLabelText('Ronit, Organic Chem 2 textbook, Is this still available?, 2m ago'),
     ).toBeOnTheScreen();
   });
 
@@ -121,12 +121,13 @@ describe('MessagesScreen rows', () => {
         listingId: null,
         listingTitle: null,
         listingPrice: null,
-        listingImageColor: null,
       }),
     ]);
 
     expect(screen.getByText('Ronit')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Chat with Ronit')).toBeOnTheScreen();
+    expect(screen.queryByText('Listing unavailable')).toBeNull();
+    expect(screen.UNSAFE_queryByType(RemoteImage)).toBeNull();
+    expect(screen.getByLabelText('Ronit, Is this still available?, 2m ago')).toBeOnTheScreen();
   });
 
   it('says so when the thread had a listing that can no longer be read', () => {
@@ -139,13 +140,38 @@ describe('MessagesScreen rows', () => {
     expect(screen.getByText('Ronit')).toBeOnTheScreen();
   });
 
-  it('shows a per-thread unread badge', () => {
+  it('announces the unread count and emphasizes the unread preview only', () => {
     renderInbox([
       conversation({ listingId: 'lst1', listingTitle: 'Organic Chem 2 textbook', unreadCount: 3 }),
-      conversation({ listingId: 'lst2', listingTitle: 'Desk lamp', unreadCount: 0 }),
+      conversation({ listingId: 'lst2', listingTitle: 'Desk lamp', lastMessage: 'Thanks', unreadCount: 0 }),
     ]);
 
-    expect(screen.getByText('3')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText(/unread/)).toHaveLength(1);
+    expect(screen.getByLabelText(/Ronit, 3 unread, Organic Chem/)).toBeOnTheScreen();
+    expect(screen.getByText('Is this still available?')).toHaveStyle({ fontWeight: '600' });
+    expect(screen.getByText('Thanks')).not.toHaveStyle({ fontWeight: '600' });
+    expect(screen.queryByText('3')).toBeNull();
+  });
+
+  it('uses the listing photo, marks a sold item and identifies my own reply', () => {
+    renderInbox([conversation({ listingThumbUrl: 'lamp.jpg', listingSold: true, lastMessageMine: true })]);
+    expect(screen.UNSAFE_getByType(RemoteImage).props).toMatchObject({ uri: 'lamp.jpg', contentFit: 'cover' });
+    expect(screen.getByText('Sold · Organic Chem 2 textbook')).toBeOnTheScreen();
+    expect(screen.getByText('You: Is this still available?')).toBeOnTheScreen();
+    expect(screen.getByText('2m')).toBeOnTheScreen();
+  });
+
+  it('keeps Buying and Selling in the filter menu', () => {
+    mockReducedMotion = true;
+    renderInbox([conversation(), conversation({ listingId: 'lst2', listingTitle: 'Lamp', type: 'Selling' })]);
+    expect(screen.queryByText('Selling')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Filter messages, All'));
+    fireEvent.press(screen.getByText('Selling'));
+    expect(screen.queryByText('Organic Chem 2 textbook')).toBeNull();
+    expect(screen.getByText('Lamp')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Filter messages, Selling'));
+    fireEvent.press(screen.getByText('All'));
+    expect(screen.getByText('Organic Chem 2 textbook')).toBeOnTheScreen();
   });
 });
 
@@ -272,7 +298,7 @@ function drag(
   return claimed;
 }
 
-const ROW = 'Organic Chem 2 textbook, with Ronit';
+const ROW = 'Ronit, Organic Chem 2 textbook, Is this still available?, 2m ago';
 
 describe('MessagesScreen swipe to delete', () => {
   beforeEach(() => {
@@ -386,7 +412,7 @@ describe('MessagesScreen swipe to delete', () => {
     drag(ROW, { dx: -120 });
     expect(screen.getAllByLabelText('Delete')).toHaveLength(1);
 
-    drag('Desk lamp, with Ronit', { dx: -120 });
+    drag('Ronit, Desk lamp, Is this still available?, 2m ago', { dx: -120 });
     // Still one — the first row closed as soon as the second was pulled.
     expect(screen.getAllByLabelText('Delete')).toHaveLength(1);
   });

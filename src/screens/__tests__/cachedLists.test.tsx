@@ -35,7 +35,7 @@ jest.mock('../../hooks/useBlocks', () => ({
 jest.mock('../../hooks/useMessages', () => ({
   useDeleteConversation: () => mockIdle,
   useConversations: () => ({ ...mockError, data: [{ partnerId: 'p', partner: { id: 'p', name: 'Ronit', initials: 'R', avatarColor: '#000', avatarUrl: null },
-    listingId: 'l', listingTitle: 'Chem textbook', listingPrice: 4, listingThumbUrl: null, listingImageColor: '#eee',
+    listingId: 'l', listingTitle: 'Chem textbook', listingPrice: 4, listingThumbUrl: null, listingSold: false, lastMessageMine: false,
     lastMessage: 'hi', lastMessageAt: '1m', unreadCount: 0, type: 'Buying' }] }),
 }));
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };

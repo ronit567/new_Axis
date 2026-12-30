@@ -6,6 +6,10 @@ export const COLORS = {
   primaryBorder: '#DDD0F5',
   white: '#FFFFFF',
   surface: '#FFFFFF',
+  field: '#F3F3F5',
+  ink: '#121214',
+  inkSecondary: '#6C6C74',
+  separator: '#E9E9EC',
   // The one page tint behind scrolling content. A second near-identical
   // `background: #F8F8F8` used to sit beside this; the difference was
   // invisible but forced a coin-flip at every call site, so screens split

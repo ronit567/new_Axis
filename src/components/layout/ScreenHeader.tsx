@@ -78,7 +78,7 @@ export default function ScreenHeader({
         ) : isLarge ? (
           // Left-aligned and in the flow: a large title is content, and it
           // should push trailing actions aside rather than sit under them.
-          <Text style={styles.titleLarge} numberOfLines={1}>
+          <Text accessibilityRole="header" style={styles.titleLarge} maxFontSizeMultiplier={1.25}>
             {title}
           </Text>
         ) : title ? (
@@ -95,7 +95,7 @@ export default function ScreenHeader({
 
         {/* Custom content already flexes to fill, so a second spacer would
             fight it for the row's free space. */}
-        {titleContent ? null : <View style={styles.spacer} />}
+        {!titleContent && !isLarge && <View style={styles.spacer} />}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
 
@@ -117,8 +117,9 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   containerLarge: {
-    paddingTop: 8,
-    paddingBottom: 16,
+    paddingRight: 12,
+    justifyContent: 'center',
+    minHeight: 54,
   },
   containerCompact: {
     paddingTop: 10,
@@ -133,9 +134,12 @@ const styles = StyleSheet.create({
     minHeight: 38,
   },
   titleLarge: {
-    fontSize: 28,
-    fontFamily: FONTS.extraBold,
-    color: COLORS.text,
+    flex: 1,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    fontFamily: FONTS.bold,
+    color: COLORS.ink,
   },
   titleCompactWrap: {
     ...StyleSheet.absoluteFill,

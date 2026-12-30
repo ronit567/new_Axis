@@ -12,6 +12,7 @@ type Props = {
   accessibilityLabel: string;
   color?: string;
   size?: number;
+  plain?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -26,11 +27,12 @@ export default function HeaderIconButton({
   accessibilityLabel,
   color = COLORS.textSecondary,
   size = 18,
+  plain,
   style,
 }: Props) {
   return (
     <PressableScale
-      style={[styles.button, style]}
+      style={[styles.button, plain && styles.plain, style]}
       onPress={onPress}
       scaleTo={0.9}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -45,6 +47,7 @@ export default function HeaderIconButton({
 const HEADER_ICON_SIZE = 38;
 
 const styles = StyleSheet.create({
+  plain: { width: 44, height: 44, backgroundColor: 'transparent' },
   button: {
     width: HEADER_ICON_SIZE,
     height: HEADER_ICON_SIZE,

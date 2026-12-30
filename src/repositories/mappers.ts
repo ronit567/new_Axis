@@ -232,13 +232,9 @@ export type ListingSummaryRow = Pick<ListingRow, 'id' | 'title' | 'price' | 'sel
 export const CONTACT_COLUMNS = 'id, name, initials, avatar_color, avatar_url';
 export const LISTING_SUMMARY_COLUMNS = 'id, title, price, seller_id, is_free, is_trade';
 
-// The inbox needs one thing the notifications list does not: since 0051 made
-// the listing the subject of each thread, every row renders that listing's
-// photo. Kept as its own column set rather than widened into
-// LISTING_SUMMARY_COLUMNS so the notifications hydration doesn't start pulling
-// two URL arrays per row for a surface that shows no images.
-export type ListingThumbRow = ListingSummaryRow & Pick<ListingRow, 'thumb_urls' | 'image_urls'>;
-export const LISTING_THUMB_COLUMNS = `${LISTING_SUMMARY_COLUMNS}, thumb_urls, image_urls`;
+// Only the inbox needs photos and sold status alongside the listing summary.
+export type ListingThumbRow = ListingSummaryRow & Pick<ListingRow, 'thumb_urls' | 'image_urls' | 'status'>;
+export const LISTING_THUMB_COLUMNS = `${LISTING_SUMMARY_COLUMNS}, thumb_urls, image_urls, status`;
 
 // Grid-sized photo for a listing, or null when it has none. Same positional
 // fallback as toListing (0023): a row written before thumbnails existed, or
@@ -305,10 +301,8 @@ export function toConversation(parts: ConversationParts): Conversation {
     listingIsFree: listing?.is_free,
     listingIsTrade: listing?.is_trade,
     listingThumbUrl: listing ? listingThumbUrl(listing) : null,
-    // Seeded from the id on the message, not the joined row: an RLS-hidden or
-    // deleted listing still gets its own stable placeholder colour, so two
-    // unnamed threads don't render as the same grey square.
-    listingImageColor: lastMessage.listing_id ? pickImageColor(lastMessage.listing_id) : null,
+    listingSold: listing?.status === 'sold',
+    lastMessageMine: lastMessage.sender_id === currentUserId,
     lastMessage: lastMessage.body,
     lastMessageId: lastMessage.id,
     lastCreatedAt: lastMessage.created_at,
