@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +11,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { authStyles as styles } from '../components/layout/authStyles';
 import PrimaryButton from '../components/PrimaryButton';
 import StepHeader from '../components/StepHeader';
 import ProfileFields from '../components/ProfileFields';
@@ -113,7 +112,7 @@ export default function SetupProfileScreen(_props: Props) {
           <StepHeader currentStep={3} totalSteps={3} />
 
           <Text style={styles.stepLabel}>Step 3 of 3</Text>
-          <Text style={styles.title}>Set up your profile</Text>
+          <Text accessibilityRole="header" style={styles.title}>Set up your profile</Text>
           <Text style={styles.subtitle}>
             A real name and photo build trust with buyers and sellers.
           </Text>
@@ -136,32 +135,3 @@ export default function SetupProfileScreen(_props: Props) {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  stepLabel: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    marginBottom: 6,
-    fontFamily: FONTS.semibold,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: SIZES.base,
-    color: COLORS.textSecondary,
-    marginBottom: 24,
-    lineHeight: 21,
-  },
-});

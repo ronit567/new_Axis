@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { ScrollView } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import EditProfileScreen from '../EditProfileScreen';
@@ -43,6 +43,7 @@ it.each([true, false])('chooses a program and saves profile fields (setup %s)', 
   fireEvent.press(screen.getByLabelText('Program, Ivey HBA'));
   expect(screen.getByLabelText('Close Program')).toBeOnTheScreen();
   fireEvent.press(screen.getByText('Science'));
+  await waitFor(() => expect(screen.queryByLabelText('Close Program')).toBeNull());
   expect(screen.getByLabelText('Program, Science')).toBeOnTheScreen();
   fireEvent.press(screen.getByText('Grad'));
   fireEvent.changeText(screen.getByPlaceholderText(setup ? /2nd-year/ : /Tell buyers/), ' Hello ');

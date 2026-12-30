@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
+import { authStyles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
 import { RootStackParamList } from '../types';
@@ -56,6 +57,7 @@ export default function SignInScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <HeaderIconButton
+            plain
             icon="chevron-back"
             onPress={() => navigation.goBack()}
             accessibilityLabel="Go back"
@@ -64,7 +66,7 @@ export default function SignInScreen({ navigation }: Props) {
             style={styles.backBtn}
           />
 
-          <Text style={styles.title}>Welcome back</Text>
+          <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>Sign in to your Axis account.</Text>
 
           <View style={styles.form}>
@@ -88,24 +90,23 @@ export default function SignInScreen({ navigation }: Props) {
               onPress={() => navigation.navigate('ForgotPassword')}
               accessibilityRole="button"
             >
-              <Text style={styles.forgotText}>Forgot password?</Text>
+              <Text style={styles.link}>Forgot password?</Text>
             </TouchableOpacity>
 
             <PrimaryButton
               title="Sign in"
               onPress={handleSignIn}
               loading={submitting}
-              style={styles.signInBtn}
             />
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>New to Axis? </Text>
+            <Text style={styles.note}>New to Axis? </Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('CreateAccount')}
               accessibilityRole="button"
             >
-              <Text style={styles.footerLink}>Create account</Text>
+              <Text style={styles.link}>Create account</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -115,62 +116,6 @@ export default function SignInScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  // Size, shape and tint come from HeaderIconButton, the same control every
-  // other header uses; this only positions it.
-  backBtn: {
-    alignSelf: 'flex-start',
-    marginBottom: 32,
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: SIZES.base,
-    lineHeight: 21,
-    color: COLORS.textSecondary,
-    marginBottom: 32,
-  },
-  form: {
-    flex: 1,
-  },
-  forgotRow: {
-    alignSelf: 'flex-end',
-    marginTop: -8,
-    marginBottom: 24,
-  },
-  forgotText: {
-    color: COLORS.primary,
-    fontSize: SIZES.md,
-    fontWeight: '500',
-  },
-  signInBtn: {
-    marginBottom: 24,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 32,
-  },
-  footerText: {
-    color: COLORS.textSecondary,
-    fontSize: SIZES.md,
-  },
-  footerLink: {
-    color: COLORS.primary,
-    fontSize: SIZES.md,
-    fontWeight: '600',
-  },
+  ...authStyles,
+  forgotRow: { alignSelf: 'flex-end', paddingVertical: 10, marginTop: -12, marginBottom: 12 },
 });

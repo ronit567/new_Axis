@@ -15,7 +15,6 @@ export const COLORS = {
   surfaceAlt: '#F5F5FA',
   inputBorder: '#E0E0E0',
   inputBorderFocused: '#5C2D91',
-  inputBackground: '#FFFFFF',
   text: '#1A1A2E',
   textSecondary: '#6B6B7B',
   // Carries real content at 10–13pt — timestamps, seller names, message
@@ -36,8 +35,7 @@ export const COLORS = {
 } as const;
 
 export const SIZES = {
-  // Every text size in the app. Only the tab labels (10, the iOS size) and the
-  // wordmark on Welcome sit outside it.
+  // The tab labels use the iOS size of 10.
   xs: 11, // badges, counters
   sm: 12, // times and other small details
   md: 13, // secondary text, card titles, field labels
@@ -55,7 +53,6 @@ export const SIZES = {
 
 // expo-linear-gradient `colors` prop, brand purple deepening toward the bottom/end.
 export const GRADIENTS = {
-  primary: [COLORS.primary, COLORS.primaryDark] as [string, string],
   primaryRadiant: ['#6E3AAE', COLORS.primary, COLORS.primaryDark] as [string, string, string],
 } as const;
 
@@ -91,12 +88,5 @@ export const SHADOWS = {
     shadowOpacity: 0.16,
     shadowRadius: 20,
     elevation: 8,
-  },
-  brand: {
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.32,
-    shadowRadius: 14,
-    elevation: 6,
   },
 } as const;

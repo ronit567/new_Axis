@@ -1,7 +1,6 @@
 import { View, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import HeaderIconButton from './layout/HeaderIconButton';
 import { COLORS } from '../constants/theme';
-import PressableScale from './PressableScale';
 
 type Props = {
   currentStep: number;
@@ -15,16 +14,8 @@ export default function StepHeader({ currentStep, totalSteps = 3, onBack }: Prop
   return (
     <View style={styles.container}>
       {onBack ? (
-        <PressableScale
-          onPress={onBack}
-          style={styles.backBtn}
-          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-          scaleTo={0.9}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="chevron-back" size={22} color={COLORS.text} />
-        </PressableScale>
+        <HeaderIconButton icon="chevron-back" plain size={22} color={COLORS.text}
+          onPress={onBack} accessibilityLabel="Back" />
       ) : (
         <View style={styles.placeholder} />
       )}
@@ -50,15 +41,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 28,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.divider,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginBottom: 16,
+    marginHorizontal: -10,
   },
   stepsRow: {
     flexDirection: 'row',
@@ -79,6 +63,6 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   placeholder: {
-    width: 36,
+    width: 44, height: 44,
   },
 });

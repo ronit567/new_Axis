@@ -1,5 +1,5 @@
 import { View, Text, TextInput, StyleSheet } from 'react-native';
-import { COLORS, SIZES } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 
 // Must match `otp_length` under [auth.email] in supabase/config.toml AND the
 // cloud project's Authentication -> Sign In / Providers -> Email -> Email OTP
@@ -24,6 +24,7 @@ export default function CodeInput({ value, onChange, firstInputRef }: Props) {
         <Text
           key={index}
           accessible={false}
+          maxFontSizeMultiplier={1.4}
           style={[styles.box, digit ? styles.boxFilled : null]}
         >
           {digit}
@@ -58,18 +59,16 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 46,
     textAlign: 'center',
-    lineHeight: 58,
-    height: 60,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadiusSm,
+    lineHeight: 26,
+    paddingVertical: 12,
+    borderRadius: SIZES.borderRadius,
     fontSize: SIZES.xl,
-    fontWeight: '700',
+    fontFamily: FONTS.semibold,
     color: COLORS.text,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surfaceAlt,
   },
   boxFilled: {
-    borderColor: COLORS.primary,
-    backgroundColor: '#F8F3FF',
+    color: COLORS.primary,
+    backgroundColor: COLORS.primaryTint,
   },
 });

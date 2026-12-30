@@ -4,7 +4,6 @@ import { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   TouchableOpacity,
   TextInput,
   KeyboardAvoidingView,
@@ -14,8 +13,7 @@ import {
 } from 'react-native';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { authStyles as styles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import { isPasswordAcceptable, PASSWORD_HINT } from '../lib/password';
 import PrimaryButton from '../components/PrimaryButton';
@@ -114,15 +112,11 @@ export default function VerifyEmailScreen({ route }: Props) {
 
           <Text style={styles.stepLabel}>Step 2 of 3</Text>
 
-          <View style={styles.iconWrapper}>
-            <Ionicons name="mail-outline" size={32} color={COLORS.primary} />
-          </View>
-
           {confirmed ? (
-            <Text style={styles.title}>Finish setting up your account</Text>
+            <Text accessibilityRole="header" style={styles.title}>Finish setting up your account</Text>
           ) : (
             <>
-              <Text style={styles.title}>Check your inbox</Text>
+              <Text accessibilityRole="header" style={styles.title}>Check your inbox</Text>
               <Text style={styles.subtitle}>
                 We sent a 6-digit code to{'\n'}
                 <Text style={styles.emailHighlight}>{email}</Text>
@@ -137,7 +131,7 @@ export default function VerifyEmailScreen({ route }: Props) {
                 accessibilityRole="button"
                 accessibilityState={{ disabled: countdown > 0 }}
               >
-                <Text style={styles.resendText}>
+                <Text style={styles.note}>
                   Resend code in{' '}
                   <Text style={[styles.timerText, countdown === 0 ? styles.resendActive : null]}>
                     {countdown === 0 ? 'Resend now' : formattedTime}
@@ -170,16 +164,15 @@ export default function VerifyEmailScreen({ route }: Props) {
             onPress={handleVerify}
             disabled={!isFilled || resending}
             loading={submitting}
-            style={styles.verifyBtn}
           />
 
-          <View style={styles.wrongEmailRow}>
-            {!confirmed && <Text style={styles.wrongEmailText}>Wrong email? </Text>}
+          <View style={styles.footer}>
+            {!confirmed && <Text style={styles.note}>Wrong email? </Text>}
             <TouchableOpacity
               onPress={cancel}
               accessibilityRole="button"
             >
-              <Text style={styles.changeLink}>{confirmed ? 'Sign out' : 'Change it'}</Text>
+              <Text style={styles.link}>{confirmed ? 'Sign out' : 'Change it'}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -187,85 +180,3 @@ export default function VerifyEmailScreen({ route }: Props) {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-    alignItems: 'center',
-  },
-  stepLabel: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    marginBottom: 24,
-    fontWeight: '500',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    alignSelf: 'flex-start',
-  },
-  iconWrapper: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 10,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: SIZES.base,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 21,
-    marginBottom: 32,
-  },
-  emailHighlight: {
-    color: COLORS.text,
-    fontWeight: '600',
-  },
-  resendRow: {
-    marginBottom: 32,
-  },
-  resendText: {
-    fontSize: SIZES.md,
-    color: COLORS.textSecondary,
-  },
-  timerText: {
-    color: COLORS.primary,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  resendActive: {
-    textDecorationLine: 'underline',
-  },
-  verifyBtn: {
-    width: '100%',
-    marginBottom: 20,
-  },
-  wrongEmailRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  wrongEmailText: {
-    fontSize: SIZES.md,
-    color: COLORS.textSecondary,
-  },
-  changeLink: {
-    fontSize: SIZES.md,
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-});
