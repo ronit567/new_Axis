@@ -251,15 +251,37 @@ export function useReadReceipts(
     return () => { visible.current = false; subscription.remove() }
   }, [active, focused])
 
+  const retries = {
+    retry: (count: number, error: unknown) => visible.current && count < 3 && isRetryableError(error),
+    retryDelay: (attempt: number) => retryDelayMs(attempt),
+  }
+  const notification = useMutation({
+    mutationKey: ['markThreadRead'],
+    ...retries,
+    mutationFn: async (through: string) => {
+      if (!user || !visible.current) return false
+      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through)
+      return true
+    },
+    onSuccess: saved => {
+      if (!user || !saved || !visible.current) return
+      client.invalidateQueries({ queryKey: queryKeys.notifications(user.id) })
+      client.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(user.id) })
+    },
+  })
+  // The message may already be read by the next visit.
+  useEffect(() => {
+    if (focused && active && notification.variables && !notification.isPending &&
+        (notification.data === false || isRetryableError(notification.error))) {
+      notification.mutate(notification.variables)
+    }
+  }, [focused, active])
+
   const { mutate, isPending } = useMutation({
     mutationKey: ['markConversationRead'],
-    retry: (count, error) => visible.current && count < 3 && isRetryableError(error),
-    retryDelay: attempt => retryDelayMs(attempt),
+    ...retries,
     mutationFn: async (unread: Message[]) => {
       if (!user || !visible.current) return false
-      const through = unread[unread.length - 1].createdAt
-      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through)
-      if (!visible.current) return false
       await MessageRepository.markConversationRead(partnerId, user.id, listingId, unread.map(m => m.id))
       return true
     },
@@ -286,8 +308,6 @@ export function useReadReceipts(
         }
         return clearUnreadInInbox(old, partnerId, listingId)
       })
-      client.invalidateQueries({ queryKey: queryKeys.notifications(user.id) })
-      client.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(user.id) })
     },
   })
   useEffect(() => {
@@ -298,7 +318,10 @@ export function useReadReceipts(
     if (!user || isPending) return
     const unread = messages.filter(m => m.receiverId === user.id && !m.readAt &&
       !settled.current.has(m.id) && !deferred.current.has(m.id))
-    if (unread.length) mutate(unread)
+    if (!unread.length) return
+    const through = unread[unread.length - 1].createdAt
+    if (through !== notification.variables) notification.mutate(through)
+    mutate(unread)
   }, [user?.id, messages, active, focused, isPending, mutate])
 }
 

@@ -256,3 +256,21 @@ it('keeps failed messages when reading the local outbox again', async () => {
   expect(log.mock.calls.flat().join(' ')).not.toMatch(/No queryFn/);
   await expect(query.fetch()).resolves.toEqual(failed);
 });
+
+it('marks the conversation read even when the notification write is refused', async () => {
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const mark = MessageRepository.markConversationRead as jest.Mock;
+  mark.mockClear().mockResolvedValue(undefined);
+  const notify = jest.spyOn(NotificationRepository, 'markThreadRead').mockRejectedValue({ code: '42501' });
+  const incoming = [{ ...row('received'), senderId: 'p', receiverId: 'me' }];
+  const key = queryKeys.messages('me', 'p', null);
+  client.setQueryData(key, incoming);
+  const thread = renderHook(() => useReadReceipts('p', null, incoming, true), { wrapper });
+  await act(async () => {});
+  thread.unmount();
+  AppState.currentState = active;
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(mark).toHaveBeenCalledWith('p', 'me', null, ['received']);
+  expect(client.getQueryData(key)).toMatchObject([{ readAt: expect.any(String) }]);
+});
