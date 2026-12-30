@@ -30,10 +30,7 @@ export default function VerifiedTick({ size = 18 }: { size?: number }) {
         accessibilityRole="button"
         accessibilityLabel="Verified student"
       >
-        {({ pressed }) => (
-          <Ionicons name={pressed || open ? 'checkmark-circle' : 'checkmark-circle-outline'}
-            size={size} color={COLORS.primary} />
-        )}
+        <Ionicons name="checkmark-circle" size={size} color={COLORS.primary} />
       </PressableScale>
       {open && (
         <View style={[styles.tooltip, { top: size + 7 }]} pointerEvents="none">

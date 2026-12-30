@@ -335,7 +335,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   <View style={styles.nameRow}>
                     <Text style={styles.rowTitle}>{seller.name}</Text>
                     {sellerProfile?.verified && (
-                      <Ionicons name="checkmark-circle-outline" size={17} color={COLORS.primary} />
+                      <Ionicons name="checkmark-circle" size={17} color={COLORS.primary} />
                     )}
                   </View>
                   {!!study && <Text style={styles.rowDetail}>{study}</Text>}
