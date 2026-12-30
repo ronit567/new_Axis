@@ -1,11 +1,19 @@
-import { AccessibilityInfo, Alert, Animated } from 'react-native';
+import { AccessibilityInfo, Alert, Animated, Dimensions, FlatList } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LISTING_CATEGORIES } from '../../constants/categories';
 import HomeScreen from '../HomeScreen';
+import ListingCardSkeleton from '../../components/ListingCardSkeleton';
+import ProfileScreen from '../ProfileScreen';
+import SellerProfileScreen from '../SellerProfileScreen';
 import SavedScreen from '../SavedScreen';
 import SearchScreen from '../SearchScreen';
 
+const mockProfile = {
+  id: '1', name: 'Maya Chen', initials: 'MC', program: 'Engineering', location: 'London',
+  bio: '', joinedDate: '2026-09-01', year: 2, verified: true, avatarColor: '#EEE8F8',
+  avatarUrl: null, stats: { listings: 1, sold: 0, replyTime: '' },
+};
 const mockAuth = { isGuest: false };
 const mockSearch = jest.fn();
 const mockFeed = jest.fn();
@@ -14,12 +22,16 @@ const mockSave = jest.fn();
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('../../hooks/useProfile', () => ({
-  useCurrentProfile: () => ({ data: { name: 'Maya Chen' } }),
+  useCurrentProfile: () => ({ data: mockProfile }),
 }));
 jest.mock('../../hooks/useNotifications', () => ({
   useUnreadNotificationCount: () => ({ data: 2 }),
 }));
+jest.mock('../../hooks/useReports', () => ({ useCreateReport: () => ({}) }));
+jest.mock('../../hooks/useBlocks', () => ({ useBlockUser: () => ({}) }));
 jest.mock('../../hooks/useListings', () => ({
+  useSellerListings: () => mockSaved(),
+  useMyListings: () => mockSaved(),
   useListings: (category?: string) => mockFeed(category),
   useSearchListings: (...args: unknown[]) => mockSearch(...args),
 }));
@@ -261,4 +273,52 @@ it('switches header states with no timing animation under Reduce Motion', async 
   scrollFeed('All', 0);
   expect(screen.getByText('Western University, London')).toBeOnTheScreen();
   expect(timing).not.toHaveBeenCalled();
+});
+
+
+it.each([[320, 2], [820, 3], [1024, 4], [1366, 5]])(
+  'uses the live %ipt width with large type and pads short rows to %i columns',
+  (width, columns) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 844, scale: 2, fontScale: 2 });
+    const checkRows = () => {
+      for (const list of screen.UNSAFE_getAllByType(FlatList)) {
+        expect(list.props.numColumns).toBe(columns);
+        expect(list.props.data).toHaveLength(columns);
+        expect(list.props.columnWrapperStyle).toMatchObject({ gap: 12, marginBottom: 24 });
+      }
+    };
+
+    const home = mount(<HomeScreen navigation={navigation} />);
+    checkRows();
+    home.unmount();
+
+    const search = mount(<SearchScreen navigation={navigation} />);
+    fireEvent.press(screen.getByText('Furniture'));
+    checkRows();
+    search.unmount();
+
+    const saved = mount(<SavedScreen navigation={navigation} />);
+    checkRows();
+    saved.unmount();
+
+    const seller = mount(<SellerProfileScreen
+      navigation={navigation}
+      route={{ key: 'seller', name: 'SellerProfile', params: { seller: mockProfile } }}
+    />);
+    checkRows();
+    seller.unmount();
+
+    mount(<ProfileScreen navigation={navigation} />);
+    expect(screen.getByLabelText('Chair')).toHaveStyle({ width: (Math.min(width, 720) - 56) / 3 });
+  },
+);
+
+it('keeps the loading skeleton in the selected grid and announces its category', () => {
+  mockFeed.mockImplementation(category => category === 'Furniture' ? { isLoading: true } : results);
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 568, scale: 2, fontScale: 2 });
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Furniture'));
+  expect(screen.UNSAFE_getAllByType(ListingCardSkeleton)).toHaveLength(6);
+  expect(screen.getByRole('progressbar', { name: 'Loading furniture' })).toBeOnTheScreen();
+  expect(screen.queryByText('Chair')).toBeNull();
 });

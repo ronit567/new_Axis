@@ -66,6 +66,7 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
     }
   }, [active, hasNextPage, isFetchingNextPage, isRefetching, isError, fetchNextPage]);
 
+  const label = category === 'All' ? 'listings' : category.toLowerCase();
   const failure = isError || isPaused ? (
     <ErrorState
       message={isPaused ? 'Check your connection and try again.' : errorMessage(error)}
@@ -94,7 +95,7 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
       onScrollBeginDrag={() => onVerticalDrag(true)}
       onScrollEndDrag={() => onVerticalDrag(false)}
       ListEmptyComponent={isLoading ? (
-        <View>
+        <View accessible accessibilityRole="progressbar" accessibilityLabel={`Loading ${label}`}>
           {[0, 1, 2].map(row => (
             <View key={row} style={listingGridStyles.row}>
               {Array.from({ length: columns }, (_, i) => (
@@ -106,7 +107,7 @@ function CategoryFeed({ category, active, onOpen, onSave, onPost, onVerticalDrag
       ) : failure ?? (
         <EmptyState
           icon={CATEGORY_ICONS[category]}
-          title={`No ${category === 'All' ? 'listings' : category.toLowerCase()} yet`}
+          title={`No ${label} yet`}
           ctaLabel="Post"
           onCta={onPost}
         />
