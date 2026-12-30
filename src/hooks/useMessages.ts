@@ -18,6 +18,7 @@ import {
   clearUnreadInInbox,
   scheduleInboxRefresh,
 } from './inboxPatch'
+import { pollWhileDisconnected } from './pollWhileDisconnected'
 import { scheduleCatchUp } from './useCatchUp'
 import type { Conversation, Message } from '../types'
 
@@ -316,15 +317,9 @@ export function useMessagesRealtime() {
         message.senderId === userId ? message.receiverId : message.senderId,
         message.listingId,
       )
-    let connected = false
-    const poll = setInterval(() => {
-      if (connected || AppState.currentState !== 'active') return
-      for (const queryKey of [['messages'], queryKeys.conversations(userId)]) {
-        void queryClient.refetchQueries({ queryKey, type: 'active' }, { cancelRefetch: false })
-      }
-    }, 15000)
+    const poll = pollWhileDisconnected(queryClient, [['messages'], queryKeys.conversations(userId)])
     const unsubscribe = MessageRepository.subscribeToMessages(userId, {
-      onStatus: status => { connected = status === 'SUBSCRIBED' },
+      onStatus: poll.onStatus,
       onInsert: (message) => {
         const key = threadKey(message)
         // Checked before the write below: an event for a message this thread
@@ -360,7 +355,7 @@ export function useMessagesRealtime() {
       onResubscribed: () => scheduleCatchUp(queryClient, userId),
     })
     return () => {
-      clearInterval(poll)
+      poll.stop()
       unsubscribe()
       cancelInboxRefresh()
     }

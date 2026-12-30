@@ -14,6 +14,7 @@ export type NotificationEventHandlers = {
   onInsert: (row: NotificationRow) => void
   onUpdate: (row: NotificationRow) => void
   // The channel re-joined after a drop: events may have been missed.
+  onStatus?: (status: string) => void
   onResubscribed?: () => void
 }
 
@@ -158,7 +159,7 @@ export const NotificationRepository = {
         },
         (payload) => handlers.onUpdate(payload.new as NotificationRow),
       )
-      .subscribe(resubscribeDetector(handlers.onResubscribed))
+      .subscribe(resubscribeDetector(handlers.onResubscribed, handlers.onStatus))
     return () => {
       supabase.removeChannel(channel)
     }

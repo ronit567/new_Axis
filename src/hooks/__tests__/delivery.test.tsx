@@ -93,6 +93,7 @@ it('polls only during a foreground gap, including before the first join', () => 
   view.unmount();
 });
 
+import { useNotificationsRealtime } from '../useNotifications';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
 
 it('only acknowledges loaded messages and alerts in an active focused chat', async () => {
@@ -143,4 +144,34 @@ it.each([
   view.unmount();
   AppState.currentState = active;
   expect(mark).toHaveBeenCalledTimes(expected);
+});
+
+it('polls the bell and notification list only while active without a notification channel', () => {
+  jest.useFakeTimers();
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const refresh = jest.spyOn(client, 'refetchQueries').mockResolvedValue();
+  const subscribe = jest.spyOn(NotificationRepository, 'subscribe').mockReturnValue(jest.fn());
+  const view = renderHook(() => useNotificationsRealtime(), { wrapper });
+  const channel = subscribe.mock.calls[0][1];
+  const tick = () => act(() => jest.advanceTimersByTime(15000));
+  tick();
+  expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+    expect.arrayContaining([['notifications', 'me'], ['unreadNotificationCount', 'me']]),
+  );
+  refresh.mockClear();
+  channel.onStatus?.('SUBSCRIBED');
+  tick();
+  expect(refresh).not.toHaveBeenCalled();
+  channel.onStatus?.('CLOSED');
+  AppState.currentState = 'background';
+  tick();
+  expect(refresh).not.toHaveBeenCalled();
+  AppState.currentState = 'active';
+  tick();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  view.unmount();
+  tick();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  AppState.currentState = active;
 });

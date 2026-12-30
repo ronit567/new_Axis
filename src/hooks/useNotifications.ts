@@ -4,6 +4,7 @@ import { NotificationRepository } from '../repositories/NotificationRepository'
 import { useAuth } from '../context/AuthContext'
 import { queryKeys } from './queryKeys'
 import { cancelScheduledInvalidate, scheduleInvalidate } from './coalescedInvalidate'
+import { pollWhileDisconnected } from './pollWhileDisconnected'
 import { scheduleCatchUp } from './useCatchUp'
 import { Notification } from '../types'
 import type { NotificationRow } from '../types/database'
@@ -67,7 +68,9 @@ export function useNotificationsRealtime(onNotify?: (row: NotificationRow) => vo
         listKey,
         queryKeys.unreadNotificationCount(userId),
       ])
+    const poll = pollWhileDisconnected(queryClient, [listKey, queryKeys.unreadNotificationCount(userId)])
     const unsubscribe = NotificationRepository.subscribe(userId, {
+      onStatus: poll.onStatus,
       onInsert: (row) => {
         refresh()
         onNotifyRef.current?.(row)
@@ -85,6 +88,7 @@ export function useNotificationsRealtime(onNotify?: (row: NotificationRow) => vo
       onResubscribed: () => scheduleCatchUp(queryClient, userId),
     })
     return () => {
+      poll.stop()
       unsubscribe()
       cancelScheduledInvalidate(burst)
     }
