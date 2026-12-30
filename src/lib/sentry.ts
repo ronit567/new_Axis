@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react-native'
 import { scrubBreadcrumb, scrubEvent } from './sentryScrub'
 
 // The DSN is not a secret (it only authorises *writes* to the project), but it
@@ -14,6 +13,7 @@ const enabled = Boolean(dsn) && !__DEV__
 
 export function initCrashReporting(): void {
   if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
 
   Sentry.init({
     dsn,
@@ -57,6 +57,13 @@ export function captureError(
   context?: Record<string, string | number | boolean>,
 ): void {
   if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
 
   Sentry.captureException(error, context ? { extra: context } : undefined)
+}
+
+export function captureOperationFailure(operation: string, code: string): void {
+  if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
+  Sentry.captureEvent({ level: 'error', message: 'Request failed', tags: { operation, code } })
 }

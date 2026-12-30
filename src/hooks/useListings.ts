@@ -158,6 +158,7 @@ export function useCreateListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['createListing'],
     mutationFn: async ({ photos, ...fields }: CreateListingFormInput) => {
       if (!user) throw new Error('Not signed in')
 
@@ -246,6 +247,7 @@ export function useMarkListingSold() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['markListingSold'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.markSold(listingId, user.id)
@@ -276,6 +278,7 @@ export function useRelistListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['relistListing'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.relist(listingId, user.id)
@@ -306,6 +309,7 @@ export function useDeleteListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['deleteListing'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.deleteListing(listingId, user.id)

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState } from 'react';
 import {
   View,
@@ -40,7 +41,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         "Couldn't send the code",
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);

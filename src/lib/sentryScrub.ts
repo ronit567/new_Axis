@@ -48,6 +48,14 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
  * treatment, and its query string, cookies and headers are removed.
  */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
+  if (event.message === 'Request failed' && event.tags?.operation) {
+    const { operation, code } = event.tags
+    const { type, event_id, message, release, dist, environment, platform, timestamp } = event
+    return {
+      type, event_id, message, release, dist, environment, platform, timestamp,
+      level: 'error', tags: { operation, code },
+    }
+  }
   const scrubbed: ErrorEvent = { ...event }
 
   if (event.breadcrumbs) {

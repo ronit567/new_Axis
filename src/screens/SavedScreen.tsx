@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useCallback, useMemo } from 'react';
 import {
   View,
@@ -34,7 +35,7 @@ type Props = {
 };
 
 export default function SavedScreen({ navigation, onBrowseListings }: Props) {
-  const { data, isLoading, isError, refetch } = useSavedListings();
+  const { data, isLoading, isError, error: loadError, refetch } = useSavedListings();
   // `mutate` is stable across renders; the object useMutation returns is not.
   const { mutate: toggleSaved } = useToggleSaved();
   const savedItems = useMemo(() => data ?? [], [data]);
@@ -92,7 +93,7 @@ export default function SavedScreen({ navigation, onBrowseListings }: Props) {
         </View>
       ) : isError ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (

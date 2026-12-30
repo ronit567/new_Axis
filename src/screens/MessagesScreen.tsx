@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useRef } from 'react';
 import {
   View,
@@ -49,7 +50,7 @@ const MISSING_LISTING_LABEL = 'Listing unavailable';
 
 export default function MessagesScreen({ navigation, onBrowseListings }: Props) {
   const [activeFilter, setActiveFilter] = useState('All');
-  const { data, isPending, isError, refetch } = useConversations();
+  const { data, isPending, isError, error: loadError, refetch } = useConversations();
 
   const { onScroll, hairlineOpacity } = useScrollHairline();
 
@@ -104,7 +105,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             restore?.();
             Alert.alert(
               "Couldn't delete",
-              error instanceof Error ? error.message : 'Please try again.',
+              errorMessage(error, 'Please try again.'),
             );
           },
         },
@@ -169,6 +170,8 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
           partner: item.partner,
           listingTitle: item.listingTitle ?? undefined,
           listingPrice: item.listingPrice ?? undefined,
+          listingIsFree: item.listingIsFree,
+          listingIsTrade: item.listingIsTrade,
           listingThumbUrl: item.listingThumbUrl ?? undefined,
         })
       }
@@ -298,9 +301,9 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && data === undefined ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (

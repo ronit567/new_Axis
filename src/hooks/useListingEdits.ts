@@ -111,6 +111,7 @@ export function useUpdateListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['updateListing'],
     mutationFn: async ({ listingId, patch }: UpdateListingMutationInput) => {
       if (!user) throw new Error('Not signed in')
 
@@ -144,6 +145,7 @@ export function useCreateEditRequest() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['createEditRequest'],
     mutationFn: async ({ listingId, imageUrls, thumbUrls, ...proposed }: CreateEditRequestInput) => {
       if (!user) throw new Error('Not signed in')
 

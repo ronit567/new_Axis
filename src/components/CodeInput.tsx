@@ -1,11 +1,4 @@
-import React, { useRef } from 'react';
-import {
-  View,
-  TextInput,
-  StyleSheet,
-  NativeSyntheticEvent,
-  TextInputKeyPressEventData,
-} from 'react-native';
+import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS, SIZES } from '../constants/theme';
 
 // Must match `otp_length` under [auth.email] in supabase/config.toml AND the
@@ -22,73 +15,37 @@ type Props = {
   firstInputRef?: React.MutableRefObject<TextInput | null>;
 };
 
-/**
- * The 6-box one-time-code field, shared by VerifyEmail (signup) and
- * ResetPassword (recovery) so the two can't drift apart on length or paste
- * behaviour. Handles auto-advance, backspace-to-previous, and pasting a whole
- * code into any box.
- */
+// One native field receives the whole code. The slots are presentation only.
 export default function CodeInput({ value, onChange, firstInputRef }: Props) {
-  const inputRefs = useRef<(TextInput | null)[]>([]);
-
-  const handleChange = (text: string, index: number) => {
-    const sanitized = text.replace(/[^0-9]/g, '');
-
-    // Pasting (or an SMS/email autofill) drops the whole code into one box —
-    // spread it across the remaining boxes rather than truncating to one digit.
-    if (sanitized.length > 1) {
-      const chars = sanitized.split('').slice(0, CODE_LENGTH - index);
-      const next = [...value];
-      chars.forEach((char, i) => {
-        if (index + i < CODE_LENGTH) next[index + i] = char;
-      });
-      onChange(next);
-      inputRefs.current[Math.min(index + chars.length, CODE_LENGTH - 1)]?.focus();
-      return;
-    }
-
-    const next = [...value];
-    next[index] = sanitized;
-    onChange(next);
-    if (sanitized && index < CODE_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleKeyPress = (
-    e: NativeSyntheticEvent<TextInputKeyPressEventData>,
-    index: number,
-  ) => {
-    if (e.nativeEvent.key === 'Backspace' && !value[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    }
-  };
-
+  const digits = value.join('');
   return (
     <View style={styles.row}>
       {value.map((digit, index) => (
-        <TextInput
+        <Text
           key={index}
-          ref={ref => {
-            inputRefs.current[index] = ref;
-            if (index === 0 && firstInputRef) firstInputRef.current = ref;
-          }}
+          accessible={false}
           style={[styles.box, digit ? styles.boxFilled : null]}
-          value={digit}
-          onChangeText={text => handleChange(text, index)}
-          onKeyPress={e => handleKeyPress(e, index)}
-          keyboardType="number-pad"
-          maxLength={1}
-          textAlign="center"
-          selectionColor={COLORS.primary}
-        />
+        >
+          {digit}
+        </Text>
       ))}
+      <TextInput
+        ref={firstInputRef}
+        accessibilityLabel="Six-digit verification code"
+        style={[StyleSheet.absoluteFill, { color: 'transparent' }]}
+        caretHidden
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        keyboardType="number-pad"
+        value={digits}
+        onChangeText={text => onChange(text.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH).padEnd(CODE_LENGTH).split('').map(c => c.trim()))}
+      />
     </View>
   );
 }
 
 export const emptyCode = () => Array(CODE_LENGTH).fill('');
-export const isCodeFilled = (code: string[]) => code.every(c => c !== '');
+export const isCodeFilled = (code: string[]) => /^\d{6}$/.test(code.join(''));
 
 const styles = StyleSheet.create({
   row: {
@@ -98,7 +55,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   box: {
-    width: 46,
+    flex: 1,
+    maxWidth: 46,
+    textAlign: 'center',
+    lineHeight: 58,
     height: 60,
     borderWidth: 1.5,
     borderColor: COLORS.inputBorder,

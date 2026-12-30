@@ -1,5 +1,6 @@
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS, SIZES, FONTS } from '../../constants/theme';
+import { parsePrice, formatAmount } from '../../lib/formatPrice';
 import PressableScale from '../PressableScale';
 
 // Price/Free/Trade are always low-risk (never review-gated), so this
@@ -21,38 +22,46 @@ export default function PriceToggles({
   isTrade,
   onToggleTrade,
 }: Props) {
+  const amount = parsePrice(price);
   return (
-    <View style={styles.priceRow}>
-      <View style={[styles.priceInputWrap, isFree ? styles.priceInputDisabled : null]}>
-        <Text style={styles.priceDollar}>$</Text>
-        <TextInput
-          style={styles.priceInput}
-          value={price}
-          onChangeText={onPriceChange}
-          placeholder="0"
-          placeholderTextColor={COLORS.textMuted}
-          keyboardType="numeric"
-          editable={!isFree}
-        />
+    <View>
+      <View style={styles.priceRow}>
+        <View style={[styles.priceInputWrap, isFree || isTrade ? styles.priceInputDisabled : null]}>
+          <Text style={styles.priceDollar}>$</Text>
+          <TextInput
+            style={styles.priceInput}
+            value={price}
+            onChangeText={onPriceChange}
+            placeholder="0"
+            placeholderTextColor={COLORS.textMuted}
+            keyboardType="decimal-pad"
+          />
+        </View>
+        <PressableScale
+          style={[styles.toggleBtn, isFree ? styles.toggleBtnActive : null]}
+          onPress={onToggleFree}
+          scaleTo={0.94}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isFree }}
+        >
+          <Text style={[styles.toggleText, isFree ? styles.toggleTextActive : null]}>Free</Text>
+        </PressableScale>
+        <PressableScale
+          style={[styles.toggleBtn, isTrade ? styles.toggleBtnActive : null]}
+          onPress={onToggleTrade}
+          scaleTo={0.94}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isTrade }}
+        >
+          <Text style={[styles.toggleText, isTrade ? styles.toggleTextActive : null]}>Trade</Text>
+        </PressableScale>
       </View>
-      <PressableScale
-        style={[styles.toggleBtn, isFree ? styles.toggleBtnActive : null]}
-        onPress={onToggleFree}
-        scaleTo={0.94}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isFree }}
-      >
-        <Text style={[styles.toggleText, isFree ? styles.toggleTextActive : null]}>Free</Text>
-      </PressableScale>
-      <PressableScale
-        style={[styles.toggleBtn, isTrade ? styles.toggleBtnActive : null]}
-        onPress={onToggleTrade}
-        scaleTo={0.94}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isTrade }}
-      >
-        <Text style={[styles.toggleText, isTrade ? styles.toggleTextActive : null]}>Trade</Text>
-      </PressableScale>
+      {price.length > 0 && amount === null && (
+        <Text style={{ color: COLORS.error }}>Enter $0 to $100,000 with up to two decimal places.</Text>
+      )}
+      {amount !== null && /[,$]/.test(price) && (
+        <Text style={{ color: COLORS.textSecondary }}>{formatAmount(amount)}</Text>
+      )}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   View,
@@ -150,6 +151,7 @@ export default function SearchScreen({ navigation, route }: Props) {
     isLoading,
     isPlaceholderData,
     isError,
+    error: loadError,
     refetch,
     fetchNextPage,
     hasNextPage,
@@ -166,9 +168,9 @@ export default function SearchScreen({ navigation, route }: Props) {
   const requireAccount = useAccountGate(navigation);
   const onSave = useCallback(
     (item: Listing) => {
-      if (requireAccount("save")) toggleSaved(item);
+      if (!isPlaceholderData && requireAccount("save")) toggleSaved(item);
     },
-    [requireAccount, toggleSaved],
+    [isPlaceholderData, requireAccount, toggleSaved],
   );
   const { data: unreadNotifications = 0 } = useUnreadNotificationCount();
   // Same profile the Home greeting uses — GreetingRow must render identically
@@ -237,7 +239,9 @@ export default function SearchScreen({ navigation, route }: Props) {
     [openListing, onSave],
   );
 
-  const ListFooter = isFetchingNextPage ? (
+  const ListFooter = isError ? (
+    <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
+  ) : isFetchingNextPage ? (
     <View style={styles.footerLoading}>
       <ActivityIndicator color={COLORS.primary} />
     </View>
@@ -433,9 +437,9 @@ export default function SearchScreen({ navigation, route }: Props) {
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && results.length === 0 ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (

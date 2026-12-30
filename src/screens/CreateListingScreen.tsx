@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import {
   View,
   Text,
@@ -33,13 +34,13 @@ export default function CreateListingScreen({ navigation }: Props) {
   const createListing = useCreateListing();
 
   const handlePost = async () => {
-    if (!form.canPost || createListing.isPending) return;
+    if (form.parsedPrice == null || !form.canPost || createListing.isPending) return;
     haptics.impact();
     try {
       await createListing.mutateAsync({
         title: form.title.trim(),
         description: form.description.trim(),
-        price: form.isFree ? 0 : parseFloat(form.price) || 0,
+        price: form.parsedPrice,
         is_free: form.isFree,
         is_trade: form.isTrade,
         condition: form.condition as 'Like new' | 'Good' | 'Fair',
@@ -54,7 +55,7 @@ export default function CreateListingScreen({ navigation }: Props) {
     } catch (error) {
       Alert.alert(
         "Couldn't post listing",
-        error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+        errorMessage(error, 'Something went wrong. Please try again.'),
       );
     }
   };

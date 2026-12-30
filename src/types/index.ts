@@ -117,6 +117,8 @@ export type Notification = {
   listingId: string | null;
   listingTitle: string | null;
   listingPrice: number | null;
+  listingIsFree?: boolean;
+  listingIsTrade?: boolean;
   // Display copy composed by the mapper, e.g. 'Aria saved your listing "…"'.
   message: string;
   timeAgo: string;
@@ -151,6 +153,8 @@ export type Conversation = {
   // the conversation itself stays visible.
   listingTitle: string | null;
   listingPrice: number | null;
+  listingIsFree?: boolean;
+  listingIsTrade?: boolean;
   // Grid-sized photo for the row's thumbnail (0023's thumb, falling back to
   // the full-res first image). Null when the listing has no photos, is gone,
   // or the thread has no listing at all.
@@ -238,6 +242,8 @@ export type RootStackParamList = {
     partner: Contact;
     listingTitle?: string;
     listingPrice?: number;
+    listingIsFree?: boolean;
+    listingIsTrade?: boolean;
     listingThumbUrl?: string;
     draftMessage?: string;
     draftNonce?: number;

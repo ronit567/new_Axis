@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
   View,
@@ -42,7 +44,6 @@ const PROGRAMS = [
 
 const YEARS = [1, 2, 3, 4, 'Grad'];
 
-const BIO_MAX = 150;
 
 function initialFullName(fullName: unknown): string {
   return typeof fullName === 'string' ? fullName : '';
@@ -112,7 +113,7 @@ export default function SetupProfileScreen(_props: Props) {
     } catch (e) {
       Alert.alert(
         'Could not save profile',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     }
   };
@@ -175,6 +176,7 @@ export default function SetupProfileScreen(_props: Props) {
           <InputField
             label="Full name"
             value={name}
+            maxLength={LIMITS.name}
             onChangeText={setName}
             placeholder="Ronit Sharma"
             autoCapitalize="words"
@@ -244,12 +246,12 @@ export default function SetupProfileScreen(_props: Props) {
             <Text style={[styles.sectionLabel, styles.sectionLabelInRow]}>
               About you <Text style={styles.optional}>(optional)</Text>
             </Text>
-            <Text style={styles.charCount}>{aboutYou.length}/{BIO_MAX}</Text>
+            <Text style={styles.charCount}>{aboutYou.length}/{LIMITS.bio}</Text>
           </View>
           <TextInput
             style={styles.aboutInput}
             value={aboutYou}
-            onChangeText={t => setAboutYou(t.slice(0, BIO_MAX))}
+            onChangeText={t => setAboutYou(t.slice(0, LIMITS.bio))}
             placeholder="2nd-year Ivey student, mostly selling textbooks & dorm stuff."
             placeholderTextColor={COLORS.textMuted}
             multiline

@@ -41,6 +41,7 @@ export function useUpsertProfile() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['upsertProfile'],
     mutationFn: async ({ photo, removePhoto, ...input }: UpsertProfileVars) => {
       if (!user) throw new Error('Not signed in')
       if (photo) {
@@ -67,6 +68,7 @@ export function useUpsertProfile() {
 
 export function useDeleteAccount() {
   return useMutation({
+    mutationKey: ['deleteAccount'],
     mutationFn: () => ProfileRepository.deleteAccount(),
     // The account (and its session) no longer exists server-side once this
     // resolves — reuse the same offline-safe signOut as the explicit sign-out

@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useCallback, useMemo, useState } from 'react';
 import {
   View,
@@ -48,6 +49,7 @@ export default function SellerProfileScreen({ navigation, route }: Props) {
     data: sellerListings = [],
     isLoading: listingsLoading,
     isError: listingsError,
+    error: loadError,
     refetch: refetchListings,
   } = useSellerListings(seller.id);
   // `mutate` is stable across renders; the object useMutation returns is not.
@@ -151,7 +153,7 @@ export default function SellerProfileScreen({ navigation, route }: Props) {
   const ListEmpty = listingsError ? (
     <View style={styles.stateWrap}>
       <ErrorState
-        message="Couldn't load listings. Please try again."
+        message={errorMessage(loadError)}
         onRetry={() => refetchListings()}
       />
     </View>

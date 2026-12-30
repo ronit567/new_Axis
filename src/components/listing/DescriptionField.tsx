@@ -1,6 +1,6 @@
+import { LIMITS } from '../../constants/limits';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS, SIZES } from '../../constants/theme';
-import { DESC_MAX } from './useListingForm';
 
 // Description is always low-risk (never review-gated) — no locked variant.
 type Props = {
@@ -12,12 +12,13 @@ export default function DescriptionField({ value, onChange }: Props) {
   return (
     <View>
       <View style={styles.descHeader}>
-        <Text style={styles.charCount}>{value.length}/{DESC_MAX}</Text>
+        <Text style={styles.charCount}>{value.length}/{LIMITS.description}</Text>
       </View>
       <TextInput
+        maxLength={LIMITS.description}
         style={styles.descInput}
         value={value}
-        onChangeText={t => onChange(t.slice(0, DESC_MAX))}
+        onChangeText={t => onChange(t.slice(0, LIMITS.description))}
         placeholder={
           'Barely used, comes with original box and charger. No scratches, screen protector on since day one. Cash or e-transfer.'
         }

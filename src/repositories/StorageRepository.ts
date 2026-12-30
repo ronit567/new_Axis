@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { supabase } from '../lib/supabase'
+import { DisplayError, errorMessage } from '../lib/errors'
 import { decodeBase64 } from '../lib/base64'
 
 const LISTING_IMAGES_BUCKET = 'listing-images'
@@ -44,7 +45,7 @@ export type LocalPhoto = {
 // where it can still be reported to the person uploading.
 function assertJpegBytes(bytes: Uint8Array): void {
   if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-    throw new Error('Image encoding produced unreadable data. Please try another photo.')
+    throw new DisplayError('Image encoding produced unreadable data. Please try another photo.')
   }
 }
 
@@ -89,7 +90,7 @@ async function prepareListingPhoto(
     // Defensive: the option is honoured on both platforms, but an empty result
     // here would otherwise surface as a zero-byte upload that only shows up as
     // a broken image much later.
-    throw new Error('Image encoding returned no data. Please try another photo.')
+    throw new DisplayError('Image encoding returned no data. Please try another photo.')
   }
 
   const bytes = decodeBase64(saved.base64)
@@ -179,8 +180,8 @@ async function uploadListingPhotoSet(
     // of a raw storage error. thumbUrls counts fully-finished photos, so the
     // failing photo is the next one regardless of which variant died.
     await StorageRepository.deleteListingImages(paths)
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`Couldn't upload photo ${thumbUrls.length + 1} of ${photos.length}: ${reason}`)
+    const reason = errorMessage(error)
+    throw new DisplayError(`Couldn't upload photo ${thumbUrls.length + 1} of ${photos.length}: ${reason}`)
   }
 }
 
@@ -253,8 +254,8 @@ export const StorageRepository = {
       .from(AVATARS_BUCKET)
       .upload(path, prepared.bytes, { contentType })
     if (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`Couldn't upload your photo: ${reason}`)
+      const reason = errorMessage(error)
+      throw new DisplayError(`Couldn't upload your photo: ${reason}`)
     }
 
     // Sweep older avatars so the bucket holds one file per user. Best-effort,

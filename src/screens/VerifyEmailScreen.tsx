@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -56,7 +57,7 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
     } catch (e) {
       Alert.alert(
         'Verification failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);
@@ -74,7 +75,7 @@ export default function VerifyEmailScreen({ navigation, route }: Props) {
     } catch (e) {
       Alert.alert(
         'Resend failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setResending(false);

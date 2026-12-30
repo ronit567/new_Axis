@@ -1,3 +1,6 @@
+import { errorMessage } from '../lib/errors';
+import ErrorState from '../components/ErrorState';
+import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
   View,
@@ -42,11 +45,18 @@ const PROGRAMS = [
 
 const YEARS: YearOfStudy[] = [1, 2, 3, 4, 'Grad'];
 
-const BIO_MAX = 150;
 
 export default function EditProfileScreen({ navigation }: Props) {
-  const { data: profile, isLoading } = useCurrentProfile();
+  const { data: profile, isLoading, isError, error, refetch } = useCurrentProfile();
 
+  if (isError && !profile) {
+    return (
+      <Screen background="surface">
+        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} bordered />
+        <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
+      </Screen>
+    );
+  }
   if (isLoading || !profile) {
     return (
       <Screen background="surface">
@@ -151,7 +161,7 @@ function EditProfileForm({
       });
       navigation.goBack();
     } catch (e) {
-      Alert.alert('Could not save changes', e instanceof Error ? e.message : 'Please try again.');
+      Alert.alert('Could not save changes', errorMessage(e, 'Please try again.'));
     }
   };
 
@@ -221,6 +231,7 @@ function EditProfileForm({
           <InputField
             label="Full name"
             value={name}
+            maxLength={LIMITS.name}
             onChangeText={setName}
             placeholder="Your name"
             autoCapitalize="words"
@@ -290,7 +301,7 @@ function EditProfileForm({
           {/* Bio */}
           <View style={styles.descHeader}>
             <Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Bio</Text>
-            <Text style={styles.charCount}>{bio.length}/{BIO_MAX}</Text>
+            <Text style={styles.charCount}>{bio.length}/{LIMITS.bio}</Text>
           </View>
           {/*
             InputField (shared component) doesn't support multiline, so the
@@ -301,7 +312,8 @@ function EditProfileForm({
             <TextInput
               style={styles.bioInput}
               value={bio}
-              onChangeText={t => setBio(t.slice(0, BIO_MAX))}
+              maxLength={LIMITS.bio}
+              onChangeText={t => setBio(t.slice(0, LIMITS.bio))}
               placeholder="Tell buyers a bit about yourself."
               placeholderTextColor={COLORS.textMuted}
               multiline
@@ -315,6 +327,7 @@ function EditProfileForm({
           <InputField
             label="Default pickup area"
             value={pickupArea}
+            maxLength={LIMITS.pickup}
             onChangeText={setPickupArea}
             placeholder="e.g. UCC, Richmond Row"
           />

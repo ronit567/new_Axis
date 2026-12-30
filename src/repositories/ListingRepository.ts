@@ -1,3 +1,4 @@
+import { asError } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { GUEST_LISTING_COLUMNS, toListing, toMyListing, type GuestListingRow } from './mappers'
 import { Listing, ListingCondition, MyListing } from '../types'
@@ -88,7 +89,7 @@ async function getSavedIds(userId: string, listingIds: string[]): Promise<Set<st
     .select('listing_id')
     .eq('user_id', userId)
     .in('listing_id', listingIds)
-  if (error) throw error
+  if (error) throw asError(error)
 
   return new Set((data ?? []).map((row) => row.listing_id))
 }
@@ -154,7 +155,7 @@ export const ListingRepository = {
     const { data, error } = await query
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
-    if (error) throw error
+    if (error) throw asError(error)
 
     return toListingsPage(data, userId)
   },
@@ -183,7 +184,7 @@ export const ListingRepository = {
       .select('*')
       .eq('id', id)
       .maybeSingle()
-    if (error) throw error
+    if (error) throw asError(error)
     if (!row) return null
 
     const [{ data: seller, error: sellerError }, { data: savedRow, error: savedError }] =
@@ -215,7 +216,7 @@ export const ListingRepository = {
       .insert({ id: listingId, seller_id: sellerId, ...data })
       .select('*')
       .single()
-    if (error) throw error
+    if (error) throw asError(error)
 
     const { data: sellerRow, error: sellerError } = await supabase
       .from('profiles')
@@ -234,7 +235,7 @@ export const ListingRepository = {
       .select('*')
       .eq('seller_id', sellerId)
       .order('created_at', { ascending: false })
-    if (error) throw error
+    if (error) throw asError(error)
     if (!rows || rows.length === 0) return []
 
     // saved_select_own (0002) scopes saved_listings select to the caller's own
@@ -269,7 +270,7 @@ export const ListingRepository = {
       .eq('seller_id', sellerId)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
-    if (error) throw error
+    if (error) throw asError(error)
     if (!data || data.length === 0) return []
 
     const rows = data as unknown as (ListingRow & { seller: ProfileRow | null })[]
@@ -282,23 +283,12 @@ export const ListingRepository = {
       return acc
     }, [])
   },
-  // AX-201 follow-up: real toggle. Try deleting the save first; if a row was
-  // actually removed we're done (now unsaved), otherwise insert it (now saved).
-  // One round trip in the common case instead of a separate exists-check.
-  async toggleSaved(listingId: string, userId: string): Promise<void> {
-    const { data: deleted, error: deleteError } = await supabase
-      .from('saved_listings')
-      .delete()
-      .eq('user_id', userId)
-      .eq('listing_id', listingId)
-      .select('listing_id')
-    if (deleteError) throw deleteError
-    if (deleted && deleted.length > 0) return
-
-    const { error: insertError } = await supabase
-      .from('saved_listings')
-      .insert({ user_id: userId, listing_id: listingId })
-    if (insertError) throw insertError
+  async setSaved(listingId: string, userId: string, saved: boolean): Promise<void> {
+    const table = supabase.from('saved_listings')
+    const { error } = saved
+      ? await table.insert({ user_id: userId, listing_id: listingId })
+      : await table.delete().eq('user_id', userId).eq('listing_id', listingId)
+    if (error && !(saved && error.code === '23505')) throw asError(error)
   },
   // AX-202: saved listings, most-recently-saved first. Two round trips (saved
   // ids, then the listings/sellers themselves) since saved_listings has no
@@ -383,7 +373,7 @@ export const ListingRepository = {
     const { data, error } = await request
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
-    if (error) throw error
+    if (error) throw asError(error)
 
     return toListingsPage(data, viewerId)
   },
@@ -399,7 +389,7 @@ export const ListingRepository = {
   // count. Per-viewer dedup (one count per unique viewer) is AX-203's call.
   async incrementViews(id: string): Promise<void> {
     const { error } = await supabase.rpc('increment_listing_views', { listing_id: id })
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // AX-304: seller marks their own listing sold. RLS (listings_update_own) already
   // scopes UPDATE to the owner; the seller_id filter is explicit defense-in-depth
@@ -411,7 +401,7 @@ export const ListingRepository = {
       .update({ status: 'sold' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // AX-304: relist a sold item back to active.
   async relist(listingId: string, sellerId: string): Promise<void> {
@@ -420,7 +410,7 @@ export const ListingRepository = {
       .update({ status: 'active' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // AX-304: hard delete (roadmap "delete with confirm"). saved_listings/messages
   // cascade, notifications null out via the FKs in 0001. Orphaned storage images
@@ -431,7 +421,7 @@ export const ListingRepository = {
       .delete()
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // 0021: low-risk edits (price/description/is_free/is_trade) go straight
   // through here regardless of engagement — those fields are never guarded.
@@ -450,7 +440,7 @@ export const ListingRepository = {
       .update(patch)
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // 0021: UX-only client check — is the caller's listing already engaged
   // (saved or messaged about by someone else)? Determines whether
@@ -460,7 +450,7 @@ export const ListingRepository = {
     const { data, error } = await supabase.rpc('is_listing_engaged', {
       p_listing_id: listingId,
     })
-    if (error) throw error
+    if (error) throw asError(error)
     return !!data
   },
 }

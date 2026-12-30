@@ -134,12 +134,12 @@ function EditListingForm({
   };
 
   const handleSave = async () => {
-    if (saving || !form.detailsValid || !form.priceValid) return;
+    if (form.parsedPrice == null || saving || !form.detailsValid || !form.priceValid) return;
     if (!user) return;
     haptics.impact();
     setSaving(true);
 
-    const priceNum = form.isFree ? 0 : parseFloat(form.price) || 0;
+    const priceNum = form.parsedPrice;
     const lowRiskPatch: Partial<Omit<UpdateListingInput, 'image_urls' | 'thumb_urls'>> = {};
     if (priceNum !== listing.price) lowRiskPatch.price = priceNum;
     if (form.description.trim() !== listing.description) {

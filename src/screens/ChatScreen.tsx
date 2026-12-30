@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import { LIMITS } from '../constants/limits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -33,7 +35,7 @@ import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useProfile } from '../hooks/useProfile';
 import { formatClockTime } from '../lib/timeAgo';
-import { formatAmount } from '../lib/formatPrice';
+import { formatPrice } from '../lib/formatPrice';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 
@@ -65,6 +67,8 @@ export default function ChatScreen({ navigation, route }: Props) {
     partner,
     listingTitle,
     listingPrice,
+    listingIsTrade,
+    listingIsFree,
     listingThumbUrl,
     draftMessage,
     draftNonce,
@@ -79,7 +83,7 @@ export default function ChatScreen({ navigation, route }: Props) {
   // This screen is the one place the *person* is the headline: the inbox row
   // this was opened from is labelled with the listing, and the partner's name
   // first appears in the header below.
-  const { data, isPending, isError, refetch } = useMessages(partnerId, listingId);
+  const { data, isPending, isError, error: loadError, refetch } = useMessages(partnerId, listingId);
   // Full profile for the header's tap-through to the partner's SellerProfile
   // page (the route needs a whole SellerProfile, not just the Contact we have).
   const { data: partnerProfile } = useProfile(partnerId);
@@ -158,7 +162,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           // generic "try again" would send the user into a retry loop.
           Alert.alert(
             'Message not sent',
-            error instanceof Error && error.message ? error.message : 'Please try again.',
+            errorMessage(error, 'Please try again.'),
           );
         },
       },
@@ -339,8 +343,10 @@ export default function ChatScreen({ navigation, route }: Props) {
             <Text style={styles.listingTitle}>{listingTitle}</Text>
             {/* Chat is handed a bare number, not the Free/Trade flags, and those
                 listings are stored at 0 — so only a real price is printed. */}
-            {listingPrice != null && listingPrice > 0 && (
-              <Text style={styles.listingPrice}>{formatAmount(listingPrice)}</Text>
+            {listingPrice != null && (
+              <Text style={styles.listingPrice}>
+                {formatPrice({ price: listingPrice, isFree: listingIsFree, isTrade: listingIsTrade })}
+              </Text>
             )}
           </View>
           {canViewListing && (
@@ -366,7 +372,7 @@ export default function ChatScreen({ navigation, route }: Props) {
         {isPending ? (
           <ActivitySpinner style={styles.centerFill} />
         ) : isError ? (
-          <ErrorState message="Couldn't load messages." onRetry={() => refetch()} />
+          <ErrorState message={errorMessage(loadError, "Couldn't load messages.")} onRetry={() => refetch()} />
         ) : (
           <View style={styles.centerFill} {...panResponder.panHandlers}>
             <FlatList
@@ -393,6 +399,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           <TextInput
             style={styles.textInput}
             value={inputText}
+            maxLength={LIMITS.message}
             onChangeText={setInputText}
             placeholder="Message..."
             placeholderTextColor={COLORS.textMuted}

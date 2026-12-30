@@ -32,6 +32,7 @@ export function useBlockUser() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['blockUser'],
     mutationFn: (blockedId: string) => {
       if (!user) throw new Error('Not signed in')
       return BlockRepository.create(user.id, blockedId)
@@ -57,6 +58,7 @@ export function useUnblockUser() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['unblockUser'],
     mutationFn: (blockedId: string) => {
       if (!user) throw new Error('Not signed in')
       return BlockRepository.remove(user.id, blockedId)

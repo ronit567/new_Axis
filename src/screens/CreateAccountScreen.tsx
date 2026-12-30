@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
   View,
@@ -69,7 +71,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         'Sign up failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);
@@ -97,6 +99,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
             <InputField
               label="Full name"
               value={fullName}
+              maxLength={LIMITS.name}
               onChangeText={setFullName}
               placeholder="Ronit Sharma"
               autoCapitalize="words"

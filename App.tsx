@@ -89,7 +89,7 @@ function RootNavigator() {
   // wrongly force an existing user back through onboarding on e.g. a network
   // blip). Only a successful fetch that actually found nothing (`null`)
   // means onboarding is needed.
-  if (isSignedIn && profileError) {
+  if (isSignedIn && profileError && profile === undefined) {
     return (
       <ErrorState
         message="Couldn't load your profile. Check your connection and try again."

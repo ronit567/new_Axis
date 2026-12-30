@@ -1,3 +1,4 @@
+import { asError } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { toListingEditRequest } from './mappers'
 import type { ListingEditRequest } from '../types'
@@ -34,7 +35,7 @@ export const ListingEditRequestRepository = {
       proposed_image_urls: proposed.imageUrls ?? null,
       proposed_thumb_urls: proposed.thumbUrls ?? null,
     })
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // EditListingScreen: is there already a pending request for this listing
   // (filed by the caller) so it can show the "pending review" banner and
@@ -49,7 +50,7 @@ export const ListingEditRequestRepository = {
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
       .maybeSingle()
-    if (error) throw error
+    if (error) throw asError(error)
     if (!data) return null
 
     return toListingEditRequest(data as ListingEditRequestRow)

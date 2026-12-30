@@ -8,6 +8,7 @@ import AnimatedIconToggle from './AnimatedIconToggle';
 
 type Props = {
   label?: string;
+  maxLength?: number;
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
@@ -23,6 +24,7 @@ type Props = {
 
 export default function InputField({
   label,
+  maxLength,
   value,
   onChangeText,
   placeholder,
@@ -68,6 +70,7 @@ export default function InputField({
         />
         <TextInput
           ref={inputRef}
+          maxLength={maxLength}
           style={styles.input}
           value={value}
           onChangeText={onChangeText}
