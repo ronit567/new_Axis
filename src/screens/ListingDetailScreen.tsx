@@ -385,7 +385,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
         {/* On a wide window the status bar also spans the white page margins. */}
         <LinearGradient
           pointerEvents="none"
-          colors={wide ? ['#FFFFFFAA', '#FFFFFF80', '#FFFFFF00'] : ['#00000073', '#0000004D', '#00000000']}
+          colors={wide ? ['#FFFFFFAA', '#FFFFFF80', '#FFFFFF00'] : ['#00000080', '#00000066', '#00000000']}
           locations={[0, 0.45, 1]}
           style={[styles.statusShade, { height: insets.top + 76 }]}
         />

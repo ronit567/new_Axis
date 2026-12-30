@@ -21,7 +21,7 @@ export default function ProfileScreen({ navigation }: Props) {
       <Screen background="surface">
         {isError ? (
           <ErrorState message="Couldn't load your profile. Please try again." onRetry={() => refetch()} />
-        ) : <ActivityIndicator color={COLORS.primary} />}
+        ) : <ActivityIndicator style={{ flex: 1 }} color={COLORS.primary} />}
       </Screen>
     );
   }

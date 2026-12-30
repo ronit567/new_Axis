@@ -25,7 +25,7 @@ export default function VerifiedTick({ size = 18 }: { size?: number }) {
     <View style={styles.wrap}>
       <PressableScale
         onPress={handlePress}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        hitSlop={13}
         scaleTo={0.92}
         accessibilityRole="button"
         accessibilityLabel="Verified student"

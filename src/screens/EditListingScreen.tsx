@@ -268,7 +268,7 @@ function EditListingForm({
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ListingFields form={form} editing locked={scamLocked} onLockedPress={handleLockedPress} />
+        <ListingFields form={form} posting={saving} editing locked={scamLocked} onLockedPress={handleLockedPress} />
         <View style={fieldStyles.footer}>
           <PrimaryButton
             title={saving ? 'Saving…' : 'Save changes'}

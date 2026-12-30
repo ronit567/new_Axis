@@ -73,6 +73,15 @@ it('leaves after saving without prompting again', async () => {
   alert.mockRestore();
 });
 
+it('holds the fields still while a save is running', async () => {
+  let finish = () => {};
+  mockIdle.mutateAsync.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  const { view } = open();
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(view.getByDisplayValue('changed', { includeHiddenElements: true })).toBeDisabled();
+  await act(async () => finish());
+});
+
 it.each([false, true])('shows a friendly edit error (partial save %p)', async partial => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   alert.mockClear();

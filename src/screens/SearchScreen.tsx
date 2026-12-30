@@ -383,6 +383,7 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
             return (
               <PressableScale
                 key={cat}
+                hitSlop={4}
                 style={[
                   styles.filterChip,
                   selected ? styles.filterChipActive : null,
@@ -419,6 +420,7 @@ function SearchResults({ navigation, query, filters, onClear }: ResultsProps) {
             return (
               <PressableScale
                 key={c}
+                hitSlop={4}
                 style={[
                   styles.filterChip,
                   selected ? styles.filterChipActive : null,
