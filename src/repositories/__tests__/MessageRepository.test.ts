@@ -249,8 +249,8 @@ describe('MessageRepository.getConversations', () => {
           }),
           // Pre-0023 row (or one whose thumbs an approved photo edit cleared).
           makeListingRow({ id: 'lst2', thumb_urls: [], image_urls: ['https://cdn/full2.jpg'] }),
-          // No photos at all — the row falls back to the placeholder colour.
-          makeListingRow({ id: 'lst3', thumb_urls: [], image_urls: [] }),
+          // A sold listing with no photos.
+          makeListingRow({ id: 'lst3', status: 'sold', thumb_urls: [], image_urls: [] }),
         ],
         error: null,
       }),
@@ -262,9 +262,7 @@ describe('MessageRepository.getConversations', () => {
     expect(byListing.get('lst1')?.listingThumbUrl).toBe('https://cdn/thumb1.jpg');
     expect(byListing.get('lst2')?.listingThumbUrl).toBe('https://cdn/full2.jpg');
     expect(byListing.get('lst3')?.listingThumbUrl).toBeNull();
-    // Every thread with a listing gets a stable placeholder colour, even the
-    // photoless one, so the rows are visually distinguishable.
-    expect(byListing.get('lst3')?.listingImageColor).toEqual(expect.stringMatching(/^#[0-9A-F]{6}$/i));
+    expect(byListing.get('lst3')?.listingSold).toBe(true);
   });
 
   it('preserves the view row order in the returned conversations', async () => {
@@ -343,9 +341,7 @@ describe('MessageRepository.getConversations', () => {
     expect(missing?.listingTitle).toBeNull();
     expect(missing?.listingPrice).toBeNull();
     expect(missing?.listingThumbUrl).toBeNull();
-    // The colour is seeded from the id on the message, so an unreadable
-    // listing still gets one — MessagesScreen has something to render.
-    expect(missing?.listingImageColor).toEqual(expect.stringMatching(/^#[0-9A-F]{6}$/i));
+    expect(missing?.listingSold).toBe(false);
   });
 
   it('returns [] without a second round of profile/listing fetches when the view has no rows', async () => {
@@ -377,9 +373,7 @@ describe('MessageRepository.getConversations', () => {
     expect(result[0].listingTitle).toBeNull();
     expect(result[0].listingPrice).toBeNull();
     expect(result[0].listingThumbUrl).toBeNull();
-    // No listing at all, so no listing colour: the row falls back to the
-    // partner's avatar.
-    expect(result[0].listingImageColor).toBeNull();
+    expect(result[0].listingSold).toBe(false);
   });
 });
 

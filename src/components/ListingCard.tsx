@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Animated } from 'react-native';
 import { listingGridStyles } from './listingGridStyles';
-import { COLORS, FONTS } from '../constants/theme';
-import { Listing } from '../types';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
+import { Listing, MyListing } from '../types';
 import { haptics } from '../lib/haptics';
 import { formatPrice } from '../lib/formatPrice';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -10,20 +10,20 @@ import PressableScale from './PressableScale';
 import RemoteImage from './RemoteImage';
 import AnimatedIconToggle from './AnimatedIconToggle';
 
-type Props = {
-  item: Listing;
+type Props<T extends Listing | MyListing> = {
+  item: T;
   // Called with the card's own item, so a screen can pass one stable handler
   // for the whole grid. A closure per card (`() => open(item)`) is a new prop
   // on every render, which makes the React.memo below a no-op.
-  onPress: (item: Listing) => void;
-  onSave: (item: Listing) => void;
+  onPress: (item: T) => void;
+  onSave?: (item: Listing) => void;
   meta?: string;
   style?: ViewStyle;
 };
 
 const CARD_SCALE_TO = 0.98;
 
-function ListingCard({ item, onPress, onSave, meta, style }: Props) {
+function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, meta, style }: Props<T>) {
   // Shared with PressableScale so the image can be choreographed against the
   // same press rather than animated on a second, slightly-out-of-sync timeline.
   const press = useRef(new Animated.Value(1)).current;
@@ -44,10 +44,13 @@ function ListingCard({ item, onPress, onSave, meta, style }: Props) {
     [press],
   );
 
+  const price = item.status === 'sold' && 'soldFor' in item && item.soldFor != null
+    ? { ...item, price: item.soldFor }
+    : item;
   const handlePress = useCallback(() => onPress(item), [onPress, item]);
   const handleSave = useCallback(() => {
     haptics.tap();
-    onSave(item);
+    if ('saved' in item) onSave?.(item);
   }, [onSave, item]);
 
   return (
@@ -74,34 +77,38 @@ function ListingCard({ item, onPress, onSave, meta, style }: Props) {
               />
             </Animated.View>
           ) : null}
-          {item.status === 'sold' ? (
+          {item.status === 'sold' && meta !== 'Sold' ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>Sold</Text>
             </View>
           ) : null}
         </View>
-        <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(item)}</Text>
+        <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(price)}</Text>
         <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
         {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
       </PressableScale>
       {/* Keep Save separate so VoiceOver can focus it independently of the listing. */}
-      <PressableScale
-        style={styles.heartBtn}
-        onPress={handleSave}
-        scaleTo={0.86}
-        accessibilityRole="button"
-        accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
-      >
-        <AnimatedIconToggle
-          active={!!item.saved}
-          activeName="heart"
-          inactiveName="heart-outline"
-          activeColor="#E0314B"
-          inactiveColor={COLORS.white}
-          size={22}
-          iconStyle={styles.heart}
-        />
-      </PressableScale>
+      {onSave && 'saved' in item && (
+        <PressableScale
+          style={styles.heartBtn}
+          onPress={handleSave}
+          scaleTo={0.86}
+          accessibilityRole="button"
+          accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
+        >
+          {({ pressed }) => (
+            <AnimatedIconToggle
+              active={!!item.saved}
+              activeName="heart"
+              inactiveName={pressed ? 'heart' : 'heart-outline'}
+              activeColor="#E0314B"
+              inactiveColor={COLORS.white}
+              size={22}
+              iconStyle={styles.heart}
+            />
+          )}
+        </PressableScale>
+      )}
     </View>
   );
 }
@@ -111,7 +118,7 @@ function ListingCard({ item, onPress, onSave, meta, style }: Props) {
 // With two columns FlatList rebuilds each row's item array per render, so this
 // memo is the only thing standing between a parent render and ~40 cards. It
 // holds only while the screens pass the same onPress/onSave every time.
-export default React.memo(ListingCard);
+export default React.memo(ListingCard) as typeof ListingCard;
 
 const styles = StyleSheet.create({
   card: { flex: 1 },
@@ -127,7 +134,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: COLORS.white,
-    fontSize: 10,
+    fontSize: SIZES.xs,
     fontWeight: '700',
   },
   heartBtn: {
@@ -145,21 +152,21 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   price: {
-    marginTop: 10,
-    fontSize: 17,
-    lineHeight: 22,
+    marginTop: 8,
+    fontSize: SIZES.base,
+    lineHeight: 20,
     letterSpacing: -0.17,
     fontFamily: FONTS.bold,
-    color: '#121214',
+    color: COLORS.text,
   },
   title: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: '#121214',
+    fontSize: SIZES.md,
+    lineHeight: 18,
+    color: COLORS.textSecondary,
   },
   meta: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6C6C74',
+    fontSize: SIZES.sm,
+    lineHeight: 16,
+    color: COLORS.textMuted,
   },
 });

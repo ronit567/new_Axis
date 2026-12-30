@@ -1,5 +1,5 @@
 import { Text, StyleSheet, ActivityIndicator, View, ViewStyle, TextStyle } from 'react-native';
-import { COLORS, SIZES } from '../constants/theme';
+import { COLORS, SIZES, FONTS } from '../constants/theme';
 import PressableScale from './PressableScale';
 import { haptics } from '../lib/haptics';
 
@@ -36,7 +36,7 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
         {loading ? (
           <ActivityIndicator color={COLORS.white} />
         ) : (
-          <Text style={[styles.text, textStyle]}>{title}</Text>
+          <Text style={[styles.text, textStyle]} maxFontSizeMultiplier={1.6}>{title}</Text>
         )}
       </View>
     </PressableScale>
@@ -60,8 +60,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: COLORS.white,
-    fontSize: SIZES.base,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold, fontSize: SIZES.base,
     letterSpacing: 0.2,
   },
 });

@@ -1,31 +1,40 @@
 import { LIMITS } from '../../constants/limits';
 import { View, TextInput, Pressable, StyleSheet } from 'react-native';
-import { COLORS, SIZES } from '../../constants/theme';
+import { fieldStyles } from './fieldStyles';
+import { COLORS } from '../../constants/theme';
 import LockedHint from './LockedHint';
 
 type Props = {
   editable?: boolean;
+  onNext?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   value: string;
   onChange: (title: string) => void;
-  // EditListingScreen: title is a scam-vector field — locked once the
-  // listing is engaged. A transparent overlay (rather than just
-  // editable={false}) is needed because a disabled TextInput still normally
-  // swallows the tap instead of surfacing the "requires review" affordance.
+  // A disabled input swallows taps, so the overlay opens the review prompt.
   locked?: boolean;
   onLockedPress?: () => void;
 };
 
-export default function TitleField({ value, editable = true, onChange, locked, onLockedPress }: Props) {
+export default function TitleField({
+  value, editable = true, onChange, locked, onLockedPress, onNext, onFocus, onBlur,
+}: Props) {
   return (
     <View>
       <View>
         <TextInput
           maxLength={LIMITS.title}
-          style={styles.input}
+          style={fieldStyles.input}
+          accessibilityLabel="Title"
+          maxFontSizeMultiplier={1.6}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          onSubmitEditing={onNext}
+          submitBehavior="submit"
           value={value}
           onChangeText={onChange}
           placeholder="What are you selling?"
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={COLORS.textSecondary}
           returnKeyType="next"
           editable={editable && !locked}
         />
@@ -40,16 +49,3 @@ export default function TitleField({ value, editable = true, onChange, locked, o
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  input: {
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadius,
-    height: SIZES.inputHeight,
-    paddingHorizontal: 16,
-    fontSize: SIZES.base,
-    color: COLORS.text,
-    backgroundColor: COLORS.white,
-  },
-});

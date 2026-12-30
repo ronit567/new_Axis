@@ -161,11 +161,8 @@ export type Conversation = {
   // the full-res first image). Null when the listing has no photos, is gone,
   // or the thread has no listing at all.
   listingThumbUrl: string | null;
-  // Deterministic placeholder behind/instead of the thumbnail, from the same
-  // id-seeded palette the listing cards use — derived from the listing id, so
-  // it is present even when the listing row itself is not. Null only for a
-  // thread with no listing.
-  listingImageColor: string | null;
+  listingSold: boolean;
+  lastMessageMine: boolean;
   lastMessageId?: string;
   lastCreatedAt?: string;
   lastMessage: string;
@@ -224,7 +221,11 @@ export type RootStackParamList = {
   Main: undefined;
   Saved: undefined;
   ListingDetail: { listingId: string };
-  SellerProfile: { seller: SellerProfile };
+  SellerProfile: {
+    seller: SellerProfile;
+    chat?: RootStackParamList['Chat'];
+    fromChat?: boolean;
+  };
   CreateListing: undefined;
   EditListing: { listingId: string };
   Messages: undefined;

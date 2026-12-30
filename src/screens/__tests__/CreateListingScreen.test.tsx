@@ -1,7 +1,7 @@
 // The real screen, draft store and form inside a real navigator.
 import { ImageManipulator } from 'expo-image-manipulator';
 import PhotoCropModal from '../../components/listing/PhotoCropModal';
-import { Alert, PanResponder, Text, TextInput, View } from 'react-native';
+import { Alert, PanResponder, ScrollView, Text, TextInput, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
@@ -175,6 +175,9 @@ it('locks the form from the start of the draft check and unlocks after failure',
   expect(ListingRepository.create).not.toHaveBeenCalled();
   expect(view.getByLabelText('Post listing')).toBeDisabled();
   for (const field of view.UNSAFE_getAllByType(TextInput)) expect(field.props.editable).toBe(false);
+  for (const label of ['Pickup, Choose', 'Category, Electronics', 'Condition, Like new', 'Add photo']) {
+    expect(view.getByLabelText(label, { includeHiddenElements: true })).toBeDisabled();
+  }
   const title = view.getByDisplayValue('Desk', { includeHiddenElements: true });
   fireEvent.changeText(title, 'Changed');
   expect(title.props.value).toBe('Desk');
@@ -182,4 +185,87 @@ it('locks the form from the start of the draft check and unlocks after failure',
   expect(view.getByLabelText('Post listing')).toBeEnabled();
   await type(view, 'Changed');
   expect(view.getByDisplayValue('Changed')).toBeTruthy();
+});
+
+it('keeps a new cover first in the draft, crops the selected photo and restores Add photo below the limit', async () => {
+  const photos = Array.from({ length: 8 }, (_, i) => {
+    const uri = `file:///docs/listing-d1/${i}.jpg`;
+    return { uri, mimeType: null, isLocal: true, original: { uri, width: 400, height: 300 } };
+  });
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: { photos } }));
+  const { view } = await open();
+  expect(view.queryByLabelText('Add photo')).toBeNull();
+  fireEvent.press(view.getByLabelText('Photo 2 of 8'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Move photo 2 earlier')); });
+  const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
+  expect(saved.initial.photos).toEqual([photos[1], photos[0], ...photos.slice(2)]);
+  expect(view.getByRole('button', { name: 'Photo 1 of 8, cover', selected: true })).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Crop photo 1'));
+  expect(view.UNSAFE_getByType(PhotoCropModal).props.photo).toEqual(photos[1].original);
+  fireEvent.press(view.getByLabelText('Cancel crop'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Remove photo 1')); });
+  expect(view.getByLabelText('Add photo')).toBeOnTheScreen();
+  expect(view.getByLabelText('Photo 1 of 7, cover')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Add photo'));
+  expect(alert).toHaveBeenCalledWith('Add photo', 'Choose a source', expect.arrayContaining([
+    expect.objectContaining({ text: 'Camera' }), expect.objectContaining({ text: 'Photo Library' }),
+  ]));
+});
+
+it('saves picker values, a custom pickup and the description with a trade listing', async () => {
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd2', initial: {
+    photos: [{ uri: 'file:///docs/listing-d2/a.jpg', mimeType: null, isLocal: true }],
+  } }));
+  (ListingRepository.create as jest.Mock).mockResolvedValueOnce({ id: 'd2' });
+  const { view } = await open();
+  expect(view.getByRole('header', { name: 'Post a listing' })).toBeOnTheScreen();
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  await type(view, 'Desk');
+  await act(async () => { fireEvent.changeText(view.getByLabelText('Price'), '12.555'); });
+  expect(view.getByText(/Enter \$0 to/)).toBeOnTheScreen();
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  await act(async () => { fireEvent.press(view.getByText('Free')); });
+  expect(view.getByLabelText('Post listing')).toBeEnabled();
+  await act(async () => { fireEvent.press(view.getByText('Trade')); });
+  expect(view.getByRole('button', { name: 'Trade', selected: true })).toBeOnTheScreen();
+  for (const [row, choice] of [
+    ['Category, Electronics', 'Furniture'],
+    ['Condition, Like new', 'Good'],
+    ['Pickup, Choose', 'Student centre'],
+  ]) {
+    fireEvent.press(view.getByLabelText(row));
+    await act(async () => { fireEvent.press(view.getByRole('button', { name: choice })); });
+    await waitFor(() => expect(view.queryAllByLabelText(choice).length).toBe(0));
+    expect(view.getByLabelText(row.split(',')[0] + ', ' + choice)).toBeOnTheScreen();
+  }
+  fireEvent.press(view.getByLabelText('Pickup, Student centre'));
+  const pickup = view.getByLabelText('Pickup spot');
+  expect(pickup.props.maxLength).toBe(100);
+  await act(async () => { fireEvent.changeText(pickup, 'Library steps'); });
+  fireEvent(pickup, 'submitEditing');
+  await waitFor(() => expect(view.queryAllByLabelText('Pickup spot').length).toBe(0));
+  expect(view.getByLabelText('Pickup, Library steps')).toBeOnTheScreen();
+  await act(async () => { fireEvent.changeText(view.getByLabelText('Description'), 'Oak'); });
+  expect(view.getByText('3/2000')).toBeOnTheScreen();
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect((ListingRepository.create as jest.Mock).mock.calls[0][2]).toMatchObject({
+    title: 'Desk', price: 0, is_free: false, is_trade: true, category: 'Furniture',
+    condition: 'Good', pickup: 'Library steps', description: 'Oak',
+  });
+});
+
+it('keeps the description above the keyboard and footer when the form gets shorter', async () => {
+  const { view } = await open();
+  const form = view.UNSAFE_getAllByType(ScrollView).find(node => !node.props.horizontal)!;
+  const field = view.getByLabelText('Description');
+  const layout = (y: number, height: number) => ({ nativeEvent: { layout: { y, height } } });
+  fireEvent(form, 'layout', layout(0, 640));
+  fireEvent(field, 'layout', layout(500, 80));
+  fireEvent(field, 'focus');
+  expect(form.instance.scrollTo).not.toHaveBeenCalled();
+  fireEvent(form, 'layout', layout(0, 300));
+  expect(form.instance.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 292 }));
+  fireEvent(field, 'blur');
+  fireEvent(form, 'layout', layout(0, 250));
+  expect(form.instance.scrollTo).toHaveBeenCalledTimes(1);
 });

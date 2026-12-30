@@ -4,31 +4,23 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS, SIZES, FONTS, SHADOWS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
 import { RootStackParamList } from '../types';
-import PressableScale from '../components/PressableScale';
-import PhotoPicker from '../components/listing/PhotoPicker';
+import PrimaryButton from '../components/PrimaryButton';
+import HeaderIconButton from '../components/layout/HeaderIconButton';
+import ListingFields from '../components/listing/ListingFields';
+import { fieldStyles } from '../components/listing/fieldStyles';
 import PhotoCropModal from '../components/listing/PhotoCropModal';
-import TitleField from '../components/listing/TitleField';
-import CategoryDropdown from '../components/listing/CategoryDropdown';
-import ConditionSelector from '../components/listing/ConditionSelector';
-import DescriptionField from '../components/listing/DescriptionField';
-import PriceToggles from '../components/listing/PriceToggles';
-import PickupPicker from '../components/listing/PickupPicker';
 import { useDraftForm, useListingDraft, type LoadedDraft } from '../hooks/useListingDraft';
 import ErrorState from '../components/ErrorState';
-import { MAX_PHOTOS } from '../components/listing/useListingForm';
-import { haptics } from '../lib/haptics';
 import { useCreateListing } from '../hooks/useListings';
 import ScreenHeader from '../components/layout/ScreenHeader';
 
@@ -36,19 +28,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CreateListing'>;
 
 export default function CreateListingScreen({ navigation }: Props) {
   const { draft, error, retry } = useListingDraft();
-  if (!draft) return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+  return (
+    <Screen background="surface" edges={['top', 'bottom']}>
       <ScreenHeader
-        title="New listing"
-        onBack={() => navigation.goBack()}
-        backIcon="close"
-        backAccessibilityLabel="Close"
-        bordered
+        variant="large"
+        title="Post a listing"
+        trailing={
+          <HeaderIconButton plain icon="close" size={26} color={COLORS.text}
+            accessibilityLabel="Close" onPress={() => navigation.goBack()} />
+        }
       />
-      {error ? <ErrorState message={error} onRetry={retry} /> : <ActivityIndicator />}
-    </SafeAreaView>
+      {draft ? (
+        <CreateForm key={draft.id} navigation={navigation} draft={draft} reload={retry} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={retry} />
+      ) : <ActivityIndicator />}
+    </Screen>
   );
-  return <CreateForm key={draft.id} navigation={navigation} draft={draft} reload={retry} />;
 }
 
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
@@ -61,7 +57,6 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
     busy.current = true;
     setPosting(true);
     Keyboard.dismiss();
-    haptics.impact();
     try {
       if (await draft.alreadyPosted()) {
         await draft.startFresh(edited ? fields : undefined);
@@ -102,179 +97,31 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
-      <ScreenHeader
-        title="New listing"
-        onBack={() => navigation.goBack()}
-        backIcon="close"
-        backAccessibilityLabel="Close"
-        bordered
-      />
-
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          accessibilityElementsHidden={posting}
-          importantForAccessibility={posting ? 'no-hide-descendants' : 'auto'}
-          pointerEvents={posting ? 'none' : 'auto'}
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.photoSection}>
-            <Text style={[styles.sectionHeading, styles.photoSectionHeading]}>Photos</Text>
-            <PhotoPicker
-              photos={form.photos}
-              onAdd={form.handleAddPhoto}
-              onRemove={form.handleRemovePhoto}
-              onCrop={form.handleCropPhoto}
-              maxPhotos={MAX_PHOTOS}
-            />
-          </View>
-
-          <View style={[styles.section, styles.sectionDivider]}>
-            <Text style={styles.sectionHeading}>Listing details</Text>
-
-            <Text style={styles.fieldLabel}>Title</Text>
-            <View style={styles.field}>
-              <TitleField editable={!posting} value={form.title} onChange={form.setTitle} />
-            </View>
-
-            <Text style={styles.fieldLabel}>Description</Text>
-            <View style={styles.field}>
-              <DescriptionField editable={!posting} value={form.description} onChange={form.setDescription} />
-            </View>
-
-            <Text style={styles.fieldLabel}>Category</Text>
-            <CategoryDropdown value={form.category} onChange={form.setCategory} />
-          </View>
-
-          <View style={[styles.section, styles.sectionDivider]}>
-            <Text style={styles.sectionHeading}>Price &amp; pickup</Text>
-
-            <Text style={styles.fieldLabel}>Price</Text>
-            <View style={styles.field}>
-              <PriceToggles
-                editable={!posting}
-                price={form.price}
-                onPriceChange={form.setPrice}
-                isFree={form.isFree}
-                onToggleFree={form.handleFree}
-                isTrade={form.isTrade}
-                onToggleTrade={form.handleTrade}
-              />
-            </View>
-
-            <Text style={styles.fieldLabel}>Condition</Text>
-            <View style={styles.field}>
-              <ConditionSelector value={form.condition} onChange={form.setCondition} />
-            </View>
-
-            <Text style={styles.fieldLabel}>Pickup spot</Text>
-            <PickupPicker editable={!posting} value={form.pickup} onChange={form.setPickup} />
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
+    <KeyboardAvoidingView
+      style={styles.form}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ListingFields form={form} posting={posting} />
+      <View style={fieldStyles.footer}>
+        {error && <Text style={styles.error}>Draft not saved. {error}</Text>}
+        <PrimaryButton
+          title="Post listing"
+          onPress={handlePost}
+          disabled={!form.canPost}
+          loading={posting}
+        />
+      </View>
       <PhotoCropModal
         visible={form.cropPhoto !== null}
         photo={form.cropPhoto}
         onDone={form.handleCropDone}
         onCancel={form.handleCropCancel}
       />
-
-      <View style={styles.footer}>
-        {error && <Text style={{ color: COLORS.error }}>Draft not saved. {error}</Text>}
-        <PressableScale
-          style={[styles.postBtn, !form.canPost ? styles.postBtnDisabled : null]}
-          onPress={handlePost}
-          disabled={!form.canPost || posting}
-          accessibilityLabel="Post listing"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !form.canPost || posting }}
-        >
-          <Text style={styles.postBtnText}>
-            {posting ? 'Posting…' : 'Post listing'}
-          </Text>
-        </PressableScale>
-      </View>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  body: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 140,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  // Escapes the ScrollView's horizontal padding so the photo carousel runs
-  // full-bleed edge-to-edge; the heading re-adds it just for itself.
-  photoSection: {
-    marginHorizontal: -20,
-    marginBottom: 24,
-  },
-  photoSectionHeading: {
-    paddingHorizontal: 20,
-  },
-  sectionDivider: {
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
-  sectionHeading: {
-    fontSize: SIZES.lg,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  fieldLabel: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.textSecondary,
-    marginBottom: 8,
-  },
-  field: {
-    marginBottom: 20,
-  },
-  footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 20,
-    paddingBottom: 36,
-    paddingTop: 12,
-    backgroundColor: COLORS.white,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
-  postBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: SIZES.borderRadius,
-    height: SIZES.buttonHeight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...SHADOWS.brand,
-  },
-  postBtnDisabled: {
-    backgroundColor: '#C4B2E0',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  postBtnText: {
-    color: COLORS.white,
-    fontSize: SIZES.base,
-    fontFamily: FONTS.bold,
-  },
+  form: { flex: 1 },
+  error: { color: COLORS.error, marginBottom: 8 },
 });

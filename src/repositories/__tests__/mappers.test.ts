@@ -426,37 +426,18 @@ describe('toConversation', () => {
     expect(noPhotos.listingThumbUrl).toBeNull();
   });
 
-  it('seeds the placeholder colour from the message\'s listing id, so an unreadable listing still has one', () => {
-    // MessagesScreen leads each row with the listing (0051), so a thread whose
-    // listing row is gone or RLS-hidden still needs a stable square to render.
-    const hidden = toConversation({
+  it('keeps sold status and sender separate from the original message and listing title', () => {
+    const row = toConversation({
       partner: sellerRow,
-      listing: null,
-      lastMessage: messageRow,
+      listing: { ...listingRow, status: 'sold' },
+      lastMessage: { ...messageRow, sender_id: 'me' },
       unreadCount: 0,
       currentUserId: 'me',
     });
-    const visible = toConversation({
-      partner: sellerRow,
-      listing: listingRow,
-      lastMessage: messageRow,
-      unreadCount: 0,
-      currentUserId: 'me',
+    expect(row).toMatchObject({
+      lastMessageMine: true, lastMessage: messageRow.body,
+      listingSold: true, listingTitle: listingRow.title,
     });
-    const listingLess = toConversation({
-      partner: sellerRow,
-      listing: null,
-      lastMessage: { ...messageRow, listing_id: null },
-      unreadCount: 0,
-      currentUserId: 'me',
-    });
-
-    expect(hidden.listingImageColor).toMatch(/^#[0-9A-F]{6}$/i);
-    // Same id in and out of the join => same colour, so the row does not
-    // change appearance when the listing becomes unreadable.
-    expect(hidden.listingImageColor).toBe(visible.listingImageColor);
-    // No listing at all: the row falls back to the partner's avatar instead.
-    expect(listingLess.listingImageColor).toBeNull();
   });
 
   it('formats lastMessageAt through timeAgo', () => {

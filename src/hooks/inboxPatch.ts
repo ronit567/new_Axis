@@ -67,6 +67,7 @@ export function applyMessageToInbox(
     lastMessageId: message.id,
     lastCreatedAt: message.createdAt,
     lastMessage: message.body,
+    lastMessageMine: message.senderId === userId,
     lastMessageAt: timeAgo(message.createdAt),
     unreadCount,
   }

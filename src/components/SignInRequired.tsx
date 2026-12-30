@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   body: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 21,

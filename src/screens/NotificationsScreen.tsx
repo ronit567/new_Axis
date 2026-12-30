@@ -229,7 +229,7 @@ export default function NotificationsScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   markAll: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.primary,
     fontWeight: '600',
   },
@@ -277,9 +277,9 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   itemText: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
-    lineHeight: 19,
+    lineHeight: 18,
   },
   itemTextUnread: {
     color: COLORS.text,

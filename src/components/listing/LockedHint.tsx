@@ -6,10 +6,6 @@ type Props = {
   label: string;
 };
 
-// Shared "requires review" affordance for the scam-vector field components
-// (PhotoPicker/TitleField/CategoryDropdown/ConditionSelector) — a soft
-// warning-tinted pill with the lock icon in a primarySoft circle, rather than
-// each field re-implementing its own flat gray hint row.
 export default function LockedHint({ label }: Props) {
   return (
     <View style={styles.wrap}>

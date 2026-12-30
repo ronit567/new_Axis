@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BROWSE_CATEGORIES } from '../constants/categories';
 import { CATEGORY_ICONS } from '../constants/categoryIcons';
-import { COLORS } from '../constants/theme';
+import { COLORS, SIZES } from '../constants/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { haptics } from '../lib/haptics';
 
@@ -82,7 +82,7 @@ function CategoryTabs({ index, onSelect, progress }: Props) {
                 <Ionicons
                   name={CATEGORY_ICONS[category]}
                   size={24}
-                  color={selected ? COLORS.primary : '#8A8A92'}
+                  color={selected ? COLORS.primary : COLORS.textMuted}
                 />
               </Animated.View>
               <Animated.Text
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   first: { marginLeft: LEADING_OFFSET },
   tab: { width: TAB_WIDTH, alignItems: 'center', paddingTop: 13, gap: 8 },
   label: {
-    color: '#6E6E76', fontSize: 13, lineHeight: 16, fontWeight: '500', maxWidth: TAB_WIDTH - 4,
+    color: COLORS.textMuted, fontSize: SIZES.sm, lineHeight: 16, fontWeight: '500', maxWidth: TAB_WIDTH - 4,
   },
   selected: { color: COLORS.primary, fontWeight: '600' },
   marker: {

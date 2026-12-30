@@ -33,9 +33,7 @@ export function formatAmount(price: number): string {
 }
 
 export function formatPrice(listing: Priceable): string {
-  if (listing.isFree) return 'Free';
-  if (listing.isTrade) return 'Trade';
-  return formatAmount(listing.price);
+  return priceBadge(listing) ?? formatAmount(listing.price);
 }
 
 // The Free/Trade label when there is one, for callers that want to render it

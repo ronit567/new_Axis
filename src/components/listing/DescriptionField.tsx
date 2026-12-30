@@ -1,60 +1,42 @@
+import { Text, TextInput, View, StyleSheet } from 'react-native';
 import { LIMITS } from '../../constants/limits';
-import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS, SIZES } from '../../constants/theme';
+import { fieldStyles } from './fieldStyles';
 
-// Description is always low-risk (never review-gated) — no locked variant.
 type Props = {
   editable?: boolean;
   value: string;
   onChange: (description: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 };
 
-export default function DescriptionField({ value, editable = true, onChange }: Props) {
+export default function DescriptionField({ value, editable = true, onChange, onFocus, onBlur }: Props) {
   return (
     <View>
-      <View style={styles.descHeader}>
-        <Text style={styles.charCount}>{value.length}/{LIMITS.description}</Text>
-      </View>
       <TextInput
+        accessibilityLabel="Description"
         maxLength={LIMITS.description}
-        style={styles.descInput}
+        maxFontSizeMultiplier={1.6}
+        style={[fieldStyles.input, styles.description]}
         editable={editable}
         value={value}
         onChangeText={t => onChange(t.slice(0, LIMITS.description))}
-        placeholder={
-          'Barely used, comes with original box and charger. No scratches, screen protector on since day one. Cash or e-transfer.'
-        }
-        placeholderTextColor={COLORS.textMuted}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        placeholder="Anything a buyer should know"
+        placeholderTextColor={COLORS.textSecondary}
         multiline
-        numberOfLines={4}
         textAlignVertical="top"
       />
+      {value.length > 0 && (
+        <Text style={styles.count}>{value.length}/{LIMITS.description}</Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  descHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: 8,
-  },
-  charCount: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  descInput: {
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    borderRadius: SIZES.borderRadius,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    fontSize: SIZES.base,
-    color: COLORS.text,
-    backgroundColor: COLORS.white,
-    minHeight: 110,
-    textAlignVertical: 'top',
-  },
+  description: { maxHeight: 140, paddingTop: 14, paddingBottom: 14 },
+  count: { textAlign: 'right', marginTop: 4, fontSize: SIZES.sm, color: COLORS.textSecondary },
 });

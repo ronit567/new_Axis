@@ -43,3 +43,12 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   if (diff < MONTH) return `${Math.floor(diff / WEEK)}w ago`;
   return `${Math.floor(diff / MONTH)}mo ago`;
 }
+
+export function inboxTime(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  const elapsed = now.getTime() - date.getTime();
+  if (Number.isNaN(elapsed) || elapsed < DAY) return timeAgo(iso, now).replace(/ ago$/, '');
+  return date.toLocaleDateString('en-CA', elapsed < WEEK
+    ? { weekday: 'short' }
+    : { month: 'short', day: 'numeric' });
+}

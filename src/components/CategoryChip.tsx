@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, GRADIENTS, SHADOWS } from '../constants/theme';
+import { COLORS, GRADIENTS, SHADOWS, SIZES } from '../constants/theme';
 import { CURVE, DURATION, SPRING } from '../constants/motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import PressableScale from './PressableScale';
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.brand,
   },
   label: {
-    fontSize: 13,
+    fontSize: SIZES.md,
     color: COLORS.text,
     // Both stacked copies must share every metric-affecting property, or the
     // absolutely-positioned overlay would measure differently from the

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView, type BlurViewProps } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS } from '../constants/theme';
+import { COLORS, SIZES } from '../constants/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { haptics } from '../lib/haptics';
 import PressableScale from './PressableScale';
@@ -96,7 +96,7 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
                 );
               }
               const selected = activeTab === tab.name;
-              const color = selected ? COLORS.primary : '#121214';
+              const color = selected ? COLORS.primary : COLORS.textMuted;
               const unread = tab.name === 'Messages' && messagesBadge > 0;
               return (
                 <PressableScale
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 2,
   },
-  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', maxWidth: '100%' },
+  label: { fontSize: 10, lineHeight: 12, fontWeight: '600', maxWidth: '100%' },
   post: {
     width: 52, height: 52, borderRadius: 26, marginHorizontal: (POST_SLOT - 52) / 2,
     alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary,
@@ -174,5 +174,5 @@ const styles = StyleSheet.create({
     borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#E0314B',
     alignItems: 'center', justifyContent: 'center',
   },
-  badgeText: { color: COLORS.white, fontSize: 11, fontWeight: '700', includeFontPadding: false },
+  badgeText: { color: COLORS.white, fontSize: SIZES.xs, fontWeight: '700', includeFontPadding: false },
 });

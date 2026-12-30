@@ -24,7 +24,8 @@ function conversation(
     listingTitle: 'Calculus textbook',
     listingPrice: 45,
     listingThumbUrl: null,
-    listingImageColor: '#E8E0F5',
+    listingSold: false,
+    lastMessageMine: false,
     lastMessageId: 'old-' + partnerId,
     lastCreatedAt: '2026-02-01T10:00:00Z',
     lastMessage: 'old',
@@ -50,7 +51,7 @@ function message(over: Partial<Message> = {}): Message {
 
 describe('applyMessageToInbox', () => {
   it('updates the thread, counts the unread and moves it to the top', () => {
-    const inbox = [conversation('blake', { lastCreatedAt: '2026-02-02T10:00:00Z' }), conversation('avery', { unreadCount: 2 })];
+    const inbox = [conversation('blake', { lastCreatedAt: '2026-02-02T10:00:00Z' }), conversation('avery', { unreadCount: 2, lastMessageMine: true })];
 
     const next = applyMessageToInbox(inbox, message(), ME, true);
 
@@ -58,6 +59,7 @@ describe('applyMessageToInbox', () => {
     expect(next?.[0]).toMatchObject({
       lastMessage: 'Is this still available?',
       lastMessageAt: 'just now',
+      lastMessageMine: false,
       unreadCount: 3,
       listingTitle: 'Calculus textbook',
     });
@@ -81,7 +83,7 @@ describe('applyMessageToInbox', () => {
 
     const next = applyMessageToInbox(inbox, sent, ME, false);
 
-    expect(next?.[0]).toMatchObject({ lastMessage: 'Yes it is', unreadCount: 1 });
+    expect(next?.[0]).toMatchObject({ lastMessage: 'Yes it is', lastMessageMine: true, unreadCount: 1 });
   });
 
   it('is idempotent for an own send that is applied on success and again on its echo', () => {

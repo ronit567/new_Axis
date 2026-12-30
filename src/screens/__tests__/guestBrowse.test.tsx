@@ -5,7 +5,7 @@
 // `undefined === undefined` and would hand every guest the owner controls.
 
 import React from 'react';
-import { AccessibilityInfo, Alert } from 'react-native';
+import { AccessibilityInfo, Alert, Dimensions, ScrollView, Share } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Listing } from '../../types';
@@ -38,7 +38,8 @@ jest.mock('../../hooks/useSavedListings', () => ({
 jest.mock('../../hooks/useListingEdits', () => ({
   usePendingEditRequest: () => ({ data: null }),
 }));
-jest.mock('../../hooks/useProfile', () => ({ useProfile: () => ({ data: undefined }) }));
+const mockProfile = jest.fn();
+jest.mock('../../hooks/useProfile', () => ({ useProfile: () => mockProfile() }));
 jest.mock('../../hooks/useReports', () => ({ useCreateReport: () => mockIdleMutation }));
 jest.mock('../../hooks/useBlocks', () => ({ useBlockUser: () => mockIdleMutation }));
 
@@ -68,7 +69,8 @@ import MainScreen from '../MainScreen';
 import WelcomeScreen from '../WelcomeScreen';
 
 const navigate = jest.fn();
-const navigation = { navigate, goBack: jest.fn() } as never;
+const goBack = jest.fn();
+const navigation = { navigate, goBack } as never;
 
 const seller = {
   id: 'seller-1',
@@ -141,8 +143,12 @@ function signInAs(id: string) {
 }
 
 beforeEach(() => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   navigate.mockReset();
+  goBack.mockReset();
   mockToggleSaved.mockReset();
+  mockProfile.mockReturnValue({ data: undefined });
+  mockIdleMutation.mutate.mockReset();
   mockAuth.browseAsGuest.mockReset();
   becomeGuest();
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -161,8 +167,8 @@ describe('ListingDetail for a guest', () => {
   it('shows the product, but not who is selling it and not the owner controls', () => {
     renderDetail(listing());
 
-    // Twice: the body title and the scroll-in top bar's.
-    expect(screen.getAllByText('Organic Chem 2 textbook').length).toBeGreaterThan(0);
+    expect(screen.getByText('Organic Chem 2 textbook')).toBeOnTheScreen();
+    expect(screen.getByText('Good condition · Posted 2d ago')).toBeOnTheScreen();
     expect(screen.getByText('$45')).toBeOnTheScreen();
     expect(screen.getByText('Great condition.')).toBeOnTheScreen();
     expect(screen.getByText('Sign in to see the seller')).toBeOnTheScreen();
@@ -222,6 +228,103 @@ describe('ListingDetail signed in (unchanged by guest mode)', () => {
     expect(screen.getByText('This is your listing')).toBeOnTheScreen();
     expect(screen.getByLabelText('Edit listing')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Message seller')).toBeNull();
+  });
+});
+
+describe('Listing details', () => {
+  it.each([[375, 375], [1024, 720]])('pages photos in the reading column at %i points and opens the viewer', async (width, page) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 844, scale: 2, fontScale: 2 });
+    renderDetail(listing({ imageUrls: ['first', 'second', 'third'] }));
+    await act(async () => {});
+    const pager = screen.UNSAFE_getAllByType(ScrollView).find(node => node.props.pagingEnabled)!;
+    expect(pager.props.horizontal).toBe(true);
+    expect(screen.getByText('1 of 3')).toBeOnTheScreen();
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: page } } });
+    expect(screen.getByText('2 of 3')).toBeOnTheScreen();
+    fireEvent(screen.getByRole('adjustable'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(screen.getByText('3 of 3')).toBeOnTheScreen();
+    fireEvent(screen.getByRole('adjustable'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(screen.getByText('3 of 3')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('View image 3 full screen'));
+    expect(screen.getByLabelText('Close image viewer')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Close image viewer'));
+    expect(screen.getByText('3 of 3')).toBeOnTheScreen();
+  });
+
+  it('hides missing pickup and photos and shares a giveaway with its price label once', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction' });
+    renderDetail(listing({ pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
+    expect(screen.getByText('Free')).toBeOnTheScreen();
+    expect(screen.getByText('Like new · Posted 2d ago')).toBeOnTheScreen();
+    expect(screen.queryByText('Make offer')).toBeNull();
+    expect(screen.queryByText('Campus pickup')).toBeNull();
+    expect(screen.queryByRole('adjustable')).toBeNull();
+    expect(screen.queryByLabelText(/full screen/)).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByLabelText('Share listing')); });
+    expect(share).toHaveBeenCalledWith({ message: 'Organic Chem 2 textbook — Free on Axis' });
+  });
+
+  it('keeps a trade offer and a seller profile message in the same listing thread', async () => {
+    signInAs('buyer');
+    const profile = { ...seller, verified: true };
+    mockProfile.mockReturnValue({ data: profile });
+    renderDetail(listing({ seller, price: 0, isTrade: true, thumbUrls: ['photo'] }));
+    await act(async () => {});
+    expect(screen.getByText('Trade')).toBeOnTheScreen();
+    expect(screen.getByText('BMOS · Year 2')).toBeOnTheScreen();
+    expect(screen.getByText('UCC')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('View seller Aria K.'));
+    const chat = { listingId: 'l1', partnerId: seller.id, listingIsTrade: true, listingThumbUrl: 'photo' };
+    expect(navigate).toHaveBeenCalledWith('SellerProfile', { seller: profile, chat: expect.objectContaining(chat) });
+    fireEvent.press(screen.getByText('Make offer'));
+    expect(navigate).toHaveBeenCalledWith('Chat', expect.objectContaining({
+      ...chat, draftNonce: expect.any(Number), draftMessage: expect.stringContaining('trade'),
+    }));
+    fireEvent.press(screen.getByLabelText('Report or block'));
+    expect(screen.getByText(/Block Aria/)).toBeOnTheScreen();
+  });
+
+  it('announces sold items and rolls back a failed save', async () => {
+    signInAs('buyer');
+    renderDetail(listing({ seller, status: 'sold' }));
+    await act(async () => {});
+    expect(screen.getByText(/Sold · Good condition/)).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Save listing'));
+    expect(screen.getByLabelText('Remove from saved')).toBeOnTheScreen();
+    act(() => mockToggleSaved.mock.calls[0][1].onError());
+    expect(screen.getByLabelText('Save listing')).toBeOnTheScreen();
+  });
+
+  it.each([['active', 'Mark as sold'], ['sold', 'Relist']] as const)('keeps owner actions for %s listings', (status, label) => {
+    signInAs(seller.id);
+    renderDetail(listing({ seller, status }));
+    expect(screen.queryByLabelText('Save listing')).toBeNull();
+    expect(screen.queryByLabelText('Report or block')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Edit listing'));
+    expect(navigate).toHaveBeenCalledWith('EditListing', { listingId: 'l1' });
+    fireEvent.press(screen.getByLabelText(label));
+    expect(mockIdleMutation.mutate).toHaveBeenCalledWith('l1', expect.anything());
+    fireEvent.press(screen.getByLabelText('Delete listing'));
+    expect(lastAlertTitle()).toBe('Delete listing?');
+    expect(mockIdleMutation.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers retry for a failed initial load', () => {
+    const refetch = jest.fn();
+    mockUseListing.mockReturnValue({ isError: true, error: new Error('Network request failed'), refetch });
+    renderWithInsets(<ListingDetailScreen navigation={navigation}
+      route={{ key: 'ListingDetail', name: 'ListingDetail', params: { listingId: 'l1' } }} />);
+    fireEvent.press(screen.getByText('Try again'));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('offers a way back for a removed listing', () => {
+    mockUseListing.mockReturnValue({ data: null });
+    renderWithInsets(<ListingDetailScreen navigation={navigation}
+      route={{ key: 'ListingDetail', name: 'ListingDetail', params: { listingId: 'removed' } }} />);
+    expect(screen.getByText('This listing is no longer available.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Go back'));
+    expect(goBack).toHaveBeenCalled();
   });
 });
 

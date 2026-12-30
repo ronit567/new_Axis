@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontSize: 18,
+    fontSize: SIZES.lg,
     fontFamily: FONTS.bold,
     color: COLORS.text,
   },
@@ -341,7 +341,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: SIZES.md,
     color: COLORS.textMuted,
     marginBottom: 20,
   },
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
   },
   reasonLabel: {
     flex: 1,
-    fontSize: 15,
+    fontSize: SIZES.base,
     fontWeight: '500',
     color: COLORS.textSecondary,
   },
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.divider,
   },
   submitBtnText: {
-    fontSize: 15,
+    fontSize: SIZES.base,
     fontWeight: '700',
     color: COLORS.white,
   },
@@ -431,16 +431,16 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   confirmTitle: {
-    fontSize: 20,
+    fontSize: SIZES.xl,
     fontFamily: FONTS.bold,
     color: COLORS.text,
     marginBottom: 8,
   },
   confirmBody: {
-    fontSize: 14,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: 21,
     marginBottom: 28,
     paddingHorizontal: 12,
   },
@@ -470,14 +470,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.divider,
   },
   orText: {
-    fontSize: 13,
+    fontSize: SIZES.md,
     color: COLORS.textMuted,
   },
   blockBtnDisabled: {
     opacity: 0.5,
   },
   blockBtnText: {
-    fontSize: 15,
+    fontSize: SIZES.base,
     fontWeight: '600',
     color: COLORS.error,
   },
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   doneBtnText: {
-    fontSize: 15,
+    fontSize: SIZES.base,
     fontWeight: '700',
     color: COLORS.white,
   },

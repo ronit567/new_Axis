@@ -7,9 +7,6 @@ import HeaderIconButton from './HeaderIconButton';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 type Props = {
-  // Optional so a screen can keep the shared header geometry without a
-  // redundant label — Profile's identity is the avatar and name below it, and
-  // stamping "Profile" above them would say nothing twice.
   title?: string;
   // `large` is the root-tab treatment (a destination you arrived at);
   // `compact` is the pushed-screen treatment (somewhere you drilled into and
@@ -66,6 +63,7 @@ export default function ScreenHeader({
         {onBack ? (
           <HeaderIconButton
             icon={backIcon}
+            plain={isLarge}
             onPress={onBack}
             accessibilityLabel={backAccessibilityLabel}
             color={COLORS.text}
@@ -78,7 +76,7 @@ export default function ScreenHeader({
         ) : isLarge ? (
           // Left-aligned and in the flow: a large title is content, and it
           // should push trailing actions aside rather than sit under them.
-          <Text style={styles.titleLarge} numberOfLines={1}>
+          <Text accessibilityRole="header" style={styles.titleLarge} maxFontSizeMultiplier={1.25}>
             {title}
           </Text>
         ) : title ? (
@@ -95,7 +93,7 @@ export default function ScreenHeader({
 
         {/* Custom content already flexes to fill, so a second spacer would
             fight it for the row's free space. */}
-        {titleContent ? null : <View style={styles.spacer} />}
+        {!titleContent && !isLarge && <View style={styles.spacer} />}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
 
@@ -117,8 +115,9 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   containerLarge: {
-    paddingTop: 8,
-    paddingBottom: 16,
+    paddingRight: 12,
+    justifyContent: 'center',
+    minHeight: 50,
   },
   containerCompact: {
     paddingTop: 10,
@@ -133,8 +132,11 @@ const styles = StyleSheet.create({
     minHeight: 38,
   },
   titleLarge: {
-    fontSize: 28,
-    fontFamily: FONTS.extraBold,
+    flex: 1,
+    fontSize: SIZES.xxl,
+    lineHeight: 30,
+    letterSpacing: -0.4,
+    fontFamily: FONTS.bold,
     color: COLORS.text,
   },
   titleCompactWrap: {

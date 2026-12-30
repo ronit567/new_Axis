@@ -128,10 +128,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     marginBottom: 32,
-    lineHeight: 22,
+    lineHeight: 21,
   },
   form: { flex: 1 },
   sendBtn: { marginTop: 8 },
