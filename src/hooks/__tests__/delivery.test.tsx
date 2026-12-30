@@ -2,14 +2,16 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useComposer, useMessages, useMessagesRealtime, useSendMessage, useReadReceipts } from '../useMessages';
+import { scheduleInboxRefresh } from '../inboxPatch';
+import { queryKeys } from '../queryKeys';
+import { useConversations, useDeleteConversation, useComposer, useMessages, useMessagesRealtime, useSendMessage, useReadReceipts } from '../useMessages';
 import { MessageRepository, type MessageEventHandlers } from '../../repositories/MessageRepository';
 import type { Message } from '../../types';
 
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../repositories/MessageRepository', () => ({
-  MessageRepository: { getMessages: jest.fn(), send: jest.fn(), subscribeToMessages: jest.fn(), markConversationRead: jest.fn() },
+  MessageRepository: { getConversations: jest.fn(), hideConversation: jest.fn(), getMessages: jest.fn(), send: jest.fn(), subscribeToMessages: jest.fn(), markConversationRead: jest.fn() },
 }));
 
 function row(id: string): Message {
@@ -206,4 +208,51 @@ it.each([
   view.unmount();
   AppState.currentState = before;
   expect(mark).toHaveBeenCalledTimes(temporary ? 5 : 1);
+});
+
+it.each([false, true])('ignores an older inbox read after deletion (scheduled %p)', async scheduled => {
+  jest.useFakeTimers();
+  const key = queryKeys.conversations('me');
+  const thread = { partnerId: 'p', listingId: null };
+  client.setQueryData(key, [thread]);
+  let finish!: () => void;
+  const load = MessageRepository.getConversations as jest.Mock;
+  load.mockResolvedValueOnce([thread]).mockImplementationOnce(() =>
+    new Promise(resolve => { finish = () => resolve([thread]); }));
+  const view = renderHook(() => ({ inbox: useConversations(), remove: useDeleteConversation() }), { wrapper });
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  if (scheduled) {
+    scheduleInboxRefresh(client, 'me');
+    await act(async () => { await jest.advanceTimersByTimeAsync(700); });
+  } else {
+    act(() => { void view.result.current.inbox.refetch(); });
+  }
+  expect(client.isFetching({ queryKey: key })).toBe(1);
+  await act(async () => { await view.result.current.remove.mutateAsync(thread); });
+  expect(client.getQueryData(key)).toEqual([]);
+  await act(async () => { finish(); await jest.advanceTimersByTimeAsync(100); });
+  expect(client.getQueryData(key)).toEqual([]);
+});
+
+it('removes only the hidden thread’s failed messages when deleting it', async () => {
+  const failed = [{ ...row('failed'), delivery: 'failed' }];
+  const key = ['outbox', 'me', 'p', null];
+  const other = ['outbox', 'me', 'p', 'another'];
+  client.setQueryData(key, failed);
+  client.setQueryData(other, failed);
+  const { result } = renderHook(useDeleteConversation, { wrapper });
+  await act(async () => { await result.current.mutateAsync({ partnerId: 'p', listingId: null }); });
+  expect(client.getQueryData(key)).toBeUndefined();
+  expect(client.getQueryData(other)).toEqual(failed);
+});
+
+it('keeps failed messages when reading the local outbox again', async () => {
+  const key = ['outbox', 'me', 'p', null];
+  const failed = [{ ...row('failed'), delivery: 'failed' }];
+  client.setQueryData(key, failed);
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  renderHook(() => useMessages('p', null, false), { wrapper });
+  const query = client.getQueryCache().find({ queryKey: key })!;
+  expect(log.mock.calls.flat().join(' ')).not.toMatch(/No queryFn/);
+  await expect(query.fetch()).resolves.toEqual(failed);
 });

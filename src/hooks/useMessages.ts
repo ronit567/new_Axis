@@ -130,7 +130,9 @@ export function useMessages(partnerId: string, listingId: string | null, focused
   const client = useQueryClient()
   const key = outbox(user?.id ?? '', partnerId, listingId)
   const { data: outgoing } = useQuery<Message[]>({
-    queryKey: key, initialData: [], enabled: false, gcTime: Infinity,
+    queryKey: key,
+    queryFn: () => client.getQueryData<Message[]>(key) ?? [],
+    initialData: [], enabled: false, gcTime: Infinity,
   })
   const history = useQuery<Message[]>({
     queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
@@ -161,13 +163,15 @@ export function useDeleteConversation() {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.hideConversation(user.id, partnerId, listingId)
     },
-    onSuccess: (_result, { partnerId, listingId }) => {
+    onSuccess: async (_result, { partnerId, listingId }) => {
       if (!user) return
+      const inbox = queryKeys.conversations(user.id)
+      await queryClient.cancelQueries({ queryKey: inbox, exact: true })
       // Drop the row locally rather than refetching: the inbox is the screen
       // the user is looking at, and a round trip would leave the row sitting
       // there after they confirmed the delete.
       queryClient.setQueryData<Conversation[]>(
-        queryKeys.conversations(user.id),
+        inbox,
         (previous) =>
           (previous ?? []).filter(
             (conversation) =>
@@ -182,7 +186,11 @@ export function useDeleteConversation() {
       // back) refetches against the new hide mark instead of rendering the
       // history from cache.
       queryClient.removeQueries({
-        queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
+        queryKey: queryKeys.messages(user.id, partnerId, listingId),
+        exact: true,
+      })
+      queryClient.removeQueries({
+        queryKey: outbox(user.id, partnerId, listingId),
         exact: true,
       })
     },
