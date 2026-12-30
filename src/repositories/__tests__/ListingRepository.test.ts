@@ -1138,7 +1138,8 @@ it('cleans up only removed photos after the saved row confirms the edit', async 
   const updated = makeQueryBuilder({
     data: { image_urls: [kept], thumb_urls: [kept] }, error: null,
   });
-  mockFrom.mockReturnValue(updated);
+  const requests = makeQueryBuilder({ data: [], error: null });
+  mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
   const remove = jest.spyOn(StorageRepository, 'deleteListingImages').mockResolvedValue();
   const before = [base + '0.jpg', base + '0_thumb.jpg', kept, kept, base + '../other.jpg'];
   const patch = { image_urls: [kept], thumb_urls: [kept] };
@@ -1147,5 +1148,21 @@ it('cleans up only removed photos after the saved row confirms the edit', async 
   mockFrom.mockReturnValue(makeQueryBuilder({ data: null, error: new Error('offline') }));
   await expect(ListingRepository.updateListing('l1', seller.id, patch, before)).rejects.toThrow();
   expect(remove).toHaveBeenCalledTimes(1);
+  remove.mockRestore();
+});
+
+it('keeps originals and thumbnails referenced by pending edits', async () => {
+  const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
+  const photos = [base + 'old.jpg', base + 'old_thumb.jpg', base + 'unused.jpg'];
+  const patch = { image_urls: [base + 'new.jpg'], thumb_urls: [] };
+  const updated = makeQueryBuilder({ data: patch, error: null });
+  const requests = makeQueryBuilder({ data: [{
+    proposed_image_urls: [photos[0]], proposed_thumb_urls: [photos[1]],
+  }], error: null });
+  mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
+  const remove = jest.spyOn(StorageRepository, 'deleteListingImages').mockResolvedValue();
+  await ListingRepository.updateListing('l1', seller.id, patch, photos);
+  expect(remove).toHaveBeenCalledWith(['seller-1/l1/unused.jpg']);
+  expect(requests.eq).toHaveBeenCalledWith('status', 'pending');
   remove.mockRestore();
 });

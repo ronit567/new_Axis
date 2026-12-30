@@ -452,7 +452,19 @@ export const ListingRepository = {
     })
     const kept = new Set(paths([...data.image_urls, ...(data.thumb_urls ?? [])]))
     const removed = [...new Set(paths(previousPhotos))].filter(path => !kept.has(path))
-    await StorageRepository.deleteListingImages(removed)
+    if (!removed.length) return
+
+    // Older clients can still have a proposal referencing the previous photos.
+    const pending = await supabase.from('listing_edit_requests')
+      .select('proposed_image_urls, proposed_thumb_urls')
+      .eq('listing_id', listingId).eq('requester_id', sellerId).eq('status', 'pending')
+    if (pending.error || !pending.data) return
+    for (const row of pending.data) {
+      const urls = [...(row.proposed_image_urls ?? []), ...(row.proposed_thumb_urls ?? [])]
+      for (const path of paths(urls)) kept.add(path)
+    }
+    const unused = removed.filter(path => !kept.has(path))
+    if (unused.length) await StorageRepository.deleteListingImages(unused)
   },
   // 0021: UX-only client check — is the caller's listing already engaged
   // (saved or messaged about by someone else)? Determines whether
