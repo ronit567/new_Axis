@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { supabase } from '../lib/supabase'
+import { errorMessage } from '../lib/errors'
 import { decodeBase64 } from '../lib/base64'
 
 const LISTING_IMAGES_BUCKET = 'listing-images'
@@ -179,7 +180,7 @@ async function uploadListingPhotoSet(
     // of a raw storage error. thumbUrls counts fully-finished photos, so the
     // failing photo is the next one regardless of which variant died.
     await StorageRepository.deleteListingImages(paths)
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(`Couldn't upload photo ${thumbUrls.length + 1} of ${photos.length}: ${reason}`)
   }
 }
@@ -253,7 +254,7 @@ export const StorageRepository = {
       .from(AVATARS_BUCKET)
       .upload(path, prepared.bytes, { contentType })
     if (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       throw new Error(`Couldn't upload your photo: ${reason}`)
     }
 

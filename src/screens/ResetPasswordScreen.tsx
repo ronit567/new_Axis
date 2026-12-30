@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -90,7 +91,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
       // already unmounted this screen.
       Alert.alert(
         "Couldn't reset your password",
-        e instanceof Error ? e.message : 'Check the code and try again.',
+        errorMessage(e, 'Check the code and try again.'),
       );
     } finally {
       setSubmitting(false);
@@ -108,7 +109,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
     } catch (e) {
       Alert.alert(
         'Resend failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setResending(false);

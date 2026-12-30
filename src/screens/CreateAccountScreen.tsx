@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
@@ -70,7 +71,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         'Sign up failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);

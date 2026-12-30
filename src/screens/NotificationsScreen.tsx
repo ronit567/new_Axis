@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useRef, ComponentProps } from 'react';
 import {
   View,
@@ -82,7 +83,7 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
 }
 
 export default function NotificationsScreen({ navigation }: Props) {
-  const { data = [], isLoading, isError, refetch } = useNotifications();
+  const { data = [], isLoading, isError, error: loadError, refetch } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
@@ -173,7 +174,7 @@ export default function NotificationsScreen({ navigation }: Props) {
         </View>
       ) : isError ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : data.length === 0 ? (

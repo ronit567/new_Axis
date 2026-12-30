@@ -67,3 +67,20 @@ describe('401 handler', () => {
     expect(queryClient.clear).toHaveBeenCalledTimes(1);
   });
 });
+
+const mockCapture = jest.fn();
+jest.mock('../../lib/sentry', () => ({ captureOperationFailure: (...args: unknown[]) => mockCapture(...args) }));
+
+it('only sends the operation name and error code for failed reads and writes', () => {
+  const failure = { message: 'private text', code: 'P0001' } as never;
+  const query = { queryKey: ['search', 'private search'] } as never;
+  const onError = queryClient.getQueryCache().config.onError!;
+  onError(failure, query);
+  queryClient.getMutationCache().config.onError!(
+    failure, 'private text', undefined, { options: { mutationKey: ['sendMessage'] } } as never, {} as never,
+  );
+  for (const message of ['Network request failed', 'Not signed in', 'CancelledError']) {
+    onError(new Error(message), query);
+  }
+  expect(mockCapture.mock.calls).toEqual([['search', 'P0001'], ['sendMessage', 'P0001']]);
+});

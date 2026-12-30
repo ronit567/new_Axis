@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -64,6 +65,7 @@ export default function HomeScreen({ navigation }: Props) {
     data,
     isLoading,
     isError,
+    error: loadError,
     refetch,
     refreshFirstPage,
     isRefetching,
@@ -145,7 +147,9 @@ export default function HomeScreen({ navigation }: Props) {
     </View>
   );
 
-  const ListFooter = isFetchingNextPage ? (
+  const ListFooter = isError ? (
+    <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
+  ) : isFetchingNextPage ? (
     <View style={styles.footerLoading}>
       <ActivityIndicator color={COLORS.primary} />
     </View>
@@ -229,7 +233,7 @@ export default function HomeScreen({ navigation }: Props) {
         </ScrollView>
       ) : isError && listings.length === 0 ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (

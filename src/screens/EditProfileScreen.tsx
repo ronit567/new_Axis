@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import ErrorState from '../components/ErrorState';
 import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
@@ -45,8 +47,16 @@ const YEARS: YearOfStudy[] = [1, 2, 3, 4, 'Grad'];
 
 
 export default function EditProfileScreen({ navigation }: Props) {
-  const { data: profile, isLoading } = useCurrentProfile();
+  const { data: profile, isLoading, isError, error, refetch } = useCurrentProfile();
 
+  if (isError && !profile) {
+    return (
+      <Screen background="surface">
+        <ScreenHeader title="Edit profile" onBack={() => navigation.goBack()} bordered />
+        <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
+      </Screen>
+    );
+  }
   if (isLoading || !profile) {
     return (
       <Screen background="surface">
@@ -151,7 +161,7 @@ function EditProfileForm({
       });
       navigation.goBack();
     } catch (e) {
-      Alert.alert('Could not save changes', e instanceof Error ? e.message : 'Please try again.');
+      Alert.alert('Could not save changes', errorMessage(e, 'Please try again.'));
     }
   };
 

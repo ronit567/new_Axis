@@ -124,6 +124,7 @@ export function useDeleteConversation() {
   const { user } = useAuth()
 
   return useMutation({
+    mutationKey: ['deleteConversation'],
     mutationFn: ({ partnerId, listingId }: { partnerId: string; listingId: string | null }) => {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.hideConversation(user.id, partnerId, listingId)
@@ -160,6 +161,7 @@ export function useSendMessage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['sendMessage'],
     mutationFn: (input: SendMessageInput) => {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.send(user.id, input)
@@ -210,6 +212,7 @@ export function useMarkConversationRead() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['markConversationRead'],
     mutationFn: (input: { partnerId: string; listingId: string | null }) => {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.markConversationRead(input.partnerId, user.id, input.listingId)

@@ -30,6 +30,7 @@ export function useToggleSaved() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['toggleSaved'],
     mutationFn: (listing: Listing) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.toggleSaved(listing.id, user.id)

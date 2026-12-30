@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
@@ -112,7 +113,7 @@ export default function SetupProfileScreen(_props: Props) {
     } catch (e) {
       Alert.alert(
         'Could not save profile',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     }
   };

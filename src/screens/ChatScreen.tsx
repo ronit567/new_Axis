@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { LIMITS } from '../constants/limits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -82,7 +83,7 @@ export default function ChatScreen({ navigation, route }: Props) {
   // This screen is the one place the *person* is the headline: the inbox row
   // this was opened from is labelled with the listing, and the partner's name
   // first appears in the header below.
-  const { data, isPending, isError, refetch } = useMessages(partnerId, listingId);
+  const { data, isPending, isError, error: loadError, refetch } = useMessages(partnerId, listingId);
   // Full profile for the header's tap-through to the partner's SellerProfile
   // page (the route needs a whole SellerProfile, not just the Contact we have).
   const { data: partnerProfile } = useProfile(partnerId);
@@ -161,7 +162,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           // generic "try again" would send the user into a retry loop.
           Alert.alert(
             'Message not sent',
-            error instanceof Error && error.message ? error.message : 'Please try again.',
+            errorMessage(error, 'Please try again.'),
           );
         },
       },
@@ -371,7 +372,7 @@ export default function ChatScreen({ navigation, route }: Props) {
         {isPending ? (
           <ActivitySpinner style={styles.centerFill} />
         ) : isError ? (
-          <ErrorState message="Couldn't load messages." onRetry={() => refetch()} />
+          <ErrorState message={errorMessage(loadError, "Couldn't load messages.")} onRetry={() => refetch()} />
         ) : (
           <View style={styles.centerFill} {...panResponder.panHandlers}>
             <FlatList

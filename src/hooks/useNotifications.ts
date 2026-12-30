@@ -98,6 +98,7 @@ export function useMarkNotificationRead() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['markNotificationRead'],
     mutationFn: (id: string) => NotificationRepository.markRead(id),
     onMutate: async (id) => {
       if (!user) return undefined
@@ -139,6 +140,7 @@ export function useMarkAllNotificationsRead() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['markAllNotificationsRead'],
     mutationFn: () => {
       if (!user) throw new Error('Not signed in')
       return NotificationRepository.markAllRead(user.id)

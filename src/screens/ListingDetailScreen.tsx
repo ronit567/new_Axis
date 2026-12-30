@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -68,7 +69,7 @@ function heroHeightFor(contentWidth: number): number {
 
 export default function ListingDetailScreen({ navigation, route }: Props) {
   const { listingId } = route.params;
-  const { data: listing, isLoading, isError, refetch } = useListing(listingId);
+  const { data: listing, isLoading, isError, error: loadError, refetch } = useListing(listingId);
   // Fetched alongside the listing so tapping through to the seller card has
   // real data ready; the nested `listing.seller` is a lightweight summary,
   // not the full SellerProfile the SellerProfile screen needs. A guest's
@@ -169,7 +170,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   if (isError) {
     return (
       <Screen background="surface">
-        <ErrorState message="Something went wrong. Please try again." onRetry={() => refetch()} />
+        <ErrorState message={errorMessage(loadError, "Something went wrong. Please try again.")} onRetry={() => refetch()} />
       </Screen>
     );
   }
@@ -192,7 +193,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sellerInitials = seller ? deriveInitials(seller.name) : '';
 
   const surface = (title: string) => (e: unknown) =>
-    Alert.alert(title, e instanceof Error ? e.message : 'Please try again.');
+    Alert.alert(title, errorMessage(e, 'Please try again.'));
 
   const handleMarkSold = () => {
     haptics.impact();

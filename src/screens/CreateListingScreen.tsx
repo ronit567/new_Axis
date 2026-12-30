@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import {
   View,
   Text,
@@ -54,7 +55,7 @@ export default function CreateListingScreen({ navigation }: Props) {
     } catch (error) {
       Alert.alert(
         "Couldn't post listing",
-        error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+        errorMessage(error, 'Something went wrong. Please try again.'),
       );
     }
   };

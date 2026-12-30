@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState } from 'react';
 import {
   View,
@@ -36,7 +37,7 @@ export default function SignInScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         'Sign in failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);

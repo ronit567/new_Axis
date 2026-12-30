@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useState, ComponentProps } from 'react';
 import {
   View,
@@ -107,7 +108,7 @@ export default function SettingsScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         'Sign out failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     }
   };
@@ -123,7 +124,7 @@ export default function SettingsScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         'Delete account failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     }
   };

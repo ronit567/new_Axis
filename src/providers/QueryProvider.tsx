@@ -5,6 +5,8 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query'
+import { operationCode } from '../lib/errors'
+import { captureOperationFailure } from '../lib/sentry'
 import { supabase } from '../lib/supabase'
 import { clearAvatarUrlCache } from '../lib/avatarUrls'
 import { isRetryableError, MAX_QUERY_RETRIES, retryDelayMs } from '../lib/retryPolicy'
@@ -51,18 +53,26 @@ export async function signOut(): Promise<void> {
 // sign-out button), so unlike that caller it swallows a rejection — but still
 // clears the query cache even in that last-resort case, matching this
 // handler's original unconditional-clear behavior.
-function handleAuthError(error: unknown) {
+function handleFailure(error: unknown, key?: readonly unknown[]) {
   if (isUnauthorized(error)) {
     void signOut().catch(() => {
       queryClient.clear()
       clearAvatarUrlCache()
     })
+    return
+  }
+  const code = operationCode(error)
+  const operation = key?.[0]
+  if (code && typeof operation === 'string' && /^[a-zA-Z]+$/.test(operation)) {
+    captureOperationFailure(operation, code)
   }
 }
 
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: handleAuthError }),
-  mutationCache: new MutationCache({ onError: handleAuthError }),
+  queryCache: new QueryCache({ onError: (error, query) => handleFailure(error, query.queryKey) }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) => handleFailure(error, mutation.options.mutationKey),
+  }),
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 2,

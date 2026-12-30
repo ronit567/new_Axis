@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import ErrorState from '../components/ErrorState';
 import { useState } from 'react';
 import {
   View,
@@ -33,7 +35,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ManageListings'>;
 const TABS = ['Active', 'Sold'];
 
 export default function ManageListingsScreen({ navigation }: Props) {
-  const { data: listings = [], isLoading } = useMyListings();
+  const { data: listings = [], isLoading, isError, error, refetch } = useMyListings();
   const markSold = useMarkListingSold();
   const relist = useRelistListing();
   const deleteListing = useDeleteListing();
@@ -44,7 +46,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
   );
 
   const surface = (title: string) => (e: unknown) =>
-    Alert.alert(title, e instanceof Error ? e.message : 'Please try again.');
+    Alert.alert(title, errorMessage(e, 'Please try again.'));
 
   const handleMarkSold = (item: MyListing) => {
     haptics.impact();
@@ -190,7 +192,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
         {TABS.map(tab => (
           <CategoryChip
             key={tab}
-            label={`${tab}  ${tab === 'Active' ? activeCount : soldCount}`}
+            label={`${tab}  ${isLoading || isError ? '–' : tab === 'Active' ? activeCount : soldCount}`}
             active={activeTab === tab}
             onPress={() => {
               haptics.tap();
@@ -200,7 +202,9 @@ export default function ManageListingsScreen({ navigation }: Props) {
         ))}
       </View>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
+      ) : isLoading ? (
         <View style={styles.listContent}>
           {[0, 1, 2].map(i => (
             <Card key={i} style={styles.card}>
