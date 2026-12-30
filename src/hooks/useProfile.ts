@@ -18,7 +18,7 @@ export type UpsertProfileVars = UpsertProfileInput & {
 export function useProfile(userId: string) {
   const { user } = useAuth()
   return useQuery({
-    queryKey: queryKeys.profile(userId),
+    queryKey: queryKeys.profile(user?.id ?? '', userId),
     queryFn: () => ProfileRepository.getById(userId),
     enabled: !!user && !!userId,
   })
@@ -27,7 +27,7 @@ export function useProfile(userId: string) {
 export function useCurrentProfile() {
   const { user } = useAuth()
   return useQuery({
-    queryKey: queryKeys.currentProfile,
+    queryKey: queryKeys.currentProfile(user?.id ?? ''),
     queryFn: () => ProfileRepository.getCurrent(),
     enabled: !!user,
   })
@@ -59,7 +59,7 @@ export function useUpsertProfile() {
       // Set the cache directly (not just invalidate) so RootNavigator's
       // profile-existence gate flips to the main app immediately instead of
       // waiting on a background refetch.
-      queryClient.setQueryData(queryKeys.currentProfile, profile)
+      queryClient.setQueryData(queryKeys.currentProfile(user?.id ?? ''), profile)
       queryClient.invalidateQueries({ queryKey: ['profile'] })
     },
   })

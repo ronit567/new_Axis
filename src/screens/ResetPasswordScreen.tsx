@@ -28,11 +28,11 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ResetPassword'>;
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function ResetPasswordScreen({ navigation, route }: Props) {
-  const { verifyPasswordResetOtp, updatePassword, requestPasswordReset } = useAuth();
+  const { user, verifyPasswordResetOtp, updatePassword, requestPasswordReset } = useAuth();
   // Required route param — no placeholder fallback. This screen verifies and
   // resends against `email`, so a stand-in would mail a code to an address the
   // user never typed and then fail verification with a confusing error.
-  const email = route.params.email;
+  const email = user ? user.email ?? '' : route.params.email;
 
   const [code, setCode] = useState<string[]>(emptyCode());
   const [password, setPassword] = useState('');
@@ -83,7 +83,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
       // so confirm and return to Settings explicitly.
       if (navigation.isFocused()) {
         // Pops back to the Settings instance the flow started from.
-        navigation.navigate('Settings');
+        navigation.popTo('Settings');
         Alert.alert('Password updated', 'Your new password has been set.');
       }
     } catch (e) {

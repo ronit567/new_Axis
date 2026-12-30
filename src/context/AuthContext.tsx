@@ -4,12 +4,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { queryClient, signOut } from '../providers/QueryProvider';
+import { setViewer, signOut } from '../providers/QueryProvider';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -133,40 +132,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [guest, setGuest] = useState(false);
-  // Mirrors `guest` for the auth listener below, which subscribes once and
-  // would otherwise only ever see the first render's value.
-  const guestRef = useRef(false);
-
-  const browseAsGuest = useCallback(() => {
-    guestRef.current = true;
-    setGuest(true);
-  }, []);
+  const browseAsGuest = useCallback(() => setGuest(true), []);
 
   useEffect(() => {
-    // Always resolve `loading`, even if session restore rejects (e.g. a
-    // corrupted keychain/keystore entry) — otherwise the app never leaves the
-    // loading state.
-    // restoreSession retries a restore that failed for a transient reason
-    // instead of treating it as "signed out" (see lib/restoreSession).
+    let active = true;
+    let changed = false;
+    function apply(next: Session | null) {
+      if (!active) return;
+      setViewer(next?.user.id ?? null);
+      if (next) setGuest(false);
+      setSession(next);
+    }
+
     restoreSession(() => supabase.auth.getSession())
-      .then(setSession)
-      .catch(() => setSession(null))
-      .finally(() => setLoading(false));
+      .then(restored => { if (!changed) apply(restored); })
+      .catch(() => { if (!changed) apply(null); })
+      .finally(() => { if (active) setLoading(false); });
 
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      // A guest signing in carries a cache of guest reads — listings with no
-      // seller, nothing saved, their own listings still in the feed — under
-      // the same keys the signed-in screens use. Drop it before the session
-      // lands, so the first signed-in render fetches instead of showing it.
-      if (nextSession && guestRef.current) {
-        guestRef.current = false;
-        queryClient.clear();
-        setGuest(false);
-      }
-      setSession(nextSession);
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION') return;
+      changed = true;
+      apply(next);
     });
-
-    return () => data.subscription.unsubscribe();
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+      setViewer(null);
+    };
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -182,15 +174,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUp,
       verifyOtp,
       resend,
-      requestPasswordReset,
-      verifyPasswordResetOtp,
+      requestPasswordReset: email => requestPasswordReset(session ? session.user.email ?? '' : email),
+      verifyPasswordResetOtp: (email, token) => verifyPasswordResetOtp(session ? session.user.email ?? '' : email, token),
       updatePassword,
       signOut,
     }),
     [session, loading, guest, browseAsGuest],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <React.Fragment key={session?.user.id ?? 'guest'}>{children}</React.Fragment>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {

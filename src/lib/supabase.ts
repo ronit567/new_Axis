@@ -74,9 +74,25 @@ if (!supabaseUrl || !supabaseAnonKey) {
   )
 }
 
+// Match the SDK default so upgrades keep the existing encrypted session.
+const storageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
+const storage = new LargeSecureStore()
+
+export async function clearDeviceSession() {
+  await supabase.auth.stopAutoRefresh()
+  try {
+    await Promise.all(['', '-user', '-code-verifier'].map(suffix => storage.removeItem(storageKey + suffix)))
+    // With no token to revoke, this emits SIGNED_OUT without another HTTP request.
+    await supabase.auth.signOut({ scope: 'local' })
+  } finally {
+    if (AppState.currentState === 'active') await supabase.auth.startAutoRefresh()
+  }
+}
+
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: new LargeSecureStore(),
+    storage,
+    storageKey,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

@@ -21,7 +21,7 @@ function invalidateBlockSensitiveCaches(
   queryClient.invalidateQueries({ queryKey: ['listing'] })
   queryClient.invalidateQueries({ queryKey: ['search'] })
   queryClient.invalidateQueries({ queryKey: ['sellerListings'] })
-  queryClient.invalidateQueries({ queryKey: queryKeys.profile(otherId) })
+  queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId, otherId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.conversations(userId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.savedListings(userId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.blockedUsers(userId) })

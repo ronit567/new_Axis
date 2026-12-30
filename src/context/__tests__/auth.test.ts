@@ -6,10 +6,12 @@
 // observable effects (what supabase call was made, whether the cache was
 // cleared) without touching a live network or device keychain.
 
+const mockClearDevice = jest.fn();
 const mockSignOut = jest.fn();
 const mockSignUp = jest.fn();
 
 jest.mock('../../lib/supabase', () => ({
+  clearDeviceSession: () => mockClearDevice(),
   supabase: {
     auth: {
       signOut: (...args: unknown[]) => mockSignOut(...args),
@@ -22,6 +24,7 @@ import { signUp, signOut } from '../AuthContext';
 import { queryClient } from '../../providers/QueryProvider';
 
 beforeEach(() => {
+  mockClearDevice.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset();
   mockSignUp.mockReset();
   jest.spyOn(queryClient, 'clear').mockImplementation(() => {});
@@ -62,20 +65,17 @@ describe('signOut clears the device and cache', () => {
     expect(queryClient.clear).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to a local sign-out when the global (server) call fails offline, and still clears the cache', async () => {
-    mockSignOut
-      .mockResolvedValueOnce({ error: new Error('network request failed') }) // global
-      .mockResolvedValueOnce({ error: null }); // local fallback
-    await signOut();
-    expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
-    expect(queryClient.clear).toHaveBeenCalledTimes(1);
-  });
-
-  it('throws and does NOT clear the cache when even the local clear fails', async () => {
-    mockSignOut
-      .mockResolvedValueOnce({ error: new Error('network request failed') }) // global
-      .mockResolvedValueOnce({ error: new Error('keychain locked') }); // local fallback
+  it('clears the cache even if the device storage fails', async () => {
+    mockSignOut.mockRejectedValue(new Error('offline'));
+    mockClearDevice.mockRejectedValue(new Error('keychain locked'));
     await expect(signOut()).rejects.toThrow('keychain locked');
-    expect(queryClient.clear).not.toHaveBeenCalled();
+    expect(queryClient.clear).toHaveBeenCalled();
   });
+});
+
+it('clears stored credentials when revocation fails offline', async () => {
+  mockSignOut.mockResolvedValue({ error: new Error('offline') });
+  await expect(signOut()).resolves.toBeUndefined();
+  expect(mockClearDevice).toHaveBeenCalledTimes(1);
+  expect(queryClient.clear).toHaveBeenCalled();
 });

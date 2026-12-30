@@ -133,7 +133,7 @@ export function useMessages(partnerId: string, listingId: string | null, focused
     queryKey: key, initialData: [], enabled: false, gcTime: Infinity,
   })
   const history = useQuery<Message[]>({
-    queryKey: queryKeys.messages(partnerId, listingId),
+    queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
     queryFn: () => user ? MessageRepository.getMessages(partnerId, user.id, listingId) : [],
     enabled: !!user && !!partnerId && focused,
     staleTime: 0,
@@ -182,7 +182,7 @@ export function useDeleteConversation() {
       // back) refetches against the new hide mark instead of rendering the
       // history from cache.
       queryClient.removeQueries({
-        queryKey: queryKeys.messages(partnerId, listingId),
+        queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
         exact: true,
       })
     },
@@ -217,7 +217,7 @@ export function useSendMessage() {
     },
     onSuccess: (sent, input) => {
       if (!user) return
-      queryClient.setQueryData<Message[]>(queryKeys.messages(input.receiverId, input.listingId),
+      queryClient.setQueryData<Message[]>(queryKeys.messages(user.id, input.receiverId, input.listingId),
         old => mergeMessages(old, [sent]))
       removeOutgoing(queryClient, user.id, input)
       applyToInbox(queryClient, user.id, sent, false)
@@ -268,7 +268,7 @@ export function useReadReceipts(
       const ids = new Set(unread.map(m => m.id))
       ids.forEach(id => settled.current.add(id))
       const readAt = new Date().toISOString()
-      client.setQueryData<Message[]>(queryKeys.messages(partnerId, listingId), old =>
+      client.setQueryData<Message[]>(queryKeys.messages(user?.id ?? '', partnerId, listingId), old =>
         old?.map(m => ids.has(m.id) && !m.readAt ? { ...m, readAt } : m))
       client.setQueryData<Conversation[]>(queryKeys.conversations(user.id), old => {
         const row = old?.find(c => c.partnerId === partnerId && c.listingId === listingId)
@@ -325,6 +325,7 @@ export function useMessagesRealtime() {
     // one.
     const threadKey = (message: Message) =>
       queryKeys.messages(
+        userId,
         message.senderId === userId ? message.receiverId : message.senderId,
         message.listingId,
       )

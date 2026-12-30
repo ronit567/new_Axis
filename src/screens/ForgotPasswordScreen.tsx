@@ -22,8 +22,9 @@ import HeaderIconButton from '../components/layout/HeaderIconButton';
 type Props = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
 
 export default function ForgotPasswordScreen({ navigation }: Props) {
-  const { requestPasswordReset } = useAuth();
-  const [email, setEmail] = useState('');
+  const { requestPasswordReset, user } = useAuth();
+  const [enteredEmail, setEmail] = useState('');
+  const email = user ? user.email ?? '' : enteredEmail;
   const [submitting, setSubmitting] = useState(false);
 
   const trimmed = email.trim();
@@ -70,24 +71,27 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
           <Text style={styles.title}>Reset your password</Text>
           <Text style={styles.subtitle}>
-            Enter your Western email and we'll send you a 6-digit code to set a new
-            password.
+            {user
+              ? "We'll send a 6-digit code to your Western email to change your password."
+              : "Enter your Western email and we'll send you a 6-digit code to set a new password."}
           </Text>
 
           <View style={styles.form}>
-            <InputField
-              label="Western email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="yourname@uwo.ca"
-              keyboardType="email-address"
-              hint={
-                email.length > 4 && !isWesternEmail(email)
-                  ? 'Use your @uwo.ca or @alumni.uwo.ca email.'
-                  : undefined
-              }
-              hintType={email.length > 4 && !isWesternEmail(email) ? 'error' : 'info'}
-            />
+            {user ? <Text>{email}</Text> : (
+              <InputField
+                label="Western email"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="yourname@uwo.ca"
+                keyboardType="email-address"
+                hint={
+                  email.length > 4 && !isWesternEmail(email)
+                    ? 'Use your @uwo.ca or @alumni.uwo.ca email.'
+                    : undefined
+                }
+                hintType={email.length > 4 && !isWesternEmail(email) ? 'error' : 'info'}
+              />
+            )}
 
             <PrimaryButton
               title="Send code"
