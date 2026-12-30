@@ -28,6 +28,7 @@ export default function GreetingRow({
   // The picture shrinks to 30pt in the strip, and the name closes the gap.
   const avatarScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 30 / AVATAR] });
   const closeUp = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 30 - AVATAR] });
+  const actionScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.82] });
   const opacity = progress.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
     <Animated.View style={[styles.header, { transform: [{ translateY }] }]}>
@@ -72,25 +73,37 @@ export default function GreetingRow({
           <Text style={styles.signInText} maxFontSizeMultiplier={1.3}>Sign in</Text>
         </PressableScale>
       ) : (
-        <>
+        <Animated.View style={[styles.actions, { transform: [{ scale: actionScale }] }]}>
           <PressableScale
             style={styles.action}
             onPress={onSavedPress}
+            hitSlop={5}
             accessibilityRole="button"
             accessibilityLabel="Saved"
           >
-            <Ionicons name="heart-outline" size={25} color={COLORS.white} />
+            {({ pressed }) => (
+              <Ionicons name={pressed ? 'heart' : 'heart-outline'} size={22} color={COLORS.white} />
+            )}
           </PressableScale>
           <PressableScale
             style={styles.action}
             onPress={onBellPress}
+            hitSlop={5}
             accessibilityRole="button"
             accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
           >
-            <Ionicons name="notifications-outline" size={25} color={COLORS.white} />
-            {unreadCount > 0 && <View style={styles.dot} />}
+            {({ pressed }) => (
+              <>
+                <Ionicons
+                  name={pressed ? 'notifications' : 'notifications-outline'}
+                  size={22}
+                  color={COLORS.white}
+                />
+                {unreadCount > 0 && <View style={styles.dot} />}
+              </>
+            )}
           </PressableScale>
-        </>
+        </Animated.View>
       )}
     </Animated.View>
   );
@@ -100,7 +113,7 @@ const AVATAR = 44;
 
 const styles = StyleSheet.create({
   header: {
-    height: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 10,
+    height: 68, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20,
   },
   picture: { transformOrigin: 'left center' },
   avatar: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
@@ -116,11 +129,15 @@ const styles = StyleSheet.create({
   },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   location: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.85)' },
-  signIn: { height: 44, paddingHorizontal: 10, justifyContent: 'center' },
+  signIn: { height: 44, paddingLeft: 10, justifyContent: 'center' },
   signInText: { color: COLORS.white, fontWeight: '600', fontSize: 16 },
-  action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: 10, marginLeft: 10, transformOrigin: 'right center' },
+  action: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.17)', alignItems: 'center', justifyContent: 'center',
+  },
   dot: {
-    position: 'absolute', right: 9, top: 8, width: 12, height: 12, borderRadius: 6,
-    borderWidth: 2, borderColor: '#56298A', backgroundColor: '#E0314B',
+    position: 'absolute', right: -1, top: -1, width: 12, height: 12, borderRadius: 6,
+    borderWidth: 2, borderColor: '#4A2070', backgroundColor: '#E0314B',
   },
 });
