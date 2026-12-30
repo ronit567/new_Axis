@@ -4,13 +4,12 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
+  useWindowDimensions,
   ScrollView,
   ActivityIndicator,
   Animated,
   RefreshControl,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
   Share,
   Alert,
 } from 'react-native';
@@ -18,7 +17,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, SHADOWS, SIZES } from '../constants/theme';
+import { BlurTargetView, BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { RootStackParamList } from '../types';
 import RemoteImage from '../components/RemoteImage';
 import ImageViewerModal from '../components/ImageViewerModal';
@@ -30,10 +31,9 @@ import AnimatedIconToggle from '../components/AnimatedIconToggle';
 import Avatar from '../components/Avatar';
 import { haptics } from '../lib/haptics';
 import { useContentWidth } from '../lib/layout';
-import { formatYearOfStudy } from '../lib/formatYear';
+import { studyLine } from '../lib/formatYear';
 import {
   formatPrice,
-  priceBadge,
   acceptsOffers,
   enquiryMessage,
   shareMessage,
@@ -45,27 +45,11 @@ import { usePendingEditRequest } from '../hooks/useListingEdits';
 import { useProfile } from '../hooks/useProfile';
 import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAccountGate } from '../hooks/useAccountGate';
 import { deriveInitials, sellerToContact } from '../repositories/mappers';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ListingDetail'>;
-
-// Hero height drives both the parallax math and the scroll offset at which the
-// solid top bar cross-fades in. 260pt on every phone, exactly as before.
-const HERO_HEIGHT = 260;
-// The phone width that 260pt was designed against.
-const HERO_DESIGN_WIDTH = 390;
-
-// Past phone widths (the same 600pt line the grids use) the hero keeps a
-// phone's proportions instead of staying 260pt tall. Held at 260 across a
-// 720pt iPad column it would crop the product's main photo to a 2.8:1
-// letterbox strip. Phones are deliberately left pixel-identical rather than
-// scaled too — a 440pt Pro Max would otherwise change height for no reason.
-function heroHeightFor(contentWidth: number): number {
-  return contentWidth < 600
-    ? HERO_HEIGHT
-    : Math.round(contentWidth * (HERO_HEIGHT / HERO_DESIGN_WIDTH));
-}
 
 export default function ListingDetailScreen({ navigation, route }: Props) {
   const { listingId } = route.params;
@@ -83,7 +67,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const deleteListing = useDeleteListing();
 
   const [saved, setSaved] = useState(false);
-  const [activeDot, setActiveDot] = useState(0);
+  const [photo, setPhoto] = useState(0);
   const [reportVisible, setReportVisible] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const insets = useSafeAreaInsets();
@@ -91,18 +75,22 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   // Saving, messaging, the seller and reporting all need an account; a guest
   // gets a sign-in prompt instead. Share works for everyone.
   const requireAccount = useAccountGate(navigation);
-  // The content column's width, not the window's. This screen sits in the
-  // centred reading column on iPad (src/lib/layout.ts), and the gallery is a
-  // paging scroller: pagingEnabled snaps to the ScrollView's own width, so a
-  // page sized to a 1366pt window inside a 720pt column would page against the
-  // wrong number and never land on an image.
   const contentWidth = useContentWidth();
-  const heroHeight = heroHeightFor(contentWidth);
+  const { width, height } = useWindowDimensions();
+  const wide = width > contentWidth;
+  const heroHeight = Math.round(Math.min(contentWidth * 430 / 390, height * 0.55));
+  const contentRef = useRef<View>(null);
   const galleryRef = useRef<ScrollView>(null);
-
-  // Native-driven scroll position feeds the parallax hero and the scroll-in
-  // top bar. Kept in a ref so the Animated.Value survives re-renders.
+  const reducedMotion = useReducedMotion();
+  const photoCount = listing?.imageUrls.length ?? 0;
+  const currentPhoto = Math.max(0, Math.min(photo, photoCount - 1));
   const scrollY = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    setPhoto(0);
+    setViewerIndex(null);
+    galleryRef.current?.scrollTo({ x: 0, animated: false });
+  }, [listingId, photoCount]);
 
   // Spinner only for user-initiated pulls — a background refetch (cache
   // invalidation after a save/edit) must not replay the pull animation.
@@ -119,7 +107,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   // Requires a seller: a guest's listing has none and a guest has no id, and
   // `undefined === undefined` would otherwise hand them the owner controls.
   const isOwnListing = !!listing?.seller && user?.id === listing.seller.id;
-  const freeOrTradeLabel = listing ? priceBadge(listing) : null;
   // Owner-guarded: a viewer browsing someone else's listing has no edit
   // requests of their own to see for it (listing_edit_requests_select_own
   // scopes rows to the requester, always the seller), so skip the query
@@ -145,17 +132,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   useEffect(() => {
     if (listing) setSaved(listing.saved);
   }, [listing]);
-
-  const handleGalleryScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / contentWidth);
-    setActiveDot(index);
-  };
-
-  const scrollToImage = (index: number) => {
-    haptics.tap();
-    setActiveDot(index);
-    galleryRef.current?.scrollTo({ x: index * contentWidth, animated: true });
-  };
 
   if (isLoading) {
     return (
@@ -236,184 +212,112 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
   };
 
-  // Parallax: the hero lags at half scroll speed, and on downward overscroll it
-  // rubber-band zooms. translateY = scrollY * 0.5 across the whole range keeps
-  // the scaled image's top edge anchored, so no background gap opens on pull.
+  const study = seller && studyLine(seller);
+  const sold = listing.status === 'sold';
+  const condition = listing.condition === 'Good' || listing.condition === 'Fair'
+    ? `${listing.condition} condition` : listing.condition;
+  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`]
+    .filter(Boolean).join(' · ');
+
+  // Cancel the scroll offset for the gallery until the sheet covers it.
   const heroTranslateY = scrollY.interpolate({
-    inputRange: [-heroHeight, 0, heroHeight],
-    outputRange: [-heroHeight / 2, 0, heroHeight / 2],
-    extrapolateLeft: 'extend',
-    extrapolateRight: 'clamp',
-  });
-  const heroScale = scrollY.interpolate({
-    inputRange: [-heroHeight, 0],
-    outputRange: [2, 1],
-    extrapolateLeft: 'extend',
-    extrapolateRight: 'clamp',
-  });
-  // Solid top bar fades in as the hero scrolls away; the title trails it slightly.
-  const barBgOpacity = scrollY.interpolate({
-    inputRange: [heroHeight - 100, heroHeight - 40],
-    outputRange: [0, 1],
+    inputRange: [0, heroHeight],
+    outputRange: [0, heroHeight],
     extrapolate: 'clamp',
   });
-  const barTitleOpacity = scrollY.interpolate({
-    inputRange: [heroHeight - 60, heroHeight - 10],
+  const sheetAtControls = heroHeight - SIZES.borderRadiusXl - insets.top - 54;
+  const barBgOpacity = scrollY.interpolate({
+    inputRange: [sheetAtControls, sheetAtControls + 24],
     outputRange: [0, 1],
     extrapolate: 'clamp',
   });
 
   return (
-    // edges=[] because the hero photo runs full-bleed up behind the status
-    // bar; a top inset would cut it short. Light glyphs for the same reason —
-    // the loading and error branches above stay dark, since they show a plain
-    // white page rather than the photo.
-    <Screen background="surface" statusBar="light" edges={[]}>
-      <Animated.ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
-        scrollEventThrottle={16}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: true },
-        )}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
-            progressViewOffset={insets.top}
-          />
-        }
-      >
-        {/* Parallax hero. Image gallery: swipeable when the listing has photos,
-            otherwise the imageColor placeholder is all there is to show. */}
-        <Animated.View
-          style={[styles.heroWrap, { transform: [{ translateY: heroTranslateY }, { scale: heroScale }] }]}
+    <Screen background="surface" statusBar={wide ? 'dark' : 'light'} edges={[]}>
+      <BlurTargetView ref={contentRef} style={styles.flex}>
+        <Animated.ScrollView
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+          scrollEventThrottle={16}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true },
+          )}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={COLORS.primary}
+              colors={[COLORS.primary]}
+              progressViewOffset={insets.top}
+            />
+          }
         >
-          {listing.imageUrls.length > 0 ? (
-            <ScrollView
-              ref={galleryRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={handleGalleryScrollEnd}
-            >
-              {listing.imageUrls.map((uri, i) => (
-                // The hero stays a cropped cover preview for the gallery swipe;
-                // tapping opens the full, uncropped image in ImageViewerModal.
-                <TouchableOpacity
-                  key={uri + i}
-                  activeOpacity={0.95}
-                  onPress={() => {
-                    haptics.tap();
-                    setViewerIndex(i);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View image ${i + 1} full screen`}
-                >
-                  <RemoteImage
-                    uri={uri}
-                    style={[
-                      styles.imagePlaceholder,
-                      {
-                        width: contentWidth,
-                        height: heroHeight,
-                        backgroundColor: listing.imageColor || COLORS.primarySoft,
-                      },
-                    ]}
-                    contentFit="cover"
-                    transition={150}
-                  />
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          ) : (
-            <View
-              style={[
-                styles.imagePlaceholder,
-                { height: heroHeight, backgroundColor: listing.imageColor || COLORS.primarySoft },
-              ]}
-            >
-              <Ionicons name="image-outline" size={48} color="rgba(26,26,46,0.3)" />
-            </View>
-          )}
-        </Animated.View>
+          <Animated.View style={[styles.gallery, { height: heroHeight, transform: [{ translateY: heroTranslateY }] }]}>
+            {photoCount > 0 ? (
+              <ScrollView
+                ref={galleryRef}
+                style={{ width: contentWidth }}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onLayout={() => galleryRef.current?.scrollTo({ x: currentPhoto * contentWidth, animated: false })}
+                onMomentumScrollEnd={event => setPhoto(Math.round(event.nativeEvent.contentOffset.x / contentWidth))}
+              >
+                {listing.imageUrls.map((uri, i) => (
+                  <Pressable
+                    key={uri + i}
+                    onPress={() => {
+                      haptics.tap();
+                      setViewerIndex(i);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View image ${i + 1} full screen`}
+                  >
+                    <RemoteImage uri={uri} contentFit="cover" transition={150}
+                      style={{ width: contentWidth, height: heroHeight }} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : (
+              <Ionicons name="image-outline" size={48} color={COLORS.inkSecondary} />
+            )}
+            {photoCount > 1 && (
+              <View
+                style={styles.counter}
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel="Listing photo"
+                accessibilityValue={{ min: 1, now: currentPhoto + 1, max: photoCount, text: `${currentPhoto + 1} of ${photoCount}` }}
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                  const index = currentPhoto + (nativeEvent.actionName === 'increment' ? 1 : -1);
+                  if (index < 0 || index >= photoCount) return;
+                  haptics.tap();
+                  setPhoto(index);
+                  galleryRef.current?.scrollTo({ x: index * contentWidth, animated: !reducedMotion });
+                }}
+              >
+                <Text style={styles.counterText} maxFontSizeMultiplier={1.6}>{currentPhoto + 1} of {photoCount}</Text>
+              </View>
+            )}
+          </Animated.View>
 
-        {/* Opaque sheet below the hero so the parallax lag never bleeds through. */}
-        <View style={styles.belowHero}>
-          {/* Carousel Dots */}
-          {listing.imageUrls.length > 1 && (
-            <View style={styles.dotsRow}>
-              {listing.imageUrls.map((uri, i) => (
-                <TouchableOpacity
-                  key={uri + i}
-                  onPress={() => scrollToImage(i)}
-                  hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`View image ${i + 1}`}
-                  accessibilityState={{ selected: activeDot === i }}
-                >
-                  <View style={[styles.dot, activeDot === i ? styles.dotActive : null]} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
-          {isOwnListing && (
-            <View style={styles.ownerBannerWrap}>
+          <View style={styles.sheet}>
+            {isOwnListing && (
               <View style={styles.ownerBanner}>
-                <View style={styles.ownerBannerIcon}>
-                  <Ionicons name="storefront" size={18} color={COLORS.primary} />
-                </View>
-                <View style={styles.ownerBannerInfo}>
-                  <Text style={styles.ownerBannerTitle}>This is your listing</Text>
-                  <Text style={styles.ownerBannerCaption}>
-                    {pendingEditRequest
-                      ? 'Edits pending review'
-                      : 'Buyers see this listing in Browse and Search.'}
-                  </Text>
-                </View>
+                <Text style={styles.rowTitle}>This is your listing</Text>
+                {pendingEditRequest && <Text style={styles.rowDetail}>Edits pending review</Text>}
               </View>
-            </View>
-          )}
+            )}
+            <Text style={styles.price}>{formatPrice(listing)}</Text>
+            <Text style={styles.title} accessibilityRole="header">{listing.title}</Text>
+            <Text style={styles.meta}>{meta}</Text>
+            {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 
-          <View style={styles.content}>
-            {/* Price + condition */}
-            <View style={styles.priceRow}>
-              <Text style={styles.price}>{formatPrice(listing)}</Text>
-              {freeOrTradeLabel && (
-                <View style={styles.priceBadge}>
-                  <Text style={styles.priceBadgeText}>{freeOrTradeLabel}</Text>
-                </View>
-              )}
-              <View style={styles.conditionBadge}>
-                <Text style={styles.conditionText}>{listing.condition}</Text>
-              </View>
-            </View>
-
-            {/* Title */}
-            <Text style={styles.title}>{listing.title}</Text>
-
-            {/* Meta */}
-            <Text style={styles.meta}>
-              {listing.category} · Posted {listing.postedAgo} · {listing.views} views
-            </Text>
-
-            <View style={styles.divider} />
-
-            {/* Description */}
-            <Text style={styles.description}>{listing.description}</Text>
-
-            <View style={styles.divider} />
-
-            {/* Seller Card — disabled (and dimmed) until the full profile has
-                loaded, so a tap never silently does nothing mid-fetch. A guest
-                can't see who is selling (0053), so theirs asks them to sign in. */}
             {seller ? (
               <PressableScale
-                style={[styles.sellerCard, !sellerProfile && styles.sellerCardLoading]}
+                style={[styles.row, !sellerProfile && styles.sellerLoading]}
                 onPress={() => {
                   haptics.tap();
                   if (sellerProfile) navigation.navigate('SellerProfile', { seller: sellerProfile, chat });
@@ -422,29 +326,25 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 scaleTo={0.98}
                 accessibilityRole="button"
                 accessibilityLabel={`View seller ${seller.name}`}
+                accessibilityHint={sellerProfile?.verified ? 'Verified student' : undefined}
                 accessibilityState={{ disabled: !sellerProfile }}
               >
-                <Avatar
-                  url={seller.avatarUrl}
-                  initials={sellerInitials}
-                  color={sellerProfile?.avatarColor ?? COLORS.primary}
-                  size={44}
-                  textStyle={styles.sellerInitials}
-                />
-                <View style={styles.sellerInfo}>
-                  <View style={styles.sellerNameRow}>
-                    <Text style={styles.sellerName}>{seller.name}</Text>
-                    <View style={styles.sellerVerified}>
-                      <View style={[styles.onlineDot, { backgroundColor: seller.dotColor }]} />
-                    </View>
+                <Avatar url={seller.avatarUrl} initials={sellerInitials} color={COLORS.avatar}
+                  size={46} textStyle={styles.initials} />
+                <View style={styles.flex}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.rowTitle}>{seller.name}</Text>
+                    {sellerProfile?.verified && (
+                      <Ionicons name="checkmark-circle-outline" size={17} color={COLORS.primary} />
+                    )}
                   </View>
-                  <Text style={styles.sellerMeta}>{seller.program} · {formatYearOfStudy(seller.year)}</Text>
+                  {!!study && <Text style={styles.rowDetail}>{study}</Text>}
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
               </PressableScale>
             ) : (
               <PressableScale
-                style={styles.sellerCard}
+                style={styles.row}
                 onPress={() => {
                   haptics.tap();
                   requireAccount('seller');
@@ -453,62 +353,53 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="Sign in to see the seller"
               >
-                <View style={styles.guestSellerIcon}>
-                  <Ionicons name="person-outline" size={20} color={COLORS.primary} />
-                </View>
-                <View style={styles.sellerInfo}>
-                  <Text style={styles.sellerName}>Sign in to see the seller</Text>
-                  <Text style={styles.sellerMeta}>Only verified Western students can sell on Axis</Text>
-                </View>
-                <Ionicons name="lock-closed-outline" size={16} color={COLORS.textMuted} />
+                {({ pressed }) => (
+                  <>
+                    <View style={styles.rowIcon}>
+                      <Ionicons name={pressed ? 'person' : 'person-outline'} size={22} color={COLORS.ink} />
+                    </View>
+                    <Text style={[styles.flex, styles.rowTitle]}>Sign in to see the seller</Text>
+                    <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
+                  </>
+                )}
               </PressableScale>
             )}
 
-            <View style={styles.divider} />
-
-            {/* Location — hidden entirely when the seller never set one, rather
-                than rendering a card with a blank address. */}
-            {!!listing.pickup && (
-              <View style={styles.locationCard}>
-                <View style={styles.locationIcon}>
-                  <Ionicons name="location" size={18} color={COLORS.primary} />
+            {!!listing.pickup?.trim() && (
+              <View style={styles.row}>
+                <View style={styles.rowIcon}>
+                  <Ionicons name="location-outline" size={22} color={COLORS.ink} />
                 </View>
-                <View>
-                  <Text style={styles.locationTitle}>Campus pickup</Text>
-                  <Text style={styles.locationAddress}>{listing.pickup}</Text>
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>{listing.pickup}</Text>
+                  <Text style={styles.rowDetail}>Campus pickup</Text>
                 </View>
               </View>
             )}
           </View>
-        </View>
-      </Animated.ScrollView>
+        </Animated.ScrollView>
+      </BlurTargetView>
 
-      {/* Scroll-driven top bar: the back/share/save controls float over the hero
-          at rest; a solid surface bar with a hairline border and the listing
-          title cross-fades in as the hero scrolls away. */}
-      <Animated.View
-        style={[styles.topBar, { paddingTop: insets.top + 4 }]}
-        pointerEvents="box-none"
-      >
-        <Animated.View style={[styles.topBarBg, { opacity: barBgOpacity }]} pointerEvents="none" />
-        <View style={styles.topBarRow}>
-          <PressableScale
-            style={styles.iconBtn}
-            onPress={() => navigation.goBack()}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            scaleTo={0.9}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+      <View style={[styles.topBar, { paddingTop: insets.top + 4 }]} pointerEvents="box-none">
+        <Animated.View pointerEvents="none" style={[styles.topBarBg, { opacity: barBgOpacity }]} />
+        {/* On a wide window the status bar also spans the white page margins. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={wide ? ['#FFFFFFAA', '#FFFFFFAA', '#FFFFFF00'] : ['#00000090', '#00000090', '#00000000']}
+          locations={[0, insets.top / (insets.top + 40), 1]}
+          style={[styles.statusShade, { height: insets.top + 40 }]}
+        />
+        <BlurView tint="light" intensity={28} style={styles.controls}
+          blurMethod="dimezisBlurViewSdk31Plus" blurTarget={contentRef}>
+          <View pointerEvents="none" style={styles.controlTint} />
+          <PressableScale style={styles.iconBtn} onPress={() => navigation.goBack()}
+            scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Go back">
+            <Ionicons name="chevron-back" size={23} color={COLORS.ink} />
           </PressableScale>
-          <Animated.Text
-            style={[styles.topBarTitle, { opacity: barTitleOpacity }]}
-            numberOfLines={1}
-          >
-            {listing.title}
-          </Animated.Text>
-          <View style={styles.topRight}>
+        </BlurView>
+        <BlurView tint="light" intensity={28} style={styles.controls}
+          blurMethod="dimezisBlurViewSdk31Plus" blurTarget={contentRef}>
+          <View pointerEvents="none" style={styles.controlTint} />
           <PressableScale
             style={styles.iconBtn}
             onPress={async () => {
@@ -516,36 +407,37 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
               try {
                 await Share.share({ message: shareMessage(listing) });
               } catch {
-                // Silently ignore — the user cancelling the share sheet isn't an error.
+                // The system share sheet can be dismissed without sharing.
               }
             }}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             scaleTo={0.9}
             accessibilityRole="button"
             accessibilityLabel="Share listing"
           >
-            <Ionicons name="share-outline" size={20} color={COLORS.text} />
+            {({ pressed }) => (
+              <Ionicons name={pressed ? 'share' : 'share-outline'} size={23} color={COLORS.ink} />
+            )}
           </PressableScale>
-          {/* Save/Report don't apply to your own listing — Share stays either way. */}
           {!isOwnListing && (
             <>
               <PressableScale
                 style={styles.iconBtn}
                 onPress={handleToggleSave}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel={saved ? 'Remove from saved' : 'Save listing'}
                 accessibilityState={{ selected: saved }}
               >
-                <AnimatedIconToggle
-                  active={saved}
-                  activeName="heart"
-                  inactiveName="heart-outline"
-                  activeColor={COLORS.like}
-                  inactiveColor={COLORS.text}
-                  size={20}
-                />
+                {({ pressed }) => (
+                  <AnimatedIconToggle
+                    active={saved}
+                    activeName="heart"
+                    inactiveName={pressed ? 'heart' : 'heart-outline'}
+                    activeColor={COLORS.like}
+                    inactiveColor={COLORS.ink}
+                    size={23}
+                  />
+                )}
               </PressableScale>
               <PressableScale
                 style={styles.iconBtn}
@@ -553,100 +445,73 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   haptics.tap();
                   if (requireAccount('report')) setReportVisible(true);
                 }}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Report or block"
               >
-                <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.text} />
+                <Ionicons name="ellipsis-horizontal" size={23} color={COLORS.ink} />
               </PressableScale>
             </>
           )}
-          </View>
-        </View>
-      </Animated.View>
+        </BlurView>
+      </View>
 
-      {/* Bottom Action Bar */}
-      {!isOwnListing && (
-        <View style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          {acceptsOffers(listing) && (
+      <View style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {isOwnListing ? (
+          <>
             <PressableScale
-              style={styles.offerBtn}
-              onPress={() => openChat(enquiryMessage(listing))}
-              scaleTo={0.97}
-              accessibilityRole="button"
-              accessibilityLabel="Make an offer by message"
-            >
-              <Text style={styles.offerText}>Make offer</Text>
-            </PressableScale>
-          )}
-          <PressableScale
-            style={styles.messageBtn}
-            scaleTo={0.97}
-            accessibilityRole="button"
-            accessibilityLabel="Message seller"
-            onPress={() => openChat()}
-          >
-            <Ionicons name="chatbubble-outline" size={17} color={COLORS.white} />
-            <Text style={styles.messageText}>Message</Text>
-          </PressableScale>
-        </View>
-      )}
-
-      {/* Owner Action Bar — replaces the buyer offer/message actions. Edit
-          carries the most visual weight (primary pill), Mark sold/Relist is
-          a neutral pill, and Delete is quiet danger text rather than a boxed
-          red button. */}
-      {isOwnListing && (
-        <View style={[styles.ownerActionBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <PressableScale
-            style={styles.ownerEditBtn}
-            scaleTo={0.96}
-            onPress={() => {
-              haptics.tap();
-              navigation.navigate('EditListing', { listingId: listing.id });
-            }}
-            accessibilityLabel="Edit listing"
-            accessibilityRole="button"
-          >
-            <Ionicons name="create-outline" size={17} color={COLORS.white} />
-            <Text style={styles.ownerEditText}>Edit</Text>
-          </PressableScale>
-          {listing.status === 'sold' ? (
-            <PressableScale
-              style={styles.ownerSecondaryBtn}
-              scaleTo={0.96}
-              onPress={handleRelist}
-              accessibilityLabel="Relist"
+              style={[styles.action, styles.primary]}
+              onPress={() => {
+                haptics.tap();
+                navigation.navigate('EditListing', { listingId: listing.id });
+              }}
+              accessibilityLabel="Edit listing"
               accessibilityRole="button"
             >
-              <Ionicons name="repeat-outline" size={17} color={COLORS.text} />
-              <Text style={styles.ownerSecondaryText}>Relist</Text>
+              <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Edit</Text>
             </PressableScale>
-          ) : (
             <PressableScale
-              style={styles.ownerSecondaryBtn}
-              scaleTo={0.96}
-              onPress={handleMarkSold}
-              accessibilityLabel="Mark as sold"
+              style={styles.action}
+              onPress={sold ? handleRelist : handleMarkSold}
+              accessibilityLabel={sold ? 'Relist' : 'Mark as sold'}
               accessibilityRole="button"
             >
-              <Ionicons name="checkmark-circle-outline" size={17} color={COLORS.westernGreen} />
-              <Text style={[styles.ownerSecondaryText, { color: COLORS.westernGreen }]}>Mark sold</Text>
+              <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>{sold ? 'Relist' : 'Mark sold'}</Text>
             </PressableScale>
-          )}
-          <PressableScale
-            style={styles.ownerDeleteBtn}
-            scaleTo={0.92}
-            onPress={handleDelete}
-            accessibilityLabel="Delete listing"
-            accessibilityRole="button"
-          >
-            <Ionicons name="trash-outline" size={16} color={COLORS.error} />
-            <Text style={styles.ownerDeleteText}>Delete</Text>
-          </PressableScale>
-        </View>
-      )}
+            <PressableScale
+              style={styles.iconBtn}
+              onPress={handleDelete}
+              accessibilityLabel="Delete listing"
+              accessibilityRole="button"
+            >
+              {({ pressed }) => (
+                <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={23} color={COLORS.error} />
+              )}
+            </PressableScale>
+          </>
+        ) : (
+          <>
+            {acceptsOffers(listing) && (
+              <PressableScale
+                style={styles.action}
+                onPress={() => openChat(enquiryMessage(listing))}
+                accessibilityRole="button"
+                accessibilityLabel="Make an offer by message"
+              >
+                <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>Make offer</Text>
+              </PressableScale>
+            )}
+            <PressableScale
+              style={[styles.action, styles.primary]}
+              accessibilityRole="button"
+              accessibilityLabel="Message seller"
+              onPress={() => openChat()}
+            >
+              <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Message</Text>
+            </PressableScale>
+          </>
+        )}
+      </View>
       {seller && (
         <ReportModal
           visible={reportVisible}
@@ -685,355 +550,60 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  gallery: { backgroundColor: COLORS.field, alignItems: 'center', justifyContent: 'center' },
+  counter: {
+    position: 'absolute', right: 16, bottom: 44, paddingVertical: 3, paddingHorizontal: 10,
+    borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)',
   },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  counterText: { color: COLORS.white, fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  sheet: {
+    zIndex: 1, marginTop: -SIZES.borderRadiusXl, minHeight: 384,
+    borderTopLeftRadius: SIZES.borderRadiusXl, borderTopRightRadius: SIZES.borderRadiusXl,
+    backgroundColor: COLORS.white, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 34,
   },
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-  },
-  topBarBg: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.divider,
-  },
-  topBarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  topBarTitle: {
-    flex: 1,
-    marginHorizontal: 10,
-    textAlign: 'center',
-    fontSize: 16,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-  },
-  topRight: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scroll: {
-    paddingBottom: 20,
-  },
-  heroWrap: {
-    // Don't clip the pull-to-zoom scale.
-    overflow: 'visible',
-  },
-  belowHero: {
-    // Opaque so the parallax lag never shows through as the sheet slides up.
-    backgroundColor: COLORS.white,
-  },
-  imagePlaceholder: {
-    width: '100%',
-    height: 260,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.1)',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: COLORS.stepInactive,
-  },
-  dotActive: {
-    backgroundColor: COLORS.primary,
-    width: 18,
-  },
-  content: {
-    paddingHorizontal: 20,
-    marginTop: 16,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 8,
-  },
-  price: {
-    fontSize: 28,
-    fontFamily: FONTS.extraBold,
-    color: COLORS.text,
-    fontVariant: ['tabular-nums'],
-  },
-  priceBadge: {
-    backgroundColor: COLORS.successSoft,
-    borderRadius: SIZES.borderRadiusSm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  priceBadgeText: {
-    fontSize: 12,
-    color: COLORS.success,
-    fontFamily: FONTS.semibold,
-  },
-  conditionBadge: {
-    backgroundColor: COLORS.primaryTint,
-    borderRadius: SIZES.borderRadiusSm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  conditionText: {
-    fontSize: 12,
-    color: COLORS.primary,
-    fontFamily: FONTS.semibold,
-  },
+  ownerBanner: { marginBottom: 16 },
+  price: { fontFamily: FONTS.bold, fontSize: 29, lineHeight: 34, letterSpacing: -0.58, color: COLORS.ink },
   title: {
-    fontSize: 20,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-    lineHeight: 28,
+    fontFamily: FONTS.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.4, color: COLORS.ink, marginTop: 3,
   },
-  meta: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    marginBottom: 4,
+  meta: { marginTop: 4, marginBottom: 16, fontSize: 15, lineHeight: 20, color: COLORS.inkSecondary },
+  description: { fontSize: 16, lineHeight: 23, color: COLORS.ink, marginBottom: 18 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 13,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
-  divider: {
-    height: 1,
-    backgroundColor: COLORS.divider,
-    marginVertical: 16,
+  rowIcon: {
+    height: 46, width: 46, borderRadius: 23, backgroundColor: COLORS.field,
+    justifyContent: 'center', alignItems: 'center',
   },
-  description: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    lineHeight: 22,
+  sellerLoading: { opacity: 0.65 },
+  initials: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.primary },
+  flex: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rowTitle: { flexShrink: 1, color: COLORS.ink, fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  rowDetail: { color: COLORS.inkSecondary, fontSize: 14, lineHeight: 20 },
+  topBar: {
+    position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingBottom: 8,
+    flexDirection: 'row', justifyContent: 'space-between',
   },
-  sellerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    padding: 14,
+  topBarBg: { ...StyleSheet.absoluteFill, backgroundColor: COLORS.white },
+  statusShade: { position: 'absolute', top: 0, left: 0, right: 0 },
+  controls: {
+    flexDirection: 'row', overflow: 'hidden', borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.7)',
   },
-  sellerCardLoading: {
-    opacity: 0.6,
-  },
-  // Same footprint as the 44pt seller avatar it stands in for.
-  guestSellerIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sellerInitials: {
-    color: COLORS.white,
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  sellerInfo: {
-    flex: 1,
-  },
-  sellerNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 3,
-  },
-  sellerName: {
-    fontSize: 15,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-  },
-  sellerVerified: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  onlineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  sellerMeta: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-  locationCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: 16,
-    padding: 14,
-  },
-  locationIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  locationTitle: {
-    fontSize: 14,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-    marginBottom: 2,
-  },
-  locationAddress: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
+  controlTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.66)' },
+  iconBtn: { width: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   actionBar: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-    backgroundColor: COLORS.white,
-    ...SHADOWS.floating,
+    flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, backgroundColor: COLORS.white,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
-  offerBtn: {
-    flex: 1,
-    height: 50,
-    borderRadius: SIZES.borderRadius,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  action: {
+    flex: 1, minHeight: 50, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.field,
   },
-  offerText: {
-    color: COLORS.primary,
-    fontSize: 15,
-    fontFamily: FONTS.semibold,
-  },
-  messageBtn: {
-    flex: 1,
-    height: 50,
-    borderRadius: SIZES.borderRadius,
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    ...SHADOWS.brand,
-  },
-  messageText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontFamily: FONTS.semibold,
-  },
-  ownerBannerWrap: {
-    paddingHorizontal: 20,
-    marginTop: 12,
-  },
-  ownerBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: COLORS.surfaceAlt,
-    borderRadius: SIZES.borderRadiusLg,
-    padding: 14,
-  },
-  ownerBannerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ownerBannerInfo: {
-    flex: 1,
-  },
-  ownerBannerTitle: {
-    fontSize: 14,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-    marginBottom: 2,
-  },
-  ownerBannerCaption: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-  ownerActionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-    backgroundColor: COLORS.white,
-    ...SHADOWS.floating,
-  },
-  ownerEditBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 50,
-    borderRadius: 999,
-    backgroundColor: COLORS.primary,
-    ...SHADOWS.brand,
-  },
-  ownerEditText: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.white,
-  },
-  ownerSecondaryBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 50,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    backgroundColor: COLORS.white,
-  },
-  ownerSecondaryText: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-  },
-  ownerDeleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    height: 50,
-    paddingHorizontal: 4,
-  },
-  ownerDeleteText: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.error,
-  },
+  actionText: { fontSize: 16, fontWeight: '600', color: COLORS.ink, textAlign: 'center' },
+  primary: { backgroundColor: COLORS.primary },
+  primaryText: { color: COLORS.white },
 });
