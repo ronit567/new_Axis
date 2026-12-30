@@ -34,7 +34,7 @@ import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useProfile } from '../hooks/useProfile';
 import { formatClockTime } from '../lib/timeAgo';
-import { formatAmount } from '../lib/formatPrice';
+import { formatPrice } from '../lib/formatPrice';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 
@@ -66,6 +66,8 @@ export default function ChatScreen({ navigation, route }: Props) {
     partner,
     listingTitle,
     listingPrice,
+    listingIsTrade,
+    listingIsFree,
     listingThumbUrl,
     draftMessage,
     draftNonce,
@@ -340,8 +342,10 @@ export default function ChatScreen({ navigation, route }: Props) {
             <Text style={styles.listingTitle}>{listingTitle}</Text>
             {/* Chat is handed a bare number, not the Free/Trade flags, and those
                 listings are stored at 0 — so only a real price is printed. */}
-            {listingPrice != null && listingPrice > 0 && (
-              <Text style={styles.listingPrice}>{formatAmount(listingPrice)}</Text>
+            {listingPrice != null && (
+              <Text style={styles.listingPrice}>
+                {formatPrice({ price: listingPrice, isFree: listingIsFree, isTrade: listingIsTrade })}
+              </Text>
             )}
           </View>
           {canViewListing && (

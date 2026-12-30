@@ -119,6 +119,8 @@ export default function NotificationsScreen({ navigation }: Props) {
         partner: item.actor,
         listingTitle: item.listingTitle ?? undefined,
         listingPrice: item.listingPrice ?? undefined,
+        listingIsFree: item.listingIsFree,
+        listingIsTrade: item.listingIsTrade,
       });
     } else if (item.type === 'listing_saved' && item.listingId) {
       navigation.navigate('ListingDetail', { listingId: item.listingId });

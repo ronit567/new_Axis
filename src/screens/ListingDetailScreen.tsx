@@ -230,6 +230,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
       partner: sellerToContact(seller),
       listingTitle: listing.title,
       listingPrice: listing.price,
+      listingIsFree: listing.isFree,
+      listingIsTrade: listing.isTrade,
       listingThumbUrl: listing.thumbUrls[0],
       draftMessage,
       // Fresh each tap so re-targeting an already-mounted Chat re-seeds the

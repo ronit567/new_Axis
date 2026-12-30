@@ -347,6 +347,14 @@ describe('sellerToContact', () => {
 });
 
 describe('toConversation', () => {
+  it('carries trade into the chat preview', () => {
+    const conversation = toConversation({
+      partner: sellerRow, listing: { ...listingRow, is_trade: true },
+      lastMessage: messageRow, unreadCount: 0, currentUserId: 'me',
+    });
+    expect(conversation.listingIsTrade).toBe(true);
+  });
+
   it('marks a conversation Selling when the joined listing belongs to the current user', () => {
     const conversation = toConversation({
       partner: sellerRow,

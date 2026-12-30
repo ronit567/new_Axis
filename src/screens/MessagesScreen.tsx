@@ -169,6 +169,8 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
           partner: item.partner,
           listingTitle: item.listingTitle ?? undefined,
           listingPrice: item.listingPrice ?? undefined,
+          listingIsFree: item.listingIsFree,
+          listingIsTrade: item.listingIsTrade,
           listingThumbUrl: item.listingThumbUrl ?? undefined,
         })
       }

@@ -228,9 +228,9 @@ export function toMessage(row: MessageRow): Message {
 // want the URL arrays — see LISTING_THUMB_COLUMNS below — but still not the
 // description.)
 export type ContactRow = Pick<ProfileRow, 'id' | 'name' | 'initials' | 'avatar_color' | 'avatar_url'>;
-export type ListingSummaryRow = Pick<ListingRow, 'id' | 'title' | 'price' | 'seller_id'>;
+export type ListingSummaryRow = Pick<ListingRow, 'id' | 'title' | 'price' | 'seller_id' | 'is_free' | 'is_trade'>;
 export const CONTACT_COLUMNS = 'id, name, initials, avatar_color, avatar_url';
-export const LISTING_SUMMARY_COLUMNS = 'id, title, price, seller_id';
+export const LISTING_SUMMARY_COLUMNS = 'id, title, price, seller_id, is_free, is_trade';
 
 // The inbox needs one thing the notifications list does not: since 0051 made
 // the listing the subject of each thread, every row renders that listing's
@@ -302,6 +302,8 @@ export function toConversation(parts: ConversationParts): Conversation {
     listingId: lastMessage.listing_id,
     listingTitle: listing?.title ?? null,
     listingPrice: listing?.price ?? null,
+    listingIsFree: listing?.is_free,
+    listingIsTrade: listing?.is_trade,
     listingThumbUrl: listing ? listingThumbUrl(listing) : null,
     // Seeded from the id on the message, not the joined row: an RLS-hidden or
     // deleted listing still gets its own stable placeholder colour, so two
@@ -350,6 +352,8 @@ export function toNotification(parts: NotificationParts): Notification {
     listingId: row.listing_id,
     listingTitle: title,
     listingPrice: listing?.price ?? null,
+    listingIsFree: listing?.is_free,
+    listingIsTrade: listing?.is_trade,
     message,
     timeAgo: timeAgo(row.created_at),
     createdAt: row.created_at,

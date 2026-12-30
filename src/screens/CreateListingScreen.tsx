@@ -33,13 +33,13 @@ export default function CreateListingScreen({ navigation }: Props) {
   const createListing = useCreateListing();
 
   const handlePost = async () => {
-    if (!form.canPost || createListing.isPending) return;
+    if (form.parsedPrice == null || !form.canPost || createListing.isPending) return;
     haptics.impact();
     try {
       await createListing.mutateAsync({
         title: form.title.trim(),
         description: form.description.trim(),
-        price: form.isFree ? 0 : parseFloat(form.price) || 0,
+        price: form.parsedPrice,
         is_free: form.isFree,
         is_trade: form.isTrade,
         condition: form.condition as 'Like new' | 'Good' | 'Fair',
