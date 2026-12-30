@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { fieldStyles } from './fieldStyles';
@@ -15,12 +15,11 @@ type Props = {
   editing?: boolean;
   locked?: boolean;
   onLockedPress?: () => void;
-  children?: ReactNode;
 };
 
 type Field = 'title' | 'price' | 'description';
 
-export default function ListingFields({ form, posting = false, editing, locked, onLockedPress, children }: Props) {
+export default function ListingFields({ form, posting = false, editing, locked, onLockedPress }: Props) {
   const price = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
   const reduced = useReducedMotion();
@@ -125,7 +124,6 @@ export default function ListingFields({ form, posting = false, editing, locked, 
         <DescriptionField editable={!posting} value={form.description} onChange={form.setDescription}
           {...focusEvents('description')} />
       </View>
-      {children}
     </ScrollView>
   );
 }

@@ -385,9 +385,9 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
         {/* On a wide window the status bar also spans the white page margins. */}
         <LinearGradient
           pointerEvents="none"
-          colors={wide ? ['#FFFFFFAA', '#FFFFFFAA', '#FFFFFF00'] : ['#00000090', '#00000090', '#00000000']}
-          locations={[0, insets.top / (insets.top + 40), 1]}
-          style={[styles.statusShade, { height: insets.top + 40 }]}
+          colors={wide ? ['#FFFFFFAA', '#FFFFFF80', '#FFFFFF00'] : ['#00000073', '#0000004D', '#00000000']}
+          locations={[0, 0.45, 1]}
+          style={[styles.statusShade, { height: insets.top + 76 }]}
         />
         <BlurView tint="light" intensity={28} style={styles.controls}
           blurMethod="dimezisBlurViewSdk31Plus" blurTarget={contentRef}>

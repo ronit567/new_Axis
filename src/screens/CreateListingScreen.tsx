@@ -17,6 +17,7 @@ import { RootStackParamList } from '../types';
 import PrimaryButton from '../components/PrimaryButton';
 import HeaderIconButton from '../components/layout/HeaderIconButton';
 import ListingFields from '../components/listing/ListingFields';
+import { fieldStyles } from '../components/listing/fieldStyles';
 import PhotoCropModal from '../components/listing/PhotoCropModal';
 import { useDraftForm, useListingDraft, type LoadedDraft } from '../hooks/useListingDraft';
 import ErrorState from '../components/ErrorState';
@@ -101,7 +102,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ListingFields form={form} posting={posting} />
-      <View style={styles.footer}>
+      <View style={fieldStyles.footer}>
         {error && <Text style={styles.error}>Draft not saved. {error}</Text>}
         <PrimaryButton
           title="Post listing"
@@ -122,12 +123,5 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
 
 const styles = StyleSheet.create({
   form: { flex: 1 },
-  footer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    backgroundColor: COLORS.white,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.separator,
-  },
   error: { color: COLORS.error, marginBottom: 8 },
 });

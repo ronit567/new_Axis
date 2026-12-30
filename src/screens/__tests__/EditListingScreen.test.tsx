@@ -56,7 +56,7 @@ it('keeps the edited description when a background refresh fails', () => {
 it('asks before discarding changes', () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const { view, nav } = open();
-  fireEvent.press(view.getByLabelText('Go back'));
+  fireEvent.press(view.getByLabelText('Close'));
   expect(nav.getCurrentRoute()?.name).toBe('EditListing');
   const discard = alert.mock.calls[0][2]?.find(button => button.text === 'Discard');
   act(() => discard?.onPress?.());

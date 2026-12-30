@@ -12,4 +12,11 @@ export const fieldStyles = StyleSheet.create({
     fontSize: 17,
     color: COLORS.ink,
   },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: COLORS.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.separator,
+  },
 });

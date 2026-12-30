@@ -18,6 +18,8 @@ import { Listing, ListingEditRequest, RootStackParamList } from '../types';
 import ErrorState from '../components/ErrorState';
 import PrimaryButton from '../components/PrimaryButton';
 import ListingFields from '../components/listing/ListingFields';
+import { fieldStyles } from '../components/listing/fieldStyles';
+import HeaderIconButton from '../components/layout/HeaderIconButton';
 import { useListingForm, DEFAULT_CONDITION } from '../components/listing/useListingForm';
 import { haptics } from '../lib/haptics';
 import { useEditClose } from '../hooks/useListingDraft';
@@ -238,9 +240,12 @@ function EditListingForm({
   return (
     <Screen background="surface" edges={['top', 'bottom']}>
       <ScreenHeader
+        variant="large"
         title="Edit listing"
-        onBack={() => navigation.goBack()}
-        bordered
+        trailing={
+          <HeaderIconButton plain icon="close" size={26} color={COLORS.ink}
+            accessibilityLabel="Close" onPress={() => navigation.goBack()} />
+        }
       />
 
       {pendingRequest && (
@@ -263,14 +268,15 @@ function EditListingForm({
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ListingFields form={form} editing locked={scamLocked} onLockedPress={handleLockedPress}>
+        <ListingFields form={form} editing locked={scamLocked} onLockedPress={handleLockedPress} />
+        <View style={fieldStyles.footer}>
           <PrimaryButton
             title={saving ? 'Saving…' : 'Save changes'}
             onPress={handleSave}
             disabled={!canSave}
             loading={saving}
           />
-        </ListingFields>
+        </View>
       </KeyboardAvoidingView>
     </Screen>
   );
