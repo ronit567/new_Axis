@@ -3,6 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-crypto', () => ({ getRandomBytes: (n: number) => new Uint8Array(n) }));
+// Phones have a WebSocket; Node only has one from version 22. The client looks
+// for it when it is created, and this test never opens a connection.
+global.WebSocket ??= jest.fn() as unknown as typeof WebSocket;
 let mockLocked = false;
 jest.mock('expo-secure-store', () => {
   const data = new Map<string, string>();
