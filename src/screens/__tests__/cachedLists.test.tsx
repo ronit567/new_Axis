@@ -1,6 +1,6 @@
 // A background refresh that fails leaves usable data and isError together.
 // None of these screens should throw that data, or what was typed, away.
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import ManageListingsScreen from '../../screens/ManageListingsScreen';
@@ -18,7 +18,7 @@ const mockIdle = { mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false }
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' }, signOut: jest.fn() }) }));
 jest.mock('../../hooks/useListings', () => ({
-  useMyListings: () => ({ ...mockError, data: [mockMine] }),
+  useMyListings: () => ({ ...mockError, data: [mockMine, { ...mockMine, id: 's', title: 'Lamp', status: 'sold', soldFor: 12 }] }),
   useMarkListingSold: () => mockIdle, useDeleteListing: () => mockIdle, useRelistListing: () => mockIdle,
 }));
 jest.mock('../../hooks/useProfile', () => ({ useCurrentProfile: () => ({ isLoading: false, isError: false, refetch: jest.fn(), data: {
@@ -61,4 +61,24 @@ it('keeps saved listings visible after a failed refresh', () => {
 it('keeps blocked users visible after a failed refresh', () => {
   const view = render(show(<BlockedUsersScreen navigation={navigation} route={{} as never} />));
   expect(view.queryByText('Alex')).toBeTruthy();
+});
+
+it('switches inventory with one count per tab and keeps actions on the selected listing', () => {
+  const navigate = jest.fn();
+  const view = render(show(<ManageListingsScreen navigation={{ navigate } as never} route={{} as never} />));
+  expect(view.getByText('Active  1')).toBeOnTheScreen();
+  expect(view.getByRole('button', { name: 'Active  1', selected: true })).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Edit Oak desk'));
+  expect(navigate).toHaveBeenCalledWith('EditListing', { listingId: 'l' });
+  fireEvent.press(view.getByLabelText('Mark Oak desk as sold'));
+  expect(mockIdle.mutate).toHaveBeenLastCalledWith('l', expect.anything());
+  fireEvent.press(view.getByLabelText('Sold  1'));
+  expect(view.getByRole('button', { name: 'Sold  1', selected: true })).toBeOnTheScreen();
+  expect(view.queryByText('Oak desk')).toBeNull();
+  expect(view.getByText('$12')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Relist Lamp'));
+  expect(mockIdle.mutate).toHaveBeenLastCalledWith('s', expect.anything());
+  expect(view.getByLabelText('Delete Lamp')).toBeOnTheScreen();
+  fireEvent.press(view.getByLabelText('Create new listing'));
+  expect(navigate).toHaveBeenLastCalledWith('CreateListing');
 });
