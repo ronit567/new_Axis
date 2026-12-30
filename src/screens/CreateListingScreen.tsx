@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -22,7 +23,9 @@ import ConditionSelector from '../components/listing/ConditionSelector';
 import DescriptionField from '../components/listing/DescriptionField';
 import PriceToggles from '../components/listing/PriceToggles';
 import PickupPicker from '../components/listing/PickupPicker';
-import { useListingForm, MAX_PHOTOS } from '../components/listing/useListingForm';
+import { useDraftForm, useListingDraft, type LoadedDraft } from '../hooks/useListingDraft';
+import ErrorState from '../components/ErrorState';
+import { MAX_PHOTOS } from '../components/listing/useListingForm';
 import { haptics } from '../lib/haptics';
 import { useCreateListing } from '../hooks/useListings';
 import ScreenHeader from '../components/layout/ScreenHeader';
@@ -30,14 +33,43 @@ import ScreenHeader from '../components/layout/ScreenHeader';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateListing'>;
 
 export default function CreateListingScreen({ navigation }: Props) {
-  const form = useListingForm();
+  const { draft, error, retry } = useListingDraft();
+  if (!draft) return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <ScreenHeader
+        title="New listing"
+        onBack={() => navigation.goBack()}
+        backIcon="close"
+        backAccessibilityLabel="Close"
+        bordered
+      />
+      {error ? <ErrorState message={error} onRetry={retry} /> : <ActivityIndicator />}
+    </SafeAreaView>
+  );
+  return <CreateForm key={draft.id} navigation={navigation} draft={draft} reload={retry} />;
+}
+
+function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
+  const { form, busy, done, fields, error, edited } = useDraftForm(draft);
   const createListing = useCreateListing();
 
   const handlePost = async () => {
-    if (form.parsedPrice == null || !form.canPost || createListing.isPending) return;
+    if (form.parsedPrice == null || !form.canPost || busy.current) return;
+    busy.current = true;
     haptics.impact();
     try {
+      if (await draft.alreadyPosted()) {
+        await draft.startFresh(edited ? fields : undefined);
+        done.current = true;
+        reload();
+        Alert.alert('Already posted', edited
+          ? 'Your earlier listing is live. Check this new draft before posting it separately.'
+          : 'Your earlier listing is live. You can edit it in My listings.');
+        return;
+      }
+      const photos = await draft.save(fields);
       await createListing.mutateAsync({
+        listingId: draft.id,
         title: form.title.trim(),
         description: form.description.trim(),
         price: form.parsedPrice,
@@ -46,17 +78,18 @@ export default function CreateListingScreen({ navigation }: Props) {
         condition: form.condition as 'Like new' | 'Good' | 'Fair',
         category: form.category,
         pickup: form.pickup.trim(),
-        // Every photo on this screen is freshly picked (isLocal), never a
-        // prefilled remote one — strip down to the plain LocalPhoto shape
-        // useCreateListing expects.
-        photos: form.photos.map(p => ({ uri: p.uri, mimeType: p.mimeType })),
+        photos,
       });
+      await draft.clear();
+      done.current = true;
       navigation.goBack();
     } catch (error) {
       Alert.alert(
         "Couldn't post listing",
         errorMessage(error, 'Something went wrong. Please try again.'),
       );
+    } finally {
+      if (!done.current) busy.current = false;
     }
   };
 
@@ -76,6 +109,7 @@ export default function CreateListingScreen({ navigation }: Props) {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          pointerEvents={createListing.isPending ? 'none' : 'auto'}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -142,6 +176,7 @@ export default function CreateListingScreen({ navigation }: Props) {
       />
 
       <View style={styles.footer}>
+        {error && <Text style={{ color: COLORS.error }}>Draft not saved. {error}</Text>}
         <PressableScale
           style={[styles.postBtn, !form.canPost ? styles.postBtnDisabled : null]}
           onPress={handlePost}

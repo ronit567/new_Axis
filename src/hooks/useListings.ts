@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import * as Crypto from 'expo-crypto'
+import { uploadRecord } from '../repositories/ListingDraft'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -151,6 +151,7 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
 // local picker photos — uploadListingImages produces the real URLs during the
 // mutation.
 export type CreateListingFormInput = Omit<CreateListingInput, 'image_urls' | 'thumb_urls'> & {
+  listingId: string
   photos: LocalPhoto[]
 }
 
@@ -159,28 +160,46 @@ export function useCreateListing() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['createListing'],
-    mutationFn: async ({ photos, ...fields }: CreateListingFormInput) => {
+    mutationFn: async ({ listingId, photos, ...fields }: CreateListingFormInput) => {
       if (!user) throw new Error('Not signed in')
+      const record = uploadRecord(user.id, listingId)
+      const previous = await record.read()
+      let found = previous ? await ListingRepository.findOwned(user.id, listingId) : null
 
-      // Generated up front so photos can upload to their final
-      // {seller_id}/{listing_id}/... path before the listing row exists.
-      const listingId = Crypto.randomUUID()
-      const { urls, thumbUrls, paths } =
-        photos.length > 0
-          ? await StorageRepository.uploadListingImages(user.id, listingId, photos)
-          : { urls: [], thumbUrls: [], paths: [] }
-
-      try {
-        return await ListingRepository.create(user.id, listingId, {
-          ...fields,
-          image_urls: urls,
-          thumb_urls: thumbUrls,
-        })
-      } catch (error) {
-        // The row never got created — don't leave the uploaded photos orphaned.
-        await StorageRepository.deleteListingImages(paths)
-        throw error
+      // Unique batches also work after interruption in the middle of an upload.
+      const sources = photos.map(photo => photo.uri)
+      let upload = previous
+      if (!upload || JSON.stringify(upload.sources) !== JSON.stringify(sources)) {
+        const images = await StorageRepository.uploadListingImageAdditions(user.id, listingId, photos)
+        upload = { ...images, sources }
+        await record.write(upload)
       }
+      const requested = { ...fields, image_urls: upload.urls, thumb_urls: upload.thumbUrls }
+      if (!found) {
+        try {
+          return await ListingRepository.create(user.id, listingId, requested)
+        } catch (error) {
+          // A timeout can happen after commit. Keep the manifest if the read fails too.
+          found = await ListingRepository.findOwned(user.id, listingId).catch(() => null)
+          if (!found) throw error
+        }
+      }
+
+      // The draft may have changed between the original post and this retry.
+      const patch: Partial<CreateListingInput> = {}
+      for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+        if (found[key] !== fields[key]) Object.assign(patch, { [key]: fields[key] })
+      }
+      if (JSON.stringify(found.image_urls) !== JSON.stringify(upload.urls) ||
+          JSON.stringify(found.thumb_urls) !== JSON.stringify(upload.thumbUrls)) {
+        patch.image_urls = upload.urls
+        patch.thumb_urls = upload.thumbUrls
+      }
+      if (Object.keys(patch).length) {
+        await ListingRepository.updateListing(listingId, user.id, patch,
+          [...found.image_urls, ...(found.thumb_urls ?? [])])
+      }
+      return { ...found, ...patch }
     },
     // The poster's own feed and search never show their own listings (see
     // invalidateAfterListingMutation), so only their manage list and their own

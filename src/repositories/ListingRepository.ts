@@ -1,4 +1,5 @@
 import { asError } from '../lib/errors'
+import { StorageRepository } from './StorageRepository'
 import { supabase } from '../lib/supabase'
 import { GUEST_LISTING_COLUMNS, toListing, toMyListing, type GuestListingRow } from './mappers'
 import { Listing, ListingCondition, MyListing } from '../types'
@@ -210,7 +211,7 @@ export const ListingRepository = {
   // AX-302/AX-401: listingId is caller-generated (see useCreateListing) so images
   // can be uploaded to their final path *before* this insert runs — this call only
   // ever persists image_urls that are already live in storage.
-  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<Listing> {
+  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<ListingRow> {
     const { data: row, error } = await supabase
       .from('listings')
       .insert({ id: listingId, seller_id: sellerId, ...data })
@@ -218,15 +219,14 @@ export const ListingRepository = {
       .single()
     if (error) throw asError(error)
 
-    const { data: sellerRow, error: sellerError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', sellerId)
-      .single()
-    if (sellerError) throw sellerError
+    return row
+  },
 
-    // A listing can't already be saved by anyone the instant it's created.
-    return toListing(row, sellerRow, false)
+  async findOwned(sellerId: string, listingId: string): Promise<ListingRow | null> {
+    const { data, error } = await supabase.from('listings').select('*')
+      .eq('id', listingId).eq('seller_id', sellerId).maybeSingle()
+    if (error) throw asError(error)
+    return data
   },
   // ManageListingsScreen's own-listings view (all statuses, not just active).
   async getBySeller(sellerId: string): Promise<MyListing[]> {
@@ -434,13 +434,37 @@ export const ListingRepository = {
     listingId: string,
     sellerId: string,
     patch: Partial<UpdateListingInput>,
+    previousPhotos?: string[],
   ): Promise<void> {
-    const { error } = await supabase
-      .from('listings')
-      .update(patch)
-      .eq('id', listingId)
-      .eq('seller_id', sellerId)
+    const update = supabase.from('listings').update(patch)
+      .eq('id', listingId).eq('seller_id', sellerId)
+    if (!patch.image_urls || !previousPhotos) {
+      const { error } = await update
+      if (error) throw asError(error)
+      return
+    }
+    const { data, error } = await update.select('image_urls, thumb_urls').single()
     if (error) throw asError(error)
+    const prefix = `${sellerId}/${listingId}/`
+    const paths = (urls: string[]) => urls.flatMap(url => {
+      const path = url.split('/storage/v1/object/public/listing-images/')[1]?.split(/[?#]/)[0]
+      return path?.startsWith(prefix) && /^[\w-]+\.jpg$/.test(path.slice(prefix.length)) ? [path] : []
+    })
+    const kept = new Set(paths([...data.image_urls, ...(data.thumb_urls ?? [])]))
+    const removed = [...new Set(paths(previousPhotos))].filter(path => !kept.has(path))
+    if (!removed.length) return
+
+    // Older clients can still have a proposal referencing the previous photos.
+    const pending = await supabase.from('listing_edit_requests')
+      .select('proposed_image_urls, proposed_thumb_urls')
+      .eq('listing_id', listingId).eq('requester_id', sellerId).eq('status', 'pending')
+    if (pending.error || !pending.data) return
+    for (const row of pending.data) {
+      const urls = [...(row.proposed_image_urls ?? []), ...(row.proposed_thumb_urls ?? [])]
+      for (const path of paths(urls)) kept.add(path)
+    }
+    const unused = removed.filter(path => !kept.has(path))
+    if (unused.length) await StorageRepository.deleteListingImages(unused)
   },
   // 0021: UX-only client check — is the caller's listing already engaged
   // (saved or messaged about by someone else)? Determines whether

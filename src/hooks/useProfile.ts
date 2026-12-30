@@ -5,18 +5,14 @@ import {
 } from '../repositories/ProfileRepository'
 import { LocalPhoto, StorageRepository } from '../repositories/StorageRepository'
 import { signOut, useAuth } from '../context/AuthContext'
+import { DisplayError } from '../lib/errors'
 import { queryKeys } from './queryKeys'
 
-// UpsertProfileInput plus a photo change. Storage work happens inside the
-// mutation (same shape as useCreateListing's photos handling) so a screen never
-// orchestrates storage itself:
-//   - photo present -> upload first, then persist the object path with the rest
-//     of the profile;
-//   - removePhoto   -> delete the stored files first, then clear the path.
-// `photo` wins if both are set, since picking a new one supersedes a removal.
+// Keep the previous object until the profile write is confirmed.
 export type UpsertProfileVars = UpsertProfileInput & {
   photo?: LocalPhoto | null
   removePhoto?: boolean
+  previousAvatar?: string | null
 }
 
 export function useProfile(userId: string) {
@@ -42,19 +38,22 @@ export function useUpsertProfile() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['upsertProfile'],
-    mutationFn: async ({ photo, removePhoto, ...input }: UpsertProfileVars) => {
+    mutationFn: async ({ photo, removePhoto, previousAvatar, ...input }: UpsertProfileVars) => {
       if (!user) throw new Error('Not signed in')
       if (photo) {
         input.avatar_url = await StorageRepository.uploadAvatar(user.id, photo)
       } else if (removePhoto) {
-        // Files first, then the path. If the delete fails nothing has changed
-        // and the user can retry. If the upsert fails after it, the profile
-        // points at a missing object, which Avatar already renders as
-        // initials — so the photo is never shown after being deleted.
-        await StorageRepository.removeAvatar(user.id)
         input.avatar_url = null
       }
-      return ProfileRepository.upsert(user.id, input)
+      const profile = await ProfileRepository.upsert(user.id, input)
+      if ((photo || removePhoto) && previousAvatar && previousAvatar !== input.avatar_url) {
+        try {
+          await StorageRepository.removeAvatar(user.id, previousAvatar)
+        } catch {
+          if (!photo) throw new DisplayError('Your profile was saved. Tap Save again to finish removing the photo.')
+        }
+      }
+      return profile
     },
     onSuccess: profile => {
       // Set the cache directly (not just invalidate) so RootNavigator's

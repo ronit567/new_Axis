@@ -98,6 +98,7 @@ export type UpdateListingMutationInput = {
   // image_urls key unless photos actually changed. Low-risk-only saves
   // (price/description/is_free/is_trade) omit it entirely.
   patch: Partial<UpdateListingInput>
+  previousPhotos?: string[]
 }
 
 // EditListingScreen's Save action for the direct-update path: either a
@@ -112,10 +113,10 @@ export function useUpdateListing() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['updateListing'],
-    mutationFn: async ({ listingId, patch }: UpdateListingMutationInput) => {
+    mutationFn: async ({ listingId, patch, previousPhotos }: UpdateListingMutationInput) => {
       if (!user) throw new Error('Not signed in')
 
-      await ListingRepository.updateListing(listingId, user.id, patch)
+      await ListingRepository.updateListing(listingId, user.id, patch, previousPhotos)
     },
     onSuccess: (_data, { listingId }) => {
       if (!user) return

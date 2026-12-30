@@ -233,8 +233,7 @@ export const StorageRepository = {
   // Path convention (0014_storage_buckets.sql): {user_id}/{filename}. The
   // filename is timestamped rather than fixed ("avatar.jpg") on purpose: the
   // stored value changes on every replacement, so expo-image's cache can never
-  // serve a stale photo for the old one. Older files under the prefix are
-  // removed best-effort after the new upload succeeds.
+  // serve a stale photo for the old one.
   //
   // Returns the object PATH, not a URL (0039). The avatars bucket is private, so
   // there is no durable URL to persist — a signed URL expires. profiles.avatar_url
@@ -258,48 +257,12 @@ export const StorageRepository = {
       throw new DisplayError(`Couldn't upload your photo: ${reason}`)
     }
 
-    // Sweep older avatars so the bucket holds one file per user. Best-effort,
-    // same reasoning as deleteListingImages: an orphaned old avatar is a
-    // lesser problem than failing the whole change after the upload worked.
-    const newName = path.split('/').pop()
-    await supabase.storage
-      .from(AVATARS_BUCKET)
-      .list(userId)
-      .then(({ data }) => {
-        const stale = (data ?? [])
-          .filter(file => file.name !== newName)
-          .map(file => `${userId}/${file.name}`)
-        return stale.length > 0
-          ? supabase.storage.from(AVATARS_BUCKET).remove(stale)
-          : undefined
-      })
-      .catch(() => undefined)
-
     return path
   },
 
-  // Delete every avatar object the user has. Used when they remove their
-  // photo, so unlike the sweep above it is NOT best-effort: it throws on
-  // failure, and the caller only clears profiles.avatar_url once this has
-  // succeeded.
-  //
-  // The strictness is about privacy rather than tidiness. 0039 lets any
-  // signed-in user read the avatars bucket, list() included, so a file left
-  // behind stays discoverable even after the profile stops pointing at it —
-  // and a user who taps "Remove photo" is asking for the photo to be gone,
-  // not merely hidden. Deleting first means a reported success is true.
-  async removeAvatar(userId: string): Promise<void> {
-    const { data, error: listError } = await supabase.storage.from(AVATARS_BUCKET).list(userId)
-    if (listError) {
-      throw new Error(`Couldn't remove your photo: ${listError.message}`)
-    }
-
-    const paths = (data ?? []).map(file => `${userId}/${file.name}`)
-    if (paths.length === 0) return
-
-    const { error } = await supabase.storage.from(AVATARS_BUCKET).remove(paths)
-    if (error) {
-      throw new Error(`Couldn't remove your photo: ${error.message}`)
-    }
+  async removeAvatar(userId: string, path: string): Promise<void> {
+    if (!path.startsWith(userId + '/') || !/^[\w.-]+\.jpg$/.test(path.slice(userId.length + 1))) return
+    const { error } = await supabase.storage.from(AVATARS_BUCKET).remove([path])
+    if (error) throw error
   },
 }

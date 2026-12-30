@@ -26,6 +26,7 @@ import PriceToggles from '../components/listing/PriceToggles';
 import PickupPicker from '../components/listing/PickupPicker';
 import { useListingForm, MAX_PHOTOS, DEFAULT_CONDITION } from '../components/listing/useListingForm';
 import { haptics } from '../lib/haptics';
+import { useEditClose } from '../hooks/useListingDraft';
 import { useListing } from '../hooks/useListings';
 import {
   useListingEngagement,
@@ -44,7 +45,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EditListing'>;
 
 export default function EditListingScreen({ navigation, route }: Props) {
   const { listingId } = route.params;
-  const { data: listing, isLoading, isError, refetch } = useListing(listingId);
+  const { data: listing, isLoading, refetch } = useListing(listingId);
   const { data: engaged } = useListingEngagement(listingId);
   const { data: pendingRequest } = usePendingEditRequest(listingId);
 
@@ -58,7 +59,7 @@ export default function EditListingScreen({ navigation, route }: Props) {
     );
   }
 
-  if (isError || !listing) {
+  if (!listing) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ErrorState message="Something went wrong. Please try again." onRetry={() => refetch()} />
@@ -118,6 +119,8 @@ function EditListingForm({
     })),
   });
 
+  const closeAfterSave = useEditClose(form, saving);
+
   // A pending request already covers the scam-vector fields — resubmitting
   // while one is outstanding would just pile up duplicate requests, so those
   // fields stay locked the same as when the listing is actively engaged.
@@ -166,7 +169,7 @@ function EditListingForm({
       }
 
       if (!scamFieldsChanged) {
-        navigation.goBack();
+        closeAfterSave();
         return;
       }
 
@@ -186,6 +189,7 @@ function EditListingForm({
         try {
           await updateListing.mutateAsync({
             listingId: listing.id,
+            previousPhotos: [...listing.imageUrls, ...listing.thumbUrls],
             patch: {
               ...scamPatch,
               ...(resolvedPhotos
@@ -193,7 +197,7 @@ function EditListingForm({
                 : {}),
             },
           });
-          navigation.goBack();
+          closeAfterSave();
           return;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -217,7 +221,7 @@ function EditListingForm({
         'Submitted for review',
         "This listing's photo, title, category, or condition changes are pending review before they go live.",
       );
-      navigation.goBack();
+      closeAfterSave();
     } catch (error) {
       if (lowRiskSaved) {
         Alert.alert(

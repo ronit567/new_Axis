@@ -45,7 +45,6 @@ const PROGRAMS = [
 
 const YEARS: YearOfStudy[] = [1, 2, 3, 4, 'Grad'];
 
-
 export default function EditProfileScreen({ navigation }: Props) {
   const { data: profile, isLoading, isError, error, refetch } = useCurrentProfile();
 
@@ -90,7 +89,8 @@ function EditProfileForm({
   const [pickedPhoto, setPickedPhoto] = useState<LocalPhoto | null>(null);
   // Removing is staged the same way: the preview drops to initials at once,
   // but the stored photo is only deleted on Save.
-  const [removePhoto, setRemovePhoto] = useState(false);
+  const [removedAvatar, setRemovedAvatar] = useState<string | null>(null);
+  const removePhoto = removedAvatar != null;
 
   const [bioFocused, setBioFocused] = useState(false);
 
@@ -115,7 +115,7 @@ function EditProfileForm({
     setPickedPhoto(null);
     // Only a saved photo has anything to delete. If the one on screen was
     // picked this session and never saved, removing it just discards the pick.
-    setRemovePhoto(profile.avatarUrl != null);
+    setRemovedAvatar(profile.avatarUrl ?? null);
   };
 
   const pickFromLibrary = async () => {
@@ -141,7 +141,7 @@ function EditProfileForm({
         height: asset.height,
       });
       // A new photo supersedes a removal made earlier in this session.
-      setRemovePhoto(false);
+      setRemovedAvatar(null);
     }
   };
 
@@ -156,6 +156,7 @@ function EditProfileForm({
         year: typeof year === 'number' ? year : null,
         bio: bio.trim(),
         location: pickupArea.trim(),
+        previousAvatar: removedAvatar ?? profile.avatarUrl,
         photo: pickedPhoto,
         removePhoto,
       });

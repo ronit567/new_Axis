@@ -1,4 +1,5 @@
 // ListingRepository tests. getAll + setSaved (AX-201, home feed) assert query
+import { StorageRepository } from '../StorageRepository';
 // shape via jest.fn spies (makeQueryBuilder); search (AX-204) asserts the exact
 // filter arguments via a call-recording builder (createSearchBuilder). Both
 // suites drive the single mocked `supabase.from(...)`, which resolves as a
@@ -353,7 +354,7 @@ const validCreateInput: CreateListingInput = {
 };
 
 describe('ListingRepository.create', () => {
-  it('inserts with the caller-provided id/seller_id and maps the row with a seller join', async () => {
+  it('inserts with the caller-provided id/seller_id without a second lookup', async () => {
     const row = makeListingRow({ id: 'new-listing-id', seller_id: seller.id, ...validCreateInput });
     const listingsBuilder = makeQueryBuilder({ data: row, error: null });
     const profilesBuilder = makeQueryBuilder({ data: seller, error: null });
@@ -370,10 +371,8 @@ describe('ListingRepository.create', () => {
       seller_id: seller.id,
       ...validCreateInput,
     });
-    expect(profilesBuilder.eq).toHaveBeenCalledWith('id', seller.id);
-    expect(result.id).toBe('new-listing-id');
-    // Nothing can have saved a listing in the instant it's created.
-    expect(result.saved).toBe(false);
+    expect(profilesBuilder.select).not.toHaveBeenCalled();
+    expect(result).toEqual(row);
   });
 
   it('throws when the insert errors, without querying the seller profile', async () => {
@@ -391,22 +390,11 @@ describe('ListingRepository.create', () => {
     expect(profilesBuilder.select).not.toHaveBeenCalled();
   });
 
-  it('throws when the seller profile lookup errors', async () => {
-    const row = makeListingRow({ id: 'l1' });
-    const listingsBuilder = makeQueryBuilder({ data: row, error: null });
-    const profilesBuilder = makeQueryBuilder({
-      data: null,
-      error: new Error('profile lookup failed'),
-    });
-    mockFrom.mockImplementation((table: string) => {
-      if (table === 'listings') return listingsBuilder;
-      if (table === 'profiles') return profilesBuilder;
-      throw new Error(`Unexpected table: ${table}`);
-    });
-
-    await expect(
-      ListingRepository.create(seller.id, 'l1', validCreateInput),
-    ).rejects.toThrow('profile lookup failed');
+  it('checks both owner and id when reconciling a draft', async () => {
+    const builder = makeQueryBuilder({ data: null, error: null });
+    mockFrom.mockReturnValue(builder);
+    await ListingRepository.findOwned(seller.id, 'l1');
+    expect(builder.eq.mock.calls).toEqual([['id', 'l1'], ['seller_id', seller.id]]);
   });
 });
 
@@ -1142,4 +1130,39 @@ describe('ListingRepository.deleteListing', () => {
 
     await expect(ListingRepository.deleteListing('l1', seller.id)).rejects.toThrow('delete failed');
   });
+});
+
+it('cleans up only removed photos after the saved row confirms the edit', async () => {
+  const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
+  const kept = base + '1.jpg';
+  const updated = makeQueryBuilder({
+    data: { image_urls: [kept], thumb_urls: [kept] }, error: null,
+  });
+  const requests = makeQueryBuilder({ data: [], error: null });
+  mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
+  const remove = jest.spyOn(StorageRepository, 'deleteListingImages').mockResolvedValue();
+  const before = [base + '0.jpg', base + '0_thumb.jpg', kept, kept, base + '../other.jpg'];
+  const patch = { image_urls: [kept], thumb_urls: [kept] };
+  await ListingRepository.updateListing('l1', seller.id, patch, before);
+  expect(remove).toHaveBeenCalledWith(['seller-1/l1/0.jpg', 'seller-1/l1/0_thumb.jpg']);
+  mockFrom.mockReturnValue(makeQueryBuilder({ data: null, error: new Error('offline') }));
+  await expect(ListingRepository.updateListing('l1', seller.id, patch, before)).rejects.toThrow();
+  expect(remove).toHaveBeenCalledTimes(1);
+  remove.mockRestore();
+});
+
+it('keeps originals and thumbnails referenced by pending edits', async () => {
+  const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
+  const photos = [base + 'old.jpg', base + 'old_thumb.jpg', base + 'unused.jpg'];
+  const patch = { image_urls: [base + 'new.jpg'], thumb_urls: [] };
+  const updated = makeQueryBuilder({ data: patch, error: null });
+  const requests = makeQueryBuilder({ data: [{
+    proposed_image_urls: [photos[0]], proposed_thumb_urls: [photos[1]],
+  }], error: null });
+  mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
+  const remove = jest.spyOn(StorageRepository, 'deleteListingImages').mockResolvedValue();
+  await ListingRepository.updateListing('l1', seller.id, patch, photos);
+  expect(remove).toHaveBeenCalledWith(['seller-1/l1/unused.jpg']);
+  expect(requests.eq).toHaveBeenCalledWith('status', 'pending');
+  remove.mockRestore();
 });
