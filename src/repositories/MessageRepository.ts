@@ -27,6 +27,7 @@ export type MessageEventHandlers = {
   onUpdate: (message: Message) => void
   // The channel re-joined after a drop: events may have been missed.
   onResubscribed?: () => void
+  onStatus?: (status: string) => void
 }
 
 // Newest messages a thread loads in one fetch (see getMessages). Generous for
@@ -332,7 +333,7 @@ export const MessageRepository = {
     return toMessage(row as MessageRow)
   },
 
-  // Receiver-side read receipt: stamps every unread incoming message in THIS
+  // Receiver-side read receipt: stamps the loaded unread messages in this
   // thread — this partner, this listing (0051). Scoped to the listing for the
   // same reason the inbox is: opening the chat about the desk lamp must not
   // clear the unread badge on the chat about the textbook. RLS + the
@@ -341,13 +342,16 @@ export const MessageRepository = {
     partnerId: string,
     userId: string,
     listingId: string | null,
+    ids: string[],
   ): Promise<void> {
+    if (!ids.length) return
     const query = supabase
       .from('messages')
       .update({ read_at: new Date().toISOString() })
       .eq('receiver_id', userId)
       .eq('sender_id', partnerId)
       .is('read_at', null)
+      .in('id', ids)
     const { error } = await (listingId === null
       ? query.is('listing_id', null)
       : query.eq('listing_id', listingId))
@@ -434,7 +438,7 @@ export const MessageRepository = {
         },
         onUpdate,
       )
-      .subscribe(resubscribeDetector(handlers.onResubscribed))
+      .subscribe(resubscribeDetector(handlers.onResubscribed, handlers.onStatus))
     return () => {
       supabase.removeChannel(channel)
     }

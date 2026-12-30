@@ -728,7 +728,8 @@ describe('MessageRepository.markConversationRead', () => {
     const messagesBuilder = makeQueryBuilder<null>({ data: null, error: null });
     mockTables({ messages: messagesBuilder });
 
-    await MessageRepository.markConversationRead('p1', 'me', 'lst1');
+    await MessageRepository.markConversationRead('p1', 'me', 'lst1', ['m1']);
+    expect(messagesBuilder.in).toHaveBeenCalledWith('id', ['m1']);
 
     expect(messagesBuilder.update).toHaveBeenCalledWith({
       read_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
@@ -745,7 +746,7 @@ describe('MessageRepository.markConversationRead', () => {
     const messagesBuilder = makeQueryBuilder<null>({ data: null, error: null });
     mockTables({ messages: messagesBuilder });
 
-    await MessageRepository.markConversationRead('p1', 'me', null);
+    await MessageRepository.markConversationRead('p1', 'me', null, ['m1']);
 
     expect(messagesBuilder.is).toHaveBeenCalledWith('listing_id', null);
     expect(messagesBuilder.eq).not.toHaveBeenCalledWith('listing_id', expect.anything());

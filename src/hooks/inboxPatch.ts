@@ -4,6 +4,17 @@ import { timeAgo } from '../lib/timeAgo'
 import { queryKeys } from './queryKeys'
 import { cancelScheduledInvalidate, scheduleInvalidate } from './coalescedInvalidate'
 
+// Postgres timestamps may have finer precision than JS milliseconds.
+export function compareTime(a: string, b: string): number {
+  const micros = (value: string) => Number((value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6))
+  return Date.parse(a) - Date.parse(b) || micros(a) - micros(b)
+}
+
+export function newestFirst(a: Conversation, b: Conversation) {
+  if (!a.lastCreatedAt || !b.lastCreatedAt) return 0
+  return compareTime(b.lastCreatedAt, a.lastCreatedAt) || (b.lastMessageId ?? '').localeCompare(a.lastMessageId ?? '')
+}
+
 // Rebuilding the inbox is the most expensive read in the app: the
 // conversation_list view walks every message the user has ever exchanged, then
 // two more queries hydrate partners and listings. It used to be invalidated on
@@ -44,14 +55,22 @@ export function applyMessageToInbox(
   if (index === -1) return null
   const current = inbox[index]
 
+  const unreadCount = current.unreadCount + (countsAsUnread ? 1 : 0)
+  const order = current.lastCreatedAt
+    ? compareTime(message.createdAt, current.lastCreatedAt) || message.id.localeCompare(current.lastMessageId ?? '')
+    : 1
+  if (order <= 0) {
+    return inbox.map(row => row === current ? { ...row, unreadCount } : row)
+  }
   const updated: Conversation = {
+    lastMessageId: message.id,
+    lastCreatedAt: message.createdAt,
     ...current,
     lastMessage: message.body,
     lastMessageAt: timeAgo(message.createdAt),
-    unreadCount: current.unreadCount + (countsAsUnread ? 1 : 0),
+    unreadCount,
   }
-  // The view orders by newest message, so the touched thread moves to the top.
-  return [updated, ...inbox.slice(0, index), ...inbox.slice(index + 1)]
+  return [updated, ...inbox.slice(0, index), ...inbox.slice(index + 1)].sort(newestFirst)
 }
 
 // The inbox with one thread's unread count cleared. The thread is the

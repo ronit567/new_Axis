@@ -1,4 +1,5 @@
 import { errorMessage } from '../lib/errors';
+import { useIsFocused } from '@react-navigation/native';
 import { LIMITS } from '../constants/limits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,7 +31,7 @@ import Avatar from '../components/Avatar';
 import RemoteImage from '../components/RemoteImage';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../context/AuthContext';
-import { useMessages, useSendMessage, useMarkConversationRead } from '../hooks/useMessages';
+import { useMessages, useSendMessage, useReadReceipts, useComposer } from '../hooks/useMessages';
 import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useProfile } from '../hooks/useProfile';
@@ -83,11 +84,11 @@ export default function ChatScreen({ navigation, route }: Props) {
   // This screen is the one place the *person* is the headline: the inbox row
   // this was opened from is labelled with the listing, and the partner's name
   // first appears in the header below.
-  const { data, isPending, isError, error: loadError, refetch } = useMessages(partnerId, listingId);
+  const focused = useIsFocused();
+  const { data: messages, discard, isPending, isError, error: loadError, refetch } = useMessages(partnerId, listingId, focused);
   // Full profile for the header's tap-through to the partner's SellerProfile
   // page (the route needs a whole SellerProfile, not just the Contact we have).
   const { data: partnerProfile } = useProfile(partnerId);
-  const messages = useMemo(() => data ?? [], [data]);
   const items = useMemo<ChatItem[]>(
     () =>
       messages.map((m, i) => {
@@ -103,23 +104,16 @@ export default function ChatScreen({ navigation, route }: Props) {
     [messages],
   );
   const sendMessage = useSendMessage();
-  const markRead = useMarkConversationRead();
+  useReadReceipts(partnerId, listingId, messages, focused);
   const createReport = useCreateReport();
   const blockUser = useBlockUser();
-  // Newest unread id we've already requested a receipt for. Re-arms whenever a
-  // newer unread message lands (e.g. via realtime while the thread is open),
-  // so receipts keep flowing for the whole time the user is looking at the
-  // thread — not just on first open.
-  const lastMarkedUnreadId = useRef<string | null>(null);
-
   // Seed the composer from an optional draft (e.g. the listing "Make offer"
   // shortcut) so the buyer lands on the thread with the message ready to send.
-  const [inputText, setInputText] = useState(draftMessage ?? '');
+  const [inputText, setInputText] = useComposer(partnerId, listingId);
   const [reportVisible, setReportVisible] = useState(false);
   const listRef = useRef<FlatList<ChatItem>>(null);
-  const failedSend = useRef<{ id: string; text: string } | null>(null);
 
-  // useState only seeds on mount. When this thread is already in the navigation
+  // When this thread is already in the navigation
   // stack and React Navigation just updates params (Chat → View listing → Make
   // offer re-targets the existing screen), re-seed with the new draft so the
   // offer template isn't silently dropped. draftNonce is in the deps so a repeat
@@ -128,45 +122,12 @@ export default function ChatScreen({ navigation, route }: Props) {
     if (draftMessage) setInputText(draftMessage);
   }, [draftMessage, draftNonce]);
 
-  useEffect(() => {
-    const unread = messages.filter(m => m.receiverId === user?.id && m.readAt === null);
-    if (unread.length === 0) return;
-    const newestUnreadId = unread[unread.length - 1].id;
-    if (lastMarkedUnreadId.current === newestUnreadId) return;
-    lastMarkedUnreadId.current = newestUnreadId;
-    markRead.mutate({ partnerId, listingId });
-  }, [messages, user?.id, partnerId, listingId, markRead]);
-
   const handleSend = () => {
     const text = inputText.trim();
     if (!text) return;
     haptics.tap();
     setInputText('');
-    // A send that failed on this side may still have reached the database (the
-    // response timed out after the insert committed). Re-sending the restored
-    // text under the same id lets the repository recognise that and report
-    // success, where a fresh id would post the message twice.
-    const retried = failedSend.current?.text === text ? failedSend.current : null;
-    const id = retried?.id ?? Crypto.randomUUID();
-    failedSend.current = null;
-    sendMessage.mutate(
-      { id, listingId, receiverId: partnerId, body: text },
-      {
-        onError: (error) => {
-          failedSend.current = { id, text };
-          // Put the failed message back (unless they've already typed more)
-          // so it isn't lost with the rolled-back bubble.
-          setInputText(current => (current.length > 0 ? current : text));
-          // Surface the server's reason when there is one — the content
-          // filter (0032) raises with copy meant to be shown verbatim, and a
-          // generic "try again" would send the user into a retry loop.
-          Alert.alert(
-            'Message not sent',
-            errorMessage(error, 'Please try again.'),
-          );
-        },
-      },
-    );
+    sendMessage.mutate({ id: Crypto.randomUUID(), listingId, receiverId: partnerId, body: text });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
   };
 
@@ -240,6 +201,22 @@ export default function ChatScreen({ navigation, route }: Props) {
                 <Text style={styles.bubbleText}>{message.body}</Text>
               </View>
             )}
+            {message.delivery === 'sending' && <Text style={styles.timestamp}>Sending…</Text>}
+            {message.delivery === 'failed' && (
+              <View>
+                <Text style={{ color: COLORS.error }}>{message.failure}</Text>
+                <View style={{ flexDirection: 'row', gap: 24 }}>
+                  <PressableScale accessibilityRole="button" onPress={() => sendMessage.mutate({
+                    id: message.id, listingId, receiverId: partnerId, body: message.body,
+                  })}>
+                    <Text style={{ color: COLORS.primary }}>Retry</Text>
+                  </PressableScale>
+                  <PressableScale accessibilityRole="button" onPress={() => discard(message.id)}>
+                    <Text>Discard</Text>
+                  </PressableScale>
+                </View>
+              </View>
+            )}
             {(showTime || showRead) && (
               <Text style={styles.timestamp}>
                 {showTime ? formatClockTime(message.createdAt) : ''}
@@ -262,7 +239,7 @@ export default function ChatScreen({ navigation, route }: Props) {
         </View>
       );
     },
-    [user?.id, lastReadSentId, revealX, gutterOpacity],
+    [user?.id, lastReadSentId, revealX, gutterOpacity, sendMessage, discard, listingId, partnerId],
   );
 
   return (
@@ -369,15 +346,18 @@ export default function ChatScreen({ navigation, route }: Props) {
         keyboardVerticalOffset={0}
       >
         {/* Messages */}
-        {isPending ? (
+        {isPending && !items.length ? (
           <ActivitySpinner style={styles.centerFill} />
-        ) : isError ? (
+        ) : isError && !items.length ? (
           <ErrorState message={errorMessage(loadError, "Couldn't load messages.")} onRetry={() => refetch()} />
         ) : (
           <View style={styles.centerFill} {...panResponder.panHandlers}>
             <FlatList
               ref={listRef}
               data={items}
+              ListHeaderComponent={isError ? (
+                <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
+              ) : null}
               renderItem={renderMessage}
               keyExtractor={item => item.message.id}
               contentContainerStyle={styles.messageList}

@@ -14,6 +14,8 @@ function makeQueryBuilder<T>(result: QueryResult<T>) {
     limit: jest.fn(() => builder),
     eq: jest.fn(() => builder),
     in: jest.fn(() => builder),
+    is: jest.fn(() => builder),
+    lte: jest.fn(() => builder),
     update: jest.fn(() => builder),
     then: (resolve: (value: QueryResult<T>) => unknown) => resolve(result),
   };
@@ -384,4 +386,14 @@ describe('NotificationRepository.subscribe', () => {
 
     expect(mockRemoveChannel).toHaveBeenCalledWith(channelObj);
   });
+});
+
+it.each(['listing', null])('reads message alerts only for the visible thread %s', async listing => {
+  const builder = makeQueryBuilder({ data: null, error: null });
+  mockFrom.mockReturnValue(builder);
+  await NotificationRepository.markThreadRead('me', 'partner', listing, 'time');
+  expect(builder.eq).toHaveBeenCalledWith('actor_id', 'partner');
+  expect(builder.eq).toHaveBeenCalledWith('type', 'message');
+  expect(builder.lte).toHaveBeenCalledWith('created_at', 'time');
+  expect(listing ? builder.eq : builder.is).toHaveBeenCalledWith('listing_id', listing);
 });

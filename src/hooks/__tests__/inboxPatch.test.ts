@@ -213,3 +213,10 @@ describe('scheduleInboxRefresh', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 });
+
+it('keeps the latest preview when an older unread message arrives late', () => {
+  const latest = message({ body: 'later', id: 'b' });
+  const inbox = applyMessageToInbox([conversation('avery')], latest, ME, true);
+  const next = applyMessageToInbox(inbox!, { ...latest, body: 'earlier', id: 'a' }, ME, true);
+  expect(next?.[0]).toMatchObject({ lastMessage: 'later', unreadCount: 2 });
+});
