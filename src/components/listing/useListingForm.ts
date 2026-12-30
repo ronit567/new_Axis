@@ -4,9 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
 
-// Shared limits between CreateListing and EditListing.
-export const MAX_PHOTOS = 4;
-export const DESC_MAX = 300;
+import { LIMITS } from '../../constants/limits';
+
+export const MAX_PHOTOS = LIMITS.photos;
 
 const DEFAULT_CATEGORY = 'Electronics';
 // Exported so EditListingScreen can map the mapper's 'N/A' fallback (an old

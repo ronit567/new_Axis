@@ -1,3 +1,4 @@
+import { LIMITS } from '../../constants/limits';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS, SIZES, FONTS } from '../../constants/theme';
 import PressableScale from '../PressableScale';
@@ -35,6 +36,7 @@ export default function PickupPicker({ value, onChange }: Props) {
         ))}
       </View>
       <TextInput
+        maxLength={LIMITS.pickup}
         style={styles.input}
         value={value}
         onChangeText={onChange}

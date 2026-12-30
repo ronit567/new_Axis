@@ -1,3 +1,4 @@
+import { LIMITS } from '../constants/limits';
 import { useState } from 'react';
 import {
   View,
@@ -97,6 +98,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
             <InputField
               label="Full name"
               value={fullName}
+              maxLength={LIMITS.name}
               onChangeText={setFullName}
               placeholder="Ronit Sharma"
               autoCapitalize="words"

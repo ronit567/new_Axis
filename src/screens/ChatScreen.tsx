@@ -1,3 +1,4 @@
+import { LIMITS } from '../constants/limits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -393,6 +394,7 @@ export default function ChatScreen({ navigation, route }: Props) {
           <TextInput
             style={styles.textInput}
             value={inputText}
+            maxLength={LIMITS.message}
             onChangeText={setInputText}
             placeholder="Message..."
             placeholderTextColor={COLORS.textMuted}

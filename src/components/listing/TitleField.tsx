@@ -1,3 +1,4 @@
+import { LIMITS } from '../../constants/limits';
 import { View, TextInput, Pressable, StyleSheet } from 'react-native';
 import { COLORS, SIZES } from '../../constants/theme';
 import LockedHint from './LockedHint';
@@ -18,6 +19,7 @@ export default function TitleField({ value, onChange, locked, onLockedPress }: P
     <View>
       <View>
         <TextInput
+          maxLength={LIMITS.title}
           style={styles.input}
           value={value}
           onChangeText={onChange}

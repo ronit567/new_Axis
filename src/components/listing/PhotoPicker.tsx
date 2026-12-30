@@ -109,7 +109,7 @@ export default function PhotoPicker({
             style={styles.dropzone}
             onPress={locked ? onLockedPress : onAdd}
             scaleTo={0.98}
-            accessibilityLabel="Add up to 4 photos"
+            accessibilityLabel={`Add up to ${maxPhotos} photos`}
             accessibilityRole="button"
           >
             <View style={styles.dropzoneIconTile}>
