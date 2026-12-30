@@ -19,7 +19,7 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 let viewer: string | null = null
-let signingOut: Promise<void> | undefined
+let signingOut: { client: QueryClient; promise: Promise<void> } | undefined
 
 // A late mutation can still run its callbacks after clear(). Give the next
 // account a different client so those writes never reach its observers.
@@ -45,8 +45,13 @@ async function endSession() {
 }
 
 export function signOut(): Promise<void> {
-  if (!signingOut) signingOut = endSession().finally(() => { signingOut = undefined })
-  return signingOut
+  const client = queryClient
+  if (signingOut?.client === client) return signingOut.promise
+  const promise = endSession().finally(() => {
+    if (signingOut?.client === client) signingOut = undefined
+  })
+  signingOut = { client, promise }
+  return promise
 }
 
 function handleFailure(client: QueryClient, error: unknown, key?: readonly unknown[]) {

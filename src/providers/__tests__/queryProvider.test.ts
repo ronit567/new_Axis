@@ -20,7 +20,7 @@ jest.mock('../../lib/supabase', () => ({
   },
 }));
 
-import { queryClient, setViewer } from '../QueryProvider';
+import { queryClient, setViewer, signOut } from '../QueryProvider';
 
 function triggerAuthError(error: unknown) {
   queryClient.getQueryCache().config.onError?.(error as never, {} as never);
@@ -84,4 +84,25 @@ it('leaves guest queries alone on unauthorized responses', async () => {
   triggerAuthError({ status: 401 });
   await flushMicrotasks();
   expect(mockSignOut).not.toHaveBeenCalled();
+});
+
+it('shares an in-flight sign-out only within the client that started it', async () => {
+  const finishes: Array<(answer: { error: null }) => void> = [];
+  mockSignOut.mockImplementation(() => new Promise(resolve => finishes.push(resolve)));
+  setViewer('first');
+  const first = signOut();
+  setViewer('second');
+  queryClient.setQueryDefaults(['inbox'], { gcTime: Infinity });
+  queryClient.setQueryData(['inbox'], ['second']);
+  const second = signOut();
+  finishes[0]({ error: null });
+  await first;
+  expect(queryClient.getQueryData(['inbox'])).toEqual(['second']);
+  expect(second).not.toBe(first);
+  expect(signOut()).toBe(second);
+  expect(mockSignOut).toHaveBeenCalledTimes(2);
+  finishes[1]({ error: null });
+  await second;
+  expect(queryClient.getQueryData(['inbox'])).toBeUndefined();
+  setViewer(null);
 });
