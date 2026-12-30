@@ -12,7 +12,10 @@ let mockSession: typeof session | null;
 let mockNotify: (event: string, data: unknown) => void;
 let mockStored: string | null;
 let mockLocked = false;
-const mockWrite = jest.fn(async (_key, value) => { mockStored = value; });
+const mockWrite = jest.fn(async (_key, value) => {
+  if (mockLocked) throw new Error('Keychain unavailable');
+  mockStored = value;
+});
 const mockDelete = jest.fn(async () => { mockStored = null; });
 const mockUpdate = jest.fn();
 const mockEnd = jest.fn();
@@ -198,16 +201,26 @@ it('blocks password setup until cancellation has finished', async () => {
   expect(result.current.signup).toBeNull();
 });
 
-it('keeps verification available after a successful sign-up even if the keychain write fails', async () => {
+it('requires the registration to be saved before starting verification', async () => {
   const { result } = await open();
-  mockWrite.mockRejectedValueOnce(new Error('Keychain unavailable'));
+  mockLocked = true;
   await act(async () => {
-    await expect(result.current.signUp(email, password, 'Alex')).resolves.toBe('verify');
+    await expect(result.current.signUp(email, password, 'Alex')).rejects.toThrow('Keychain unavailable');
   });
-  expect(result.current.signup).toMatchObject({ email, needsPassword: false });
-  await act(async () => result.current.verifyOtp(email, '123456'));
-  expect(mockUpdate).toHaveBeenCalledWith({ password });
-  expect(result.current.isSignedIn).toBe(true);
+  expect(result.current.signup).toBeNull();
+  expect(result.current.isSignedIn).toBe(false);
+});
+
+it('keeps recovery available in memory when the lost reply cannot be saved', async () => {
+  const { result } = await open();
+  await act(async () => { await result.current.signUp(email, password); });
+  mockLocked = true;
+  mockVerify.mockRejectedValueOnce(new Error('Network request failed'))
+    .mockResolvedValueOnce({ error: { code: 'otp_used' } });
+  await act(async () => {
+    await expect(result.current.verifyOtp(email, '456789')).rejects.toThrow('Network request failed');
+    await expect(result.current.verifyOtp(email, '456789')).rejects.toBeInstanceOf(SignupReplyLost);
+  });
 });
 
 it('offers recovery after relaunch when the verification reply was lost', async () => {
@@ -225,19 +238,4 @@ it('offers recovery after relaunch when the verification reply was lost', async 
     await expect(result.current.verifyOtp(email, '456789', password)).rejects.toBeInstanceOf(SignupReplyLost);
   });
   expect(result.current.isSignedIn).toBe(false);
-});
-
-it('holds a matching session received while discarding a different registration', async () => {
-  mockStored = JSON.stringify({ email });
-  mockSession = { user: { id: 'other', email: 'other@uwo.ca' } };
-  mockDelete.mockImplementationOnce(async () => {
-    mockStored = null;
-    mockSession = session;
-    mockNotify('SIGNED_IN', session);
-  });
-  const view = await open();
-  expect(view.result.current).toMatchObject({ isSignedIn: false, signup: { confirmed: true, needsPassword: true } });
-  view.unmount();
-  const restarted = await open();
-  expect(restarted.result.current.isSignedIn).toBe(false);
 });

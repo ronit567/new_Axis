@@ -39,7 +39,6 @@ export class SignupReplyLost extends DisplayError {
 }
 
 type Pending = SignupForm & {
-  unsaved?: boolean
   session?: Session
   passwordSet?: boolean
   nameSet?: boolean
@@ -63,7 +62,7 @@ export async function readSignup(): Promise<Registration | null> {
   return { email, fullName, replyLost }
 }
 
-export async function saveSignup({ email, fullName, replyLost }: Registration) {
+async function saveSignup({ email, fullName, replyLost }: Registration) {
   await SecureStore.setItemAsync(PENDING, JSON.stringify({ email, fullName, replyLost }))
   await storage().removeItem(DISCARD)
 }
@@ -87,10 +86,8 @@ export function useSignup(admit: (session: Session) => void) {
   }, [])
 
   const begin = useCallback(async (email: string, password: string, fullName?: string) => {
-    const pending: Pending = { email, fullName, password }
-    // The code was sent. Retry persistence before verification creates a session.
-    await saveSignup(pending).catch(() => { pending.unsaved = true })
-    publish(pending)
+    await saveSignup({ email, fullName })
+    publish({ email, fullName, password })
   }, [publish])
 
   const hold = useCallback((session: Session | null, restored?: Registration | null) => {
@@ -138,10 +135,6 @@ export function useSignup(admit: (session: Session) => void) {
         throw new Error('Enter a password to continue.')
       }
       if (!pending.session) {
-        if (pending.unsaved) {
-          await saveSignup(pending)
-          pending.unsaved = false
-        }
         try {
           const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' })
           if (error) throw error
@@ -156,7 +149,7 @@ export function useSignup(admit: (session: Session) => void) {
           const lost = isRetryableError(error)
           if (lost !== !!pending.replyLost) {
             pending.replyLost = lost
-            await saveSignup(pending).catch(() => { pending.unsaved = true })
+            await saveSignup(pending).catch(() => {})
           }
           throw error
         }
