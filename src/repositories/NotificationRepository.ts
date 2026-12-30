@@ -14,6 +14,7 @@ export type NotificationEventHandlers = {
   onInsert: (row: NotificationRow) => void
   onUpdate: (row: NotificationRow) => void
   // The channel re-joined after a drop: events may have been missed.
+  onStatus?: (status: string) => void
   onResubscribed?: () => void
 }
 
@@ -102,6 +103,16 @@ export const NotificationRepository = {
     return count ?? 0
   },
 
+  async markThreadRead(userId: string, partnerId: string, listingId: string | null, through: string) {
+    const query = supabase.from('notifications')
+      .update({ read: true, read_at: new Date().toISOString() })
+      .eq('user_id', userId).eq('actor_id', partnerId)
+      .eq('type', 'message').eq('read', false).lte('created_at', through)
+    const { error } = await (listingId === null
+      ? query.is('listing_id', null) : query.eq('listing_id', listingId))
+    if (error) throw error
+  },
+
   async markRead(id: string): Promise<void> {
     const { error } = await supabase
       .from('notifications')
@@ -148,7 +159,7 @@ export const NotificationRepository = {
         },
         (payload) => handlers.onUpdate(payload.new as NotificationRow),
       )
-      .subscribe(resubscribeDetector(handlers.onResubscribed))
+      .subscribe(resubscribeDetector(handlers.onResubscribed, handlers.onStatus))
     return () => {
       supabase.removeChannel(channel)
     }

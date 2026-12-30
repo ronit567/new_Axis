@@ -24,14 +24,14 @@ describe('resubscribeDetector', () => {
     expect(onResubscribed).toHaveBeenCalledTimes(2);
   });
 
-  it('does not mistake a failure before the first join for a re-join', () => {
+  it('catches up after a failed initial join', () => {
     const onResubscribed = jest.fn();
     const onStatus = resubscribeDetector(onResubscribed);
 
     onStatus('TIMED_OUT');
     onStatus('SUBSCRIBED');
 
-    expect(onResubscribed).not.toHaveBeenCalled();
+    expect(onResubscribed).toHaveBeenCalledTimes(1);
   });
 
   it('works without a handler', () => {

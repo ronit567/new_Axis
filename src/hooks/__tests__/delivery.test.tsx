@@ -1,0 +1,209 @@
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useComposer, useMessages, useMessagesRealtime, useSendMessage, useReadReceipts } from '../useMessages';
+import { MessageRepository, type MessageEventHandlers } from '../../repositories/MessageRepository';
+import type { Message } from '../../types';
+
+jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../repositories/MessageRepository', () => ({
+  MessageRepository: { getMessages: jest.fn(), send: jest.fn(), subscribeToMessages: jest.fn(), markConversationRead: jest.fn() },
+}));
+
+function row(id: string): Message {
+  return { id, body: id, listingId: null, senderId: 'me', receiverId: 'p', readAt: null, createdAt: '2026-07-01T10:00:00Z' };
+}
+let client: QueryClient;
+let handlers: MessageEventHandlers;
+const wrapper = ({ children }: { children: ReactNode }) =>
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } } });
+  (MessageRepository.subscribeToMessages as jest.Mock).mockImplementation((_user, callbacks) => {
+    handlers = callbacks;
+    return jest.fn();
+  });
+});
+afterEach(() => { client.clear(); jest.restoreAllMocks(); jest.useRealTimers(); });
+
+it('retains a failed send alongside a successful one and late history across remounts', async () => {
+  let reject!: (reason: unknown) => void;
+  let finish!: (rows: Message[]) => void;
+  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  (MessageRepository.send as jest.Mock)
+    .mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }))
+    .mockResolvedValueOnce(row('b'));
+  const useThread = () => ({ thread: useMessages('p', null), send: useSendMessage() });
+  const view = renderHook(useThread, { wrapper });
+  await act(async () => {
+    const first = view.result.current.send.mutateAsync(row('a')).catch(() => {});
+    await view.result.current.send.mutateAsync(row('b'));
+    reject({ code: 'P0001', message: 'Try again later.' });
+    await first;
+    finish([row('history')]);
+  });
+  view.unmount();
+  const { result } = renderHook(useThread, { wrapper });
+  await waitFor(() => expect(result.current.thread.data?.map(m => m.id).sort()).toEqual(['a', 'b', 'history']));
+  expect(result.current.thread.data?.find(m => m.id === 'a')).toMatchObject({ delivery: 'failed', failure: 'Try again later.' });
+  act(() => result.current.thread.discard('a'));
+  await waitFor(() => expect(result.current.thread.data?.map(m => m.id)).toEqual(['b', 'history']));
+});
+
+it('merges realtime rows into a late first read in timestamp and id order', async () => {
+  let finish!: (rows: Message[]) => void;
+  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(() => {
+    useMessagesRealtime();
+    return useMessages('p', null);
+  }, { wrapper });
+  await act(async () => {
+    handlers.onInsert(row('c'));
+    handlers.onInsert(row('b'));
+    handlers.onUpdate({ ...row('b'), readAt: 'read' });
+    finish([row('b'), row('a')]);
+  });
+  await waitFor(() => expect(result.current.data?.map(m => m.id)).toEqual(['a', 'b', 'c']));
+  expect(result.current.data?.[1].readAt).toBe('read');
+});
+
+it('polls only during a foreground gap, including before the first join', () => {
+  jest.useFakeTimers();
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const refresh = jest.spyOn(client, 'refetchQueries').mockResolvedValue();
+  const view = renderHook(useMessagesRealtime, { wrapper });
+  act(() => jest.advanceTimersByTime(30000));
+  expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(expect.arrayContaining([['messages'], ['conversations', 'me']]));
+  refresh.mockClear();
+  handlers.onStatus?.('SUBSCRIBED');
+  act(() => jest.advanceTimersByTime(30000));
+  expect(refresh).not.toHaveBeenCalled();
+  handlers.onStatus?.('CLOSED');
+  AppState.currentState = 'background';
+  act(() => jest.advanceTimersByTime(30000));
+  expect(refresh).not.toHaveBeenCalled();
+  AppState.currentState = 'active';
+  act(() => jest.advanceTimersByTime(30000));
+  expect(refresh).toHaveBeenCalled();
+  AppState.currentState = active;
+  view.unmount();
+});
+
+import { useNotificationsRealtime } from '../useNotifications';
+import { NotificationRepository } from '../../repositories/NotificationRepository';
+
+it('only acknowledges loaded messages and alerts in an active focused chat', async () => {
+  const active = AppState.currentState;
+  AppState.currentState = 'background';
+  const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockResolvedValue();
+  const received = { ...row('seen'), senderId: 'p', receiverId: 'me' };
+  const messages = [received, row('sent')];
+  const { rerender, unmount } = renderHook((focused: boolean) =>
+    useReadReceipts('p', null, messages, focused), { wrapper, initialProps: true });
+  expect(mark).not.toHaveBeenCalled();
+  rerender(false);
+  unmount();
+  AppState.currentState = 'active';
+  const next = renderHook((focused: boolean) =>
+    useReadReceipts('p', null, messages, focused), { wrapper, initialProps: false });
+  expect(mark).not.toHaveBeenCalled();
+  next.rerender(true);
+  await waitFor(() => expect(MessageRepository.markConversationRead).toHaveBeenCalledWith('p', 'me', null, ['seen']));
+  expect(mark).toHaveBeenCalledWith('me', 'p', null, received.createdAt);
+  next.unmount();
+  AppState.currentState = active;
+});
+
+it('keeps an unsent draft separate from other threads', () => {
+  const view = renderHook(() => useComposer('p', null), { wrapper });
+  act(() => view.result.current[1]('unfinished'));
+  view.unmount();
+  expect(renderHook(() => useComposer('p', 'listing'), { wrapper }).result.current[0]).toBe('');
+  expect(renderHook(() => useComposer('p', null), { wrapper }).result.current[0]).toBe('unfinished');
+});
+
+it.each([
+  [{ code: '42501' }, 1],
+  [{ status: 503 }, 4],
+] as const)('bounds receipt attempts after %p', async (failure, expected) => {
+  jest.useFakeTimers();
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockImplementation(
+    () => new Promise((_, reject) => setTimeout(() => reject(failure), 1500)),
+  );
+  const messages = [{ ...row('a'), senderId: 'p', receiverId: 'me' }];
+  const view = renderHook(() => useReadReceipts('p', null, messages, true), { wrapper });
+  for (let i = 0; i < 60; i++) {
+    await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+  }
+  view.unmount();
+  AppState.currentState = active;
+  expect(mark).toHaveBeenCalledTimes(expected);
+});
+
+it('polls the bell and notification list only while active without a notification channel', () => {
+  jest.useFakeTimers();
+  const active = AppState.currentState;
+  AppState.currentState = 'active';
+  const refresh = jest.spyOn(client, 'refetchQueries').mockResolvedValue();
+  const subscribe = jest.spyOn(NotificationRepository, 'subscribe').mockReturnValue(jest.fn());
+  const view = renderHook(() => useNotificationsRealtime(), { wrapper });
+  const channel = subscribe.mock.calls[0][1];
+  const tick = () => act(() => jest.advanceTimersByTime(15000));
+  tick();
+  expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+    expect.arrayContaining([['notifications', 'me'], ['unreadNotificationCount', 'me']]),
+  );
+  refresh.mockClear();
+  channel.onStatus?.('SUBSCRIBED');
+  tick();
+  expect(refresh).not.toHaveBeenCalled();
+  channel.onStatus?.('CLOSED');
+  AppState.currentState = 'background';
+  tick();
+  expect(refresh).not.toHaveBeenCalled();
+  AppState.currentState = 'active';
+  tick();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  view.unmount();
+  tick();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  AppState.currentState = active;
+});
+
+it.each([
+  ['foreground', true], ['focus', true], ['foreground', false], ['focus', false],
+] as const)('reconsiders receipts on %s only for temporary errors (temporary %p)', async (event, temporary) => {
+  jest.useFakeTimers();
+  const before = AppState.currentState;
+  AppState.currentState = 'active';
+  let emit!: (state: 'active' | 'background') => void;
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    emit = listener as typeof emit;
+    return { remove: jest.fn() };
+  });
+  const failure = temporary ? new Error('Network request failed') : { code: '42501' };
+  const mark = jest.spyOn(NotificationRepository, 'markThreadRead').mockRejectedValue(failure);
+  const unread = [{ ...row('a'), senderId: 'p', receiverId: 'me' }];
+  const view = renderHook((focused: boolean) => useReadReceipts('p', null, unread, focused),
+    { wrapper, initialProps: true });
+  await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
+  expect(mark).toHaveBeenCalledTimes(temporary ? 4 : 1);
+  mark.mockResolvedValue(undefined);
+  if (event === 'foreground') {
+    act(() => emit('background'));
+    act(() => emit('active'));
+  } else {
+    view.rerender(false);
+    view.rerender(true);
+  }
+  await act(async () => { await jest.advanceTimersByTimeAsync(60000); });
+  view.unmount();
+  AppState.currentState = before;
+  expect(mark).toHaveBeenCalledTimes(temporary ? 5 : 1);
+});

@@ -128,6 +128,8 @@ export type Notification = {
 };
 
 export type Message = {
+  delivery?: 'sending' | 'failed';
+  failure?: string;
   id: string;
   listingId: string | null;
   senderId: string;
@@ -164,6 +166,8 @@ export type Conversation = {
   // it is present even when the listing row itself is not. Null only for a
   // thread with no listing.
   listingImageColor: string | null;
+  lastMessageId?: string;
+  lastCreatedAt?: string;
   lastMessage: string;
   lastMessageAt: string; // relative label via timeAgo ("2m ago")
   unreadCount: number;

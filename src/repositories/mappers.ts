@@ -310,6 +310,8 @@ export function toConversation(parts: ConversationParts): Conversation {
     // unnamed threads don't render as the same grey square.
     listingImageColor: lastMessage.listing_id ? pickImageColor(lastMessage.listing_id) : null,
     lastMessage: lastMessage.body,
+    lastMessageId: lastMessage.id,
+    lastCreatedAt: lastMessage.created_at,
     lastMessageAt: timeAgo(lastMessage.created_at),
     unreadCount,
     // "Selling" = the thread is about my listing. Without a visible listing row
