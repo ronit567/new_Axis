@@ -273,7 +273,10 @@ export const StorageRepository = {
       if (files.length > 0) await supabase.storage.from(bucket).remove(files)
       for (const { name } of folders) await sweep(bucket, `${folder}/${name}`)
     }
-    await Promise.allSettled([sweep(LISTING_IMAGES_BUCKET, userId), sweep(AVATARS_BUCKET, userId)])
+    // The second pass picks up whatever a dropped request left behind.
+    for (let pass = 0; pass < 2; pass += 1) {
+      await Promise.allSettled([sweep(LISTING_IMAGES_BUCKET, userId), sweep(AVATARS_BUCKET, userId)])
+    }
   },
 
   async removeAvatar(userId: string, path: string): Promise<void> {

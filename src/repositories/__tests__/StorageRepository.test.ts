@@ -352,9 +352,24 @@ describe('StorageRepository.deleteAllPhotos', () => {
       remove: async (paths: string[]) => { removed.push(...paths.map(path => `${bucket}/${path}`)); return { error: null }; },
     }));
     await StorageRepository.deleteAllPhotos('me');
-    expect(removed.sort()).toEqual([
+    expect([...new Set(removed)].sort()).toEqual([
       'avatars/me/9.jpg', 'listing-images/me/l1/0.jpg', 'listing-images/me/l1/0_thumb.jpg',
     ]);
+  });
+
+  it('tries again when a request is dropped', async () => {
+    let calls = 0;
+    const removed: string[] = [];
+    mockFrom.mockImplementation((bucket: string) => ({
+      list: async () => {
+        if (bucket !== 'avatars') return { data: [], error: null };
+        calls += 1;
+        return calls === 1 ? { data: null, error: new Error('dropped') } : { data: [{ id: '1', name: '9.jpg' }], error: null };
+      },
+      remove: async (paths: string[]) => { removed.push(...paths); return { error: null }; },
+    }));
+    await StorageRepository.deleteAllPhotos('me');
+    expect(removed).toEqual(['me/9.jpg']);
   });
 
   it('never blocks the deletion when storage is down', async () => {
