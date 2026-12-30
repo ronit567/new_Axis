@@ -4,18 +4,39 @@ import { useNavigation, usePreventRemove } from '@react-navigation/native'
 import { useAuth } from '../context/AuthContext'
 import { useListingForm } from '../components/listing/useListingForm'
 import { errorMessage } from '../lib/errors'
-import { openDraft, type ListingDraft } from '../repositories/ListingDraft'
+import { ListingRepository } from '../repositories/ListingRepository'
+import { openDraft, uploadRecord, type ListingDraft } from '../repositories/ListingDraft'
+
+async function loadDraft(userId: string, active: () => boolean) {
+  const draft = await openDraft(userId)
+  let needsCheck = !!draft.initial && !!await uploadRecord(userId, draft.id).read()
+  async function alreadyPosted() {
+    if (!needsCheck) return false
+    const listing = await ListingRepository.findOwned(userId, draft.id)
+    if (!listing) needsCheck = false
+    return !!listing
+  }
+  // A connection failure keeps the saved draft and defers this check to Post.
+  if (await alreadyPosted().catch(() => false) && active()) {
+    await draft.clear()
+    return { ...await openDraft(userId), alreadyPosted: async () => false }
+  }
+  return { ...draft, alreadyPosted }
+}
+
+export type LoadedDraft = Awaited<ReturnType<typeof loadDraft>>
 
 export function useListingDraft() {
   const { user } = useAuth()
-  const [draft, setDraft] = useState<ListingDraft>()
+  const [draft, setDraft] = useState<LoadedDraft>()
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!user) return
     let active = true
+    setDraft(undefined)
     setError(undefined)
-    openDraft(user.id).then(
+    loadDraft(user.id, () => active).then(
       value => { if (active) setDraft(value) },
       reason => { if (active) setError(errorMessage(reason)) },
     )
@@ -81,5 +102,5 @@ export function useDraftForm(draft: ListingDraft) {
       } },
     ])
   })
-  return { form, fields, busy, done, error }
+  return { form, fields, busy, done, error, edited: original.current !== snapshot }
 }

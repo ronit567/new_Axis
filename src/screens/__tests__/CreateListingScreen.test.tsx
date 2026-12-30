@@ -19,7 +19,7 @@ jest.mock('expo', () => ({ ...jest.requireActual('expo'), requireNativeModule: (
 }) }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
-jest.mock('../../repositories/ListingRepository', () => ({ ListingRepository: { create: jest.fn(), findOwned: jest.fn(async () => null) } }));
+jest.mock('../../repositories/ListingRepository', () => ({ ListingRepository: { create: jest.fn(), updateListing: jest.fn(), findOwned: jest.fn(async () => null) } }));
 jest.mock('../../repositories/StorageRepository', () => ({ StorageRepository: {
   uploadListingImageAdditions: jest.fn(async () => ({ urls: ['u'], thumbUrls: ['t'], paths: [] })) } }));
 
@@ -45,7 +45,7 @@ const choose = async (label: string) => act(async () => {
 const type = async (view: any, text: string) => act(async () => {
   fireEvent.changeText(view.getByPlaceholderText('What are you selling?'), text);
 });
-beforeEach(async () => { alert.mockClear(); await AsyncStorage.clear(); });
+beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.clear(); });
 
 it('leaves freely when untouched, asks when changed, and brings a kept draft back', async () => {
   const one = await open();
@@ -96,4 +96,44 @@ it('can close the screen if the draft cannot be loaded', async () => {
   const { nav, view } = await open('Try again');
   fireEvent.press(view.getByLabelText('Close'));
   expect(where(nav)).toBe('Home');
+});
+
+async function savedPost() {
+  const uri = 'file:///docs/listing-d1/a.jpg';
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: {
+    title: 'Desk', price: '40', photos: [{ uri, mimeType: null, isLocal: true }],
+  } }));
+  await AsyncStorage.setItem('listing-upload:me:d1', JSON.stringify({
+    sources: [uri], urls: ['u'], thumbUrls: ['t'], paths: [],
+  }));
+  (ListingRepository.findOwned as jest.Mock).mockResolvedValue({
+    id: 'd1', title: 'Desk', price: 40, image_urls: ['u'], thumb_urls: ['t'],
+  });
+}
+
+it('starts fresh when an earlier draft is already published', async () => {
+  await savedPost();
+  const { view } = await open();
+  expect(view.queryByDisplayValue('Desk')).toBeNull();
+  expect(ListingRepository.findOwned).toHaveBeenCalledWith('me', 'd1');
+  expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  await type(view, 'Bike');
+  const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
+  expect(saved.id).not.toBe('d1');
+});
+
+it('rechecks an offline draft before posting without replacing the live item', async () => {
+  await savedPost();
+  (ListingRepository.findOwned as jest.Mock).mockRejectedValueOnce(new Error('Network request failed'));
+  const { view } = await open();
+  expect(view.getByDisplayValue('Desk')).toBeTruthy();
+  await type(view, 'Bike');
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect(ListingRepository.findOwned).toHaveBeenCalledTimes(2);
+  expect(ListingRepository.updateListing).not.toHaveBeenCalled();
+  expect(ListingRepository.create).not.toHaveBeenCalled();
+  expect(view.getByDisplayValue('Bike')).toBeTruthy();
+  const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
+  expect(saved.id).not.toBe('d1');
+  expect(saved.initial.title).toBe('Bike');
 });

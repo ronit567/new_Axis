@@ -23,8 +23,7 @@ import ConditionSelector from '../components/listing/ConditionSelector';
 import DescriptionField from '../components/listing/DescriptionField';
 import PriceToggles from '../components/listing/PriceToggles';
 import PickupPicker from '../components/listing/PickupPicker';
-import { useDraftForm, useListingDraft } from '../hooks/useListingDraft';
-import type { ListingDraft } from '../repositories/ListingDraft';
+import { useDraftForm, useListingDraft, type LoadedDraft } from '../hooks/useListingDraft';
 import ErrorState from '../components/ErrorState';
 import { MAX_PHOTOS } from '../components/listing/useListingForm';
 import { haptics } from '../lib/haptics';
@@ -47,11 +46,11 @@ export default function CreateListingScreen({ navigation }: Props) {
       {error ? <ErrorState message={error} onRetry={retry} /> : <ActivityIndicator />}
     </SafeAreaView>
   );
-  return <CreateForm navigation={navigation} draft={draft} />;
+  return <CreateForm key={draft.id} navigation={navigation} draft={draft} reload={retry} />;
 }
 
-function CreateForm({ navigation, draft }: Pick<Props, 'navigation'> & { draft: ListingDraft }) {
-  const { form, busy, done, fields, error } = useDraftForm(draft);
+function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
+  const { form, busy, done, fields, error, edited } = useDraftForm(draft);
   const createListing = useCreateListing();
 
   const handlePost = async () => {
@@ -59,6 +58,15 @@ function CreateForm({ navigation, draft }: Pick<Props, 'navigation'> & { draft: 
     busy.current = true;
     haptics.impact();
     try {
+      if (await draft.alreadyPosted()) {
+        await draft.startFresh(edited ? fields : undefined);
+        done.current = true;
+        reload();
+        Alert.alert('Already posted', edited
+          ? 'Your earlier listing is live. Check this new draft before posting it separately.'
+          : 'Your earlier listing is live. You can edit it in My listings.');
+        return;
+      }
       const photos = await draft.save(fields);
       await createListing.mutateAsync({
         listingId: draft.id,
