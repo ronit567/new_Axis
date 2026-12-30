@@ -11,6 +11,7 @@ import EditListingScreen from '../../screens/EditListingScreen';
 const mockError = { isError: true, error: { message: 'Network request failed' }, isLoading: false, isPending: false, refetch: jest.fn() };
 const mockMine = { id: 'l', title: 'Oak desk', price: 40, status: 'active', category: 'Furniture', views: 0, saves: 0,
   postedAgo: '1d', imageColor: '#eee', imageUrls: [], thumbUrls: [], isFree: false, isTrade: false };
+let mockEngaged = false;
 let mockEditState: object = {};
 const mockListing = { ...mockMine, condition: 'Good', description: 'old', pickup: '', seller: null, saved: false, badge: null };
 const mockIdle = { mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false };
@@ -21,7 +22,7 @@ jest.mock('../../hooks/useListings', () => ({
 }));
 jest.mock('../../hooks/useListingEdits', () => ({
   photosChanged: () => false,
-  useListingEngagement: () => ({ data: false }), usePendingEditRequest: () => ({ data: null }),
+  useListingEngagement: () => ({ data: mockEngaged }), usePendingEditRequest: () => ({ data: null }),
   useUpdateListing: () => mockIdle, useCreateEditRequest: () => mockIdle,
 }));
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
@@ -85,4 +86,24 @@ it.each([false, true])('shows a friendly edit error (partial save %p)', async pa
   expect(alert.mock.calls[0][1]).not.toContain('internal storage details');
   expect(alert.mock.calls[0][1]).toMatch(/try again/i);
   alert.mockRestore();
+});
+
+it('keeps the review prompt on locked details and leaves pickup editable', () => {
+  mockEngaged = true;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    const { view } = open();
+    for (const row of ['Category, Furniture', 'Condition, Good']) {
+      fireEvent.press(view.getByLabelText(row));
+      expect(alert).toHaveBeenLastCalledWith('Requires review', expect.any(String));
+      expect(view.queryByText('Fair')).toBeNull();
+      alert.mockClear();
+    }
+    fireEvent.press(view.getByLabelText('Pickup, Choose'));
+    expect(view.getByLabelText('Pickup spot')).toBeEnabled();
+    expect(alert).not.toHaveBeenCalled();
+  } finally {
+    mockEngaged = false;
+    alert.mockRestore();
+  }
 });

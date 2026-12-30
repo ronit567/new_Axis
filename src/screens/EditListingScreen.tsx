@@ -4,28 +4,21 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES, FONTS } from '../constants/theme';
 import { Listing, ListingEditRequest, RootStackParamList } from '../types';
 import ErrorState from '../components/ErrorState';
 import PrimaryButton from '../components/PrimaryButton';
-import PhotoPicker from '../components/listing/PhotoPicker';
-import TitleField from '../components/listing/TitleField';
-import CategoryDropdown from '../components/listing/CategoryDropdown';
-import ConditionSelector from '../components/listing/ConditionSelector';
-import DescriptionField from '../components/listing/DescriptionField';
-import PriceToggles from '../components/listing/PriceToggles';
-import PickupPicker from '../components/listing/PickupPicker';
-import { useListingForm, MAX_PHOTOS, DEFAULT_CONDITION } from '../components/listing/useListingForm';
+import ListingFields from '../components/listing/ListingFields';
+import { useListingForm, DEFAULT_CONDITION } from '../components/listing/useListingForm';
 import { haptics } from '../lib/haptics';
 import { useEditClose } from '../hooks/useListingDraft';
 import { useListing } from '../hooks/useListings';
@@ -243,8 +236,7 @@ function EditListingForm({
   const canSave = form.detailsValid && form.priceValid && !saving;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+    <Screen background="surface" edges={['top', 'bottom']}>
       <ScreenHeader
         title="Edit listing"
         onBack={() => navigation.goBack()}
@@ -271,94 +263,16 @@ function EditListingForm({
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.photoSection}>
-            <Text style={[styles.sectionHeading, styles.photoSectionHeading]}>Photos</Text>
-            {/* Sellers can remove photos in an edit but adding new ones is
-                reserved for listing creation (photos are a scam-vector field),
-                and at least one photo must remain. */}
-            <PhotoPicker
-              photos={form.photos}
-              onAdd={form.handleAddPhoto}
-              onRemove={form.handleRemovePhoto}
-              maxPhotos={MAX_PHOTOS}
-              locked={scamLocked}
-              onLockedPress={handleLockedPress}
-              allowAdd={false}
-              minPhotos={1}
-            />
-          </View>
-
-          <View style={[styles.section, styles.sectionDivider]}>
-            <Text style={styles.sectionHeading}>Listing details</Text>
-
-            <Text style={styles.fieldLabel}>Title</Text>
-            <View style={styles.field}>
-              <TitleField
-                value={form.title}
-                onChange={form.setTitle}
-                locked={scamLocked}
-                onLockedPress={handleLockedPress}
-              />
-            </View>
-
-            <Text style={styles.fieldLabel}>Category</Text>
-            <View style={styles.field}>
-              <CategoryDropdown
-                value={form.category}
-                onChange={form.setCategory}
-                locked={scamLocked}
-                onLockedPress={handleLockedPress}
-              />
-            </View>
-
-            <Text style={styles.fieldLabel}>Condition</Text>
-            <ConditionSelector
-              value={form.condition}
-              onChange={form.setCondition}
-              locked={scamLocked}
-              onLockedPress={handleLockedPress}
-            />
-          </View>
-
-          <View style={[styles.section, styles.sectionDivider]}>
-            <Text style={styles.sectionHeading}>Description &amp; price</Text>
-
-            <Text style={styles.fieldLabel}>Description</Text>
-            <View style={styles.field}>
-              <DescriptionField value={form.description} onChange={form.setDescription} />
-            </View>
-
-            <Text style={styles.fieldLabel}>Price</Text>
-            <View style={styles.field}>
-              <PriceToggles
-                price={form.price}
-                onPriceChange={form.setPrice}
-                isFree={form.isFree}
-                onToggleFree={form.handleFree}
-                isTrade={form.isTrade}
-                onToggleTrade={form.handleTrade}
-              />
-            </View>
-
-            <Text style={styles.fieldLabel}>Pickup spot</Text>
-            <PickupPicker value={form.pickup} onChange={form.setPickup} />
-          </View>
-
+        <ListingFields form={form} editing locked={scamLocked} onLockedPress={handleLockedPress}>
           <PrimaryButton
             title={saving ? 'Saving…' : 'Save changes'}
             onPress={handleSave}
             disabled={!canSave}
             loading={saving}
-            style={styles.saveBtn}
           />
-        </ScrollView>
+        </ListingFields>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -404,45 +318,5 @@ const styles = StyleSheet.create({
   pendingBannerText: {
     fontSize: SIZES.xs,
     color: COLORS.textMuted,
-  },
-  body: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  // Escapes the ScrollView's horizontal padding so the photo carousel runs
-  // full-bleed edge-to-edge; the heading re-adds it just for itself.
-  photoSection: {
-    marginHorizontal: -20,
-    marginBottom: 24,
-  },
-  photoSectionHeading: {
-    paddingHorizontal: 20,
-  },
-  sectionDivider: {
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
-  sectionHeading: {
-    fontSize: SIZES.lg,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.textSecondary,
-    marginBottom: 8,
-  },
-  field: {
-    marginBottom: 20,
-  },
-  saveBtn: {
-    marginTop: 4,
   },
 });

@@ -36,7 +36,7 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
         {loading ? (
           <ActivityIndicator color={COLORS.white} />
         ) : (
-          <Text style={[styles.text, textStyle]}>{title}</Text>
+          <Text style={[styles.text, textStyle]} maxFontSizeMultiplier={1.6}>{title}</Text>
         )}
       </View>
     </PressableScale>
