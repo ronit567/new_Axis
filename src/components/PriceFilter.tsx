@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { haptics } from '../lib/haptics';
 
 const MIN = 10;
@@ -85,12 +85,12 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline',
   },
-  title: { fontSize: 15, lineHeight: 20, fontFamily: FONTS.semibold, color: '#121214' },
+  title: { fontSize: SIZES.base, lineHeight: 20, fontFamily: FONTS.semibold, color: COLORS.text },
   value: {
-    fontSize: 15, lineHeight: 20, color: '#121214', fontVariant: ['tabular-nums'],
+    fontSize: SIZES.md, lineHeight: 20, color: COLORS.text, fontVariant: ['tabular-nums'],
   },
   touch: { height: 48, justifyContent: 'center' },
-  track: { height: 4, borderRadius: 2, backgroundColor: '#E6E6EA', overflow: 'hidden' },
+  track: { height: 4, borderRadius: 2, backgroundColor: COLORS.separator, overflow: 'hidden' },
   fill: { height: 4, backgroundColor: COLORS.primary },
   handle: {
     position: 'absolute', left: 0, width: HANDLE, height: HANDLE, borderRadius: HANDLE / 2,

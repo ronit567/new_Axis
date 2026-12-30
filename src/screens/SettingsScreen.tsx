@@ -441,15 +441,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   modalBody: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
-    lineHeight: 20,
+    lineHeight: 21,
     marginBottom: 18,
   },
   modalWarning: {
     fontSize: SIZES.md,
     color: COLORS.error,
-    lineHeight: 20,
+    lineHeight: 18,
     marginBottom: 18,
   },
   modalInputLabel: {

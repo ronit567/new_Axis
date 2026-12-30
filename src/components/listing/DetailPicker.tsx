@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/theme';
+import { COLORS, SIZES } from '../../constants/theme';
 import { LIMITS } from '../../constants/limits';
 import { LISTING_CATEGORIES } from '../../constants/categories';
 import { haptics } from '../../lib/haptics';
@@ -52,7 +52,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
       >
         <Text style={styles.label} maxFontSizeMultiplier={1.6}>{label}</Text>
         <Text style={styles.value} maxFontSizeMultiplier={1.6} numberOfLines={1}>{display}</Text>
-        <Ionicons name={locked ? 'lock-closed-outline' : 'chevron-forward'} size={18} color={COLORS.inkSecondary} />
+        <Ionicons name={locked ? 'lock-closed-outline' : 'chevron-forward'} size={16} color={COLORS.textSecondary} />
       </PressableScale>
       {locked && <LockedHint label={`${label} requires review to change`} />}
       <BottomSheet
@@ -75,7 +75,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
             maxFontSizeMultiplier={1.6}
             accessibilityLabel="Pickup spot"
             placeholder="Enter a pickup spot"
-            placeholderTextColor={COLORS.inkSecondary}
+            placeholderTextColor={COLORS.textSecondary}
             returnKeyType="done"
             onSubmitEditing={close}
           />
@@ -91,10 +91,10 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: COLORS.separator,
   },
-  label: { color: COLORS.ink, fontSize: 17 },
-  value: { flex: 1, textAlign: 'right', fontSize: 17, color: COLORS.inkSecondary },
-  done: { fontSize: 16, fontWeight: '600', color: COLORS.primary },
+  label: { color: COLORS.text, fontSize: SIZES.base },
+  value: { flex: 1, textAlign: 'right', fontSize: SIZES.base, color: COLORS.textSecondary },
+  done: { fontSize: SIZES.base, fontWeight: '600', color: COLORS.primary },
 });

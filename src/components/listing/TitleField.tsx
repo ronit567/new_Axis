@@ -34,7 +34,7 @@ export default function TitleField({
           value={value}
           onChangeText={onChange}
           placeholder="What are you selling?"
-          placeholderTextColor={COLORS.inkSecondary}
+          placeholderTextColor={COLORS.textSecondary}
           returnKeyType="next"
           editable={editable && !locked}
         />

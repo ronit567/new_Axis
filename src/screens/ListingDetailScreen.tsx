@@ -280,7 +280,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 ))}
               </ScrollView>
             ) : (
-              <Ionicons name="image-outline" size={48} color={COLORS.inkSecondary} />
+              <Ionicons name="image-outline" size={48} color={COLORS.textSecondary} />
             )}
             {photoCount > 1 && (
               <View
@@ -329,18 +329,18 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 accessibilityHint={sellerProfile?.verified ? 'Verified student' : undefined}
                 accessibilityState={{ disabled: !sellerProfile }}
               >
-                <Avatar url={seller.avatarUrl} initials={sellerInitials} color={COLORS.avatar}
-                  size={46} textStyle={styles.initials} />
+                <Avatar url={seller.avatarUrl} initials={sellerInitials} color={COLORS.primarySoft}
+                  size={42} textStyle={styles.initials} />
                 <View style={styles.flex}>
                   <View style={styles.nameRow}>
                     <Text style={styles.rowTitle}>{seller.name}</Text>
                     {sellerProfile?.verified && (
-                      <Ionicons name="checkmark-circle" size={17} color={COLORS.primary} />
+                      <Ionicons name="checkmark-circle" size={15} color={COLORS.primary} />
                     )}
                   </View>
                   {!!study && <Text style={styles.rowDetail}>{study}</Text>}
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
+                <Ionicons name="chevron-forward" size={16} color={COLORS.text} />
               </PressableScale>
             ) : (
               <PressableScale
@@ -356,10 +356,10 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 {({ pressed }) => (
                   <>
                     <View style={styles.rowIcon}>
-                      <Ionicons name={pressed ? 'person' : 'person-outline'} size={22} color={COLORS.ink} />
+                      <Ionicons name={pressed ? 'person' : 'person-outline'} size={20} color={COLORS.text} />
                     </View>
                     <Text style={[styles.flex, styles.rowTitle]}>Sign in to see the seller</Text>
-                    <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
+                    <Ionicons name="chevron-forward" size={16} color={COLORS.text} />
                   </>
                 )}
               </PressableScale>
@@ -368,7 +368,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             {!!listing.pickup?.trim() && (
               <View style={styles.row}>
                 <View style={styles.rowIcon}>
-                  <Ionicons name="location-outline" size={22} color={COLORS.ink} />
+                  <Ionicons name="location-outline" size={20} color={COLORS.text} />
                 </View>
                 <View style={styles.flex}>
                   <Text style={styles.rowTitle}>{listing.pickup}</Text>
@@ -394,7 +394,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
           <View pointerEvents="none" style={styles.controlTint} />
           <PressableScale style={styles.iconBtn} onPress={() => navigation.goBack()}
             scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Go back">
-            <Ionicons name="chevron-back" size={23} color={COLORS.ink} />
+            <Ionicons name="chevron-back" size={21} color={COLORS.text} />
           </PressableScale>
         </BlurView>
         <BlurView tint="light" intensity={28} style={styles.controls}
@@ -415,7 +415,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             accessibilityLabel="Share listing"
           >
             {({ pressed }) => (
-              <Ionicons name={pressed ? 'share' : 'share-outline'} size={23} color={COLORS.ink} />
+              <Ionicons name={pressed ? 'share' : 'share-outline'} size={21} color={COLORS.text} />
             )}
           </PressableScale>
           {!isOwnListing && (
@@ -434,8 +434,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                     activeName="heart"
                     inactiveName={pressed ? 'heart' : 'heart-outline'}
                     activeColor={COLORS.like}
-                    inactiveColor={COLORS.ink}
-                    size={23}
+                    inactiveColor={COLORS.text}
+                    size={21}
                   />
                 )}
               </PressableScale>
@@ -449,7 +449,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="Report or block"
               >
-                <Ionicons name="ellipsis-horizontal" size={23} color={COLORS.ink} />
+                <Ionicons name="ellipsis-horizontal" size={21} color={COLORS.text} />
               </PressableScale>
             </>
           )}
@@ -485,7 +485,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
               accessibilityRole="button"
             >
               {({ pressed }) => (
-                <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={23} color={COLORS.error} />
+                <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={21} color={COLORS.error} />
               )}
             </PressableScale>
           </>
@@ -551,38 +551,38 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  gallery: { backgroundColor: COLORS.field, alignItems: 'center', justifyContent: 'center' },
+  gallery: { backgroundColor: COLORS.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   counter: {
     position: 'absolute', right: 16, bottom: 44, paddingVertical: 3, paddingHorizontal: 10,
     borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)',
   },
-  counterText: { color: COLORS.white, fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  counterText: { color: COLORS.white, fontSize: SIZES.sm, lineHeight: 16, fontWeight: '600' },
   sheet: {
     zIndex: 1, marginTop: -SIZES.borderRadiusXl, minHeight: 384,
     borderTopLeftRadius: SIZES.borderRadiusXl, borderTopRightRadius: SIZES.borderRadiusXl,
     backgroundColor: COLORS.white, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 34,
   },
   ownerBanner: { marginBottom: 16 },
-  price: { fontFamily: FONTS.bold, fontSize: 29, lineHeight: 34, letterSpacing: -0.58, color: COLORS.ink },
+  price: { fontFamily: FONTS.extraBold, fontSize: SIZES.xxl, lineHeight: 30, letterSpacing: -0.58, color: COLORS.text },
   title: {
-    fontFamily: FONTS.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.4, color: COLORS.ink, marginTop: 3,
+    fontFamily: FONTS.bold, fontSize: SIZES.lg, lineHeight: 23, letterSpacing: -0.4, color: COLORS.text, marginTop: 3,
   },
-  meta: { marginTop: 4, marginBottom: 16, fontSize: 15, lineHeight: 20, color: COLORS.inkSecondary },
-  description: { fontSize: 16, lineHeight: 23, color: COLORS.ink, marginBottom: 18 },
+  meta: { marginTop: 4, marginBottom: 16, fontSize: SIZES.md, lineHeight: 18, color: COLORS.textMuted },
+  description: { fontSize: SIZES.base, lineHeight: 22, color: COLORS.textSecondary, marginBottom: 18 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 13,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
   rowIcon: {
-    height: 46, width: 46, borderRadius: 23, backgroundColor: COLORS.field,
+    height: 42, width: 42, borderRadius: 21, backgroundColor: COLORS.surfaceAlt,
     justifyContent: 'center', alignItems: 'center',
   },
   sellerLoading: { opacity: 0.65 },
-  initials: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.primary },
+  initials: { fontFamily: FONTS.bold, fontSize: SIZES.base, color: COLORS.primary },
   flex: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rowTitle: { flexShrink: 1, color: COLORS.ink, fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  rowDetail: { color: COLORS.inkSecondary, fontSize: 14, lineHeight: 20 },
+  rowTitle: { flexShrink: 1, color: COLORS.text, fontFamily: FONTS.semibold, fontSize: SIZES.base, lineHeight: 20 },
+  rowDetail: { color: COLORS.textMuted, fontSize: SIZES.md, lineHeight: 18 },
   topBar: {
     position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingBottom: 8,
     flexDirection: 'row', justifyContent: 'space-between',
@@ -594,16 +594,16 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.7)',
   },
   controlTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.66)' },
-  iconBtn: { width: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   actionBar: {
     flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, backgroundColor: COLORS.white,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
   action: {
-    flex: 1, minHeight: 50, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.field,
+    flex: 1, minHeight: 48, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceAlt,
   },
-  actionText: { fontSize: 16, fontWeight: '600', color: COLORS.ink, textAlign: 'center' },
+  actionText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, color: COLORS.text, textAlign: 'center' },
   primary: { backgroundColor: COLORS.primary },
   primaryText: { color: COLORS.white },
 });

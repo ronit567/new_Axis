@@ -138,7 +138,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
+    lineHeight: 21,
     color: COLORS.textSecondary,
     marginBottom: 32,
   },
@@ -152,7 +153,7 @@ const styles = StyleSheet.create({
   },
   forgotText: {
     color: COLORS.primary,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     fontWeight: '500',
   },
   signInBtn: {
@@ -165,11 +166,11 @@ const styles = StyleSheet.create({
   },
   footerText: {
     color: COLORS.textSecondary,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
   },
   footerLink: {
     color: COLORS.primary,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     fontWeight: '600',
   },
 });

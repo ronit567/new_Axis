@@ -226,10 +226,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: 21,
     marginBottom: 32,
   },
   emailHighlight: {
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   resendText: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
   },
   timerText: {
@@ -260,11 +260,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wrongEmailText: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
   },
   changeLink: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.primary,
     fontWeight: '600',
   },

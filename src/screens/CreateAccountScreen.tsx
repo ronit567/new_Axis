@@ -237,7 +237,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
+    lineHeight: 21,
     color: COLORS.textSecondary,
     marginBottom: 28,
   },
@@ -273,7 +274,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: SIZES.sm,
     color: COLORS.textSecondary,
-    lineHeight: 20,
+    lineHeight: 18,
   },
   link: {
     color: COLORS.primary,
@@ -289,11 +290,11 @@ const styles = StyleSheet.create({
   },
   footerText: {
     color: COLORS.textSecondary,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
   },
   footerLink: {
     color: COLORS.primary,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     fontWeight: '600',
   },
 });

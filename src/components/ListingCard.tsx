@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Animated } from 'react-native';
 import { listingGridStyles } from './listingGridStyles';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { Listing, MyListing } from '../types';
 import { haptics } from '../lib/haptics';
 import { formatPrice } from '../lib/formatPrice';
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: COLORS.white,
-    fontSize: 10,
+    fontSize: SIZES.xs,
     fontWeight: '700',
   },
   heartBtn: {
@@ -152,21 +152,21 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   price: {
-    marginTop: 10,
-    fontSize: 17,
-    lineHeight: 22,
+    marginTop: 8,
+    fontSize: SIZES.base,
+    lineHeight: 20,
     letterSpacing: -0.17,
     fontFamily: FONTS.bold,
-    color: '#121214',
+    color: COLORS.text,
   },
   title: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: '#121214',
+    fontSize: SIZES.md,
+    lineHeight: 18,
+    color: COLORS.textSecondary,
   },
   meta: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#6C6C74',
+    fontSize: SIZES.sm,
+    lineHeight: 16,
+    color: COLORS.textMuted,
   },
 });

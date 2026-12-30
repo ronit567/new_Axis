@@ -69,7 +69,7 @@ export default function BottomSheet({ visible, title, onClose, action, children,
           <View style={styles.header}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={styles.title}>{title}</Text>
             {action ?? (
-              <HeaderIconButton icon="close" size={24} plain color={COLORS.ink} style={styles.close}
+              <HeaderIconButton icon="close" size={22} plain color={COLORS.text} style={styles.close}
                 accessibilityLabel={`Close ${title}`} onPress={onClose} />
             )}
           </View>
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.inputBorder, marginBottom: 14,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  title: { flex: 1, fontSize: 20, fontFamily: FONTS.bold, color: COLORS.text },
+  title: { flex: 1, fontSize: SIZES.lg, fontFamily: FONTS.bold, color: COLORS.text },
   close: { marginRight: -8 },
   // Full width so the price slider's shadow isn't clipped.
   scroll: { marginHorizontal: -24 },

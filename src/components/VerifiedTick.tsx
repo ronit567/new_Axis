@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { COLORS, SHADOWS, SIZES } from '../constants/theme';
 import PressableScale from './PressableScale';
 
 const AUTO_HIDE_MS = 2000;
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   },
   tooltipText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: SIZES.sm,
     fontWeight: '600',
     letterSpacing: 0.2,
   },

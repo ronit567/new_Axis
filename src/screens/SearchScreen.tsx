@@ -76,14 +76,14 @@ export default function SearchScreen({ navigation }: Props) {
       >
         <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.2}>Search</Text>
         <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={21} color="#6C6C74" />
+          <Ionicons name="search-outline" size={21} color={COLORS.textSecondary} />
           <TextInput
             style={styles.searchInput}
             value={query}
             onChangeText={setQuery}
             placeholder="Search items"
             accessibilityLabel="Search items"
-            placeholderTextColor="#6C6C74"
+            placeholderTextColor={COLORS.textSecondary}
             returnKeyType="search"
             maxFontSizeMultiplier={1.4}
           />
@@ -94,7 +94,7 @@ export default function SearchScreen({ navigation }: Props) {
               accessibilityLabel="Clear search"
               style={styles.clear}
             >
-              <Ionicons name="close-circle" size={20} color="#6C6C74" />
+              <Ionicons name="close-circle" size={20} color={COLORS.textSecondary} />
             </TouchableOpacity>
           )}
         </View>
@@ -118,7 +118,7 @@ export default function SearchScreen({ navigation }: Props) {
                 filters.setSelectedCategories([category]);
               }}
             >
-              <Ionicons name={CATEGORY_ICONS[category]} size={21} color="#6C6C74" />
+              <Ionicons name={CATEGORY_ICONS[category]} size={21} color={COLORS.textSecondary} />
               <Text style={styles.categoryName}>{category}</Text>
             </PressableScale>
           ))}
@@ -456,26 +456,26 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
   },
   title: {
-    fontSize: 27, lineHeight: 32, letterSpacing: -0.54,
+    fontSize: SIZES.xxl, lineHeight: 30, letterSpacing: -0.4,
     fontFamily: FONTS.bold, color: COLORS.white, marginBottom: 12,
   },
   searchBar: {
     flexDirection: "row", alignItems: "center", backgroundColor: COLORS.white,
-    borderRadius: 25, paddingLeft: 18, paddingRight: 6, height: 50, gap: 9,
+    borderRadius: 23, paddingLeft: 16, paddingRight: 4, height: 46, gap: 9,
   },
-  searchInput: { flex: 1, fontSize: 17, color: "#121214", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: SIZES.base, color: COLORS.text, paddingVertical: 0 },
   clear: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   browse: {
-    marginTop: 20, marginBottom: 6, fontSize: 21, lineHeight: 26,
-    fontFamily: FONTS.bold, color: "#121214", letterSpacing: -0.42,
+    marginTop: 20, marginBottom: 6, fontSize: SIZES.lg, lineHeight: 22,
+    fontFamily: FONTS.bold, color: COLORS.text, letterSpacing: -0.42,
   },
   category: { flexDirection: "row", alignItems: "center", gap: 13, minHeight: 44, paddingVertical: 10 },
-  categoryName: { flex: 1, fontSize: 16, lineHeight: 20, color: "#121214" },
+  categoryName: { flex: 1, fontSize: SIZES.base, lineHeight: 20, color: COLORS.text },
   resultsRow: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     paddingLeft: 20, paddingRight: 9, marginVertical: 5,
   },
-  resultsCount: { fontSize: 17, fontFamily: FONTS.bold, color: "#121214" },
+  resultsCount: { fontSize: SIZES.base, fontFamily: FONTS.bold, color: COLORS.text },
   filterBtn: { height: 44, width: 44, alignItems: "center", justifyContent: "center" },
   appliedScroll: { flexGrow: 0 },
   appliedRow: { alignItems: "center", gap: 8, paddingHorizontal: 20, paddingBottom: 12 },
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", gap: 5, minHeight: 34,
     paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: COLORS.primaryTint,
   },
-  appliedChipText: { fontSize: 12.5, fontFamily: FONTS.semibold, color: COLORS.primary },
+  appliedChipText: { fontSize: SIZES.sm, fontFamily: FONTS.semibold, color: COLORS.primary },
   listContent: { paddingHorizontal: 20, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   row: listingGridStyles.row,
   card: {
@@ -494,20 +494,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   resetText: {
-    fontSize: 14,
+    fontSize: SIZES.md,
     color: COLORS.primary,
     fontWeight: "500",
   },
   filterLabel: {
-    fontSize: 15, lineHeight: 20, fontFamily: FONTS.semibold, color: "#121214", marginBottom: 10,
+    fontSize: SIZES.base, lineHeight: 20, fontFamily: FONTS.semibold, color: COLORS.text, marginBottom: 10,
   },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 26 },
   filterChip: {
-    minHeight: 40, justifyContent: "center", paddingHorizontal: 15, paddingVertical: 9,
-    borderRadius: 12, borderCurve: "continuous", backgroundColor: "#F2F2F5",
+    minHeight: 36, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 12, borderCurve: "continuous", backgroundColor: COLORS.surfaceAlt,
   },
   filterChipActive: { backgroundColor: COLORS.primary },
-  filterChipText: { fontSize: 15, lineHeight: 20, color: "#121214" },
+  filterChipText: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.text },
   filterChipTextActive: { color: COLORS.white, fontWeight: "600" },
   price: { marginBottom: 18 },
   showResultsBtn: {
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
   },
   showResultsText: {
     color: COLORS.white,
-    fontSize: 16,
+    fontSize: SIZES.base,
     fontFamily: FONTS.semibold,
   },
 });

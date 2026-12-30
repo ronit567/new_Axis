@@ -445,14 +445,14 @@ const styles = StyleSheet.create({
   },
   headerAvatarText: {
     color: COLORS.white,
-    fontSize: 13,
+    fontSize: SIZES.md,
     fontFamily: FONTS.bold,
   },
   headerInfo: {
     flex: 1,
   },
   headerName: {
-    fontSize: 15,
+    fontSize: SIZES.base,
     fontFamily: FONTS.bold,
     color: COLORS.text,
   },
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.inputBorder,
   },
   viewBannerBtnText: {
-    fontSize: 12,
+    fontSize: SIZES.sm,
     fontWeight: '600',
     color: COLORS.text,
   },
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   gutterTimeText: {
-    fontSize: 11,
+    fontSize: SIZES.xs,
     color: COLORS.textMuted,
     fontVariant: ['tabular-nums'],
   },
@@ -574,13 +574,13 @@ const styles = StyleSheet.create({
   bubbleText: {
     fontSize: SIZES.base,
     color: COLORS.text,
-    lineHeight: 22,
+    lineHeight: 21,
   },
   bubbleTextSent: {
     color: COLORS.white,
   },
   timestamp: {
-    fontSize: 11,
+    fontSize: SIZES.xs,
     color: COLORS.textMuted,
     marginTop: 4,
     marginHorizontal: 2,

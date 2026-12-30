@@ -1,6 +1,6 @@
 import { Animated, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import Avatar from './Avatar';
 import PressableScale from './PressableScale';
 
@@ -77,18 +77,18 @@ export default function GreetingRow({
           <PressableScale
             style={styles.action}
             onPress={onSavedPress}
-            hitSlop={7}
+            hitSlop={9}
             accessibilityRole="button"
             accessibilityLabel="Saved"
           >
             {({ pressed }) => (
-              <Ionicons name={pressed ? 'heart' : 'heart-outline'} size={22} color={COLORS.white} />
+              <Ionicons name={pressed ? 'heart' : 'heart-outline'} size={20} color={COLORS.white} />
             )}
           </PressableScale>
           <PressableScale
             style={styles.action}
             onPress={onBellPress}
-            hitSlop={7}
+            hitSlop={9}
             accessibilityRole="button"
             accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
           >
@@ -96,7 +96,7 @@ export default function GreetingRow({
               <>
                 <Ionicons
                   name={pressed ? 'notifications' : 'notifications-outline'}
-                  size={22}
+                  size={20}
                   color={COLORS.white}
                 />
                 {unreadCount > 0 && <View style={styles.dot} />}
@@ -109,7 +109,7 @@ export default function GreetingRow({
   );
 }
 
-const AVATAR = 44;
+const AVATAR = 40;
 
 const styles = StyleSheet.create({
   header: {
@@ -121,19 +121,19 @@ const styles = StyleSheet.create({
     width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2,
     backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
   },
-  initials: { color: COLORS.white, fontWeight: '700', fontSize: 16 },
+  initials: { color: COLORS.white, fontWeight: '700', fontSize: SIZES.base },
   copy: { flex: 1, marginLeft: 12 },
   greeting: {
     transformOrigin: 'left center',
-    fontFamily: FONTS.bold, fontSize: 20, lineHeight: 25, letterSpacing: -0.3, color: COLORS.white,
+    fontFamily: FONTS.bold, fontSize: SIZES.lg, lineHeight: 22, letterSpacing: -0.3, color: COLORS.white,
   },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  location: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.85)' },
+  location: { flexShrink: 1, fontSize: SIZES.sm, lineHeight: 16, color: 'rgba(255,255,255,0.85)' },
   signIn: { height: 44, paddingLeft: 10, justifyContent: 'center' },
-  signInText: { color: COLORS.white, fontWeight: '600', fontSize: 16 },
+  signInText: { color: COLORS.white, fontWeight: '600', fontSize: SIZES.base },
   actions: { flexDirection: 'row', gap: 10, marginLeft: 10, transformOrigin: 'right center' },
   action: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 36, height: 36, borderRadius: 18,
     backgroundColor: 'rgba(255,255,255,0.17)', alignItems: 'center', justifyContent: 'center',
   },
   dot: {

@@ -53,7 +53,7 @@ export const legalStyles = StyleSheet.create({
   },
   intro: {
     fontSize: SIZES.base,
-    lineHeight: 25,
+    lineHeight: 23,
     color: COLORS.textSecondary,
     marginBottom: 12,
   },
@@ -66,7 +66,7 @@ export const legalStyles = StyleSheet.create({
   },
   paragraph: {
     fontSize: SIZES.base,
-    lineHeight: 25,
+    lineHeight: 23,
     color: COLORS.textSecondary,
   },
   emailLink: {

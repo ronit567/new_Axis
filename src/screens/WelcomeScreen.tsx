@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   brandName: {
-    fontSize: 48,
+    fontSize: 40,
     fontFamily: FONTS.extraBold,
     color: COLORS.white,
     letterSpacing: 0.3,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     color: 'rgba(255,255,255,0.78)',
     textAlign: 'center',
-    lineHeight: 26,
+    lineHeight: 23,
   },
 
   /* bottom */
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
   },
   guestBtnText: {
     color: COLORS.white,
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     fontWeight: '600',
     letterSpacing: 0.2,
     textDecorationLine: 'underline',

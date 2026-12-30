@@ -6,10 +6,6 @@ export const COLORS = {
   primaryBorder: '#DDD0F5',
   white: '#FFFFFF',
   surface: '#FFFFFF',
-  field: '#F3F3F5',
-  avatar: '#E8E0F2',
-  ink: '#121214',
-  inkSecondary: '#6C6C74',
   separator: '#E9E9EC',
   // The one page tint behind scrolling content. A second near-identical
   // `background: #F8F8F8` used to sit beside this; the difference was
@@ -40,19 +36,21 @@ export const COLORS = {
 } as const;
 
 export const SIZES = {
-  xs: 10,
-  sm: 12,
-  md: 14,
-  base: 16,
-  lg: 18,
-  xl: 22,
-  xxl: 28,
+  // Every text size in the app. Only the tab labels (10, the iOS size) and the
+  // wordmark on Welcome sit outside it.
+  xs: 11, // badges, counters
+  sm: 12, // times and other small details
+  md: 13, // secondary text, card titles, field labels
+  base: 15, // body text, fields, buttons, rows
+  lg: 17, // section titles
+  xl: 20, // names
+  xxl: 24, // page titles, the price on a listing
   borderRadius: 12,
   borderRadiusSm: 8,
   borderRadiusLg: 20,
   borderRadiusXl: 28,
-  inputHeight: 52,
-  buttonHeight: 52,
+  inputHeight: 48,
+  buttonHeight: 48,
 } as const;
 
 // expo-linear-gradient `colors` prop, brand purple deepening toward the bottom/end.

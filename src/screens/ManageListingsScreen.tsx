@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceAlt,
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: SIZES.xs,
     fontFamily: FONTS.semibold,
     letterSpacing: 0.3,
   },

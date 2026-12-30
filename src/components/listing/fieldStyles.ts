@@ -1,16 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { COLORS, SIZES } from '../../constants/theme';
+import { COLORS, SIZES, FONTS } from '../../constants/theme';
 
 export const fieldStyles = StyleSheet.create({
-  label: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: COLORS.ink },
+  label: { fontFamily: FONTS.semibold, fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
   input: {
-    backgroundColor: COLORS.field,
+    backgroundColor: COLORS.surfaceAlt,
     borderRadius: SIZES.borderRadius,
-    minHeight: 50,
-    paddingHorizontal: 15,
+    minHeight: 48,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 17,
-    color: COLORS.ink,
+    fontSize: SIZES.base,
+    color: COLORS.text,
   },
   footer: {
     paddingHorizontal: 20,

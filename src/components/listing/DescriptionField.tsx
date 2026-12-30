@@ -1,6 +1,6 @@
 import { Text, TextInput, View, StyleSheet } from 'react-native';
 import { LIMITS } from '../../constants/limits';
-import { COLORS } from '../../constants/theme';
+import { COLORS, SIZES } from '../../constants/theme';
 import { fieldStyles } from './fieldStyles';
 
 type Props = {
@@ -25,7 +25,7 @@ export default function DescriptionField({ value, editable = true, onChange, onF
         onFocus={onFocus}
         onBlur={onBlur}
         placeholder="Anything a buyer should know"
-        placeholderTextColor={COLORS.inkSecondary}
+        placeholderTextColor={COLORS.textSecondary}
         multiline
         textAlignVertical="top"
       />
@@ -38,5 +38,5 @@ export default function DescriptionField({ value, editable = true, onChange, onF
 
 const styles = StyleSheet.create({
   description: { maxHeight: 140, paddingTop: 14, paddingBottom: 14 },
-  count: { textAlign: 'right', marginTop: 4, fontSize: 12, color: COLORS.inkSecondary },
+  count: { textAlign: 'right', marginTop: 4, fontSize: SIZES.sm, color: COLORS.textSecondary },
 });

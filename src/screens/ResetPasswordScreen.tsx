@@ -239,15 +239,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: 21,
     marginBottom: 28,
   },
   emailHighlight: { color: COLORS.text, fontWeight: '600' },
   resendRow: { marginBottom: 28, alignSelf: 'center' },
-  resendText: { fontSize: SIZES.sm, color: COLORS.textSecondary },
+  resendText: { fontSize: SIZES.md, color: COLORS.textSecondary },
   timerText: {
     color: COLORS.primary,
     fontWeight: '600',

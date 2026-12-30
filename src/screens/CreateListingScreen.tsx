@@ -34,7 +34,7 @@ export default function CreateListingScreen({ navigation }: Props) {
         variant="large"
         title="Post a listing"
         trailing={
-          <HeaderIconButton plain icon="close" size={26} color={COLORS.ink}
+          <HeaderIconButton plain icon="close" size={26} color={COLORS.text}
             accessibilityLabel="Close" onPress={() => navigation.goBack()} />
         }
       />

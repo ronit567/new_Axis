@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
-import { COLORS, SIZES } from '../../constants/theme';
+import { COLORS, SIZES, FONTS } from '../../constants/theme';
 import { parsePrice, formatAmount } from '../../lib/formatPrice';
 import PressableScale from '../PressableScale';
 
@@ -38,7 +38,7 @@ export default function PriceToggles({
             onFocus={onFocus}
             onBlur={onBlur}
             placeholder="0"
-            placeholderTextColor={COLORS.inkSecondary}
+            placeholderTextColor={COLORS.textSecondary}
             keyboardType="decimal-pad"
             returnKeyType="done"
           />
@@ -65,7 +65,7 @@ export default function PriceToggles({
         <Text style={{ color: COLORS.error }}>Enter $0 to $100,000 with up to two decimal places.</Text>
       )}
       {amount !== null && /[,$]/.test(price) && (
-        <Text style={{ color: COLORS.inkSecondary }}>{formatAmount(amount)}</Text>
+        <Text style={{ color: COLORS.textSecondary }}>{formatAmount(amount)}</Text>
       )}
     </View>
   );
@@ -74,14 +74,14 @@ export default function PriceToggles({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   control: {
-    minHeight: 50, backgroundColor: COLORS.field, borderRadius: SIZES.borderRadius,
+    minHeight: 48, backgroundColor: COLORS.surfaceAlt, borderRadius: SIZES.borderRadius,
     alignItems: 'center', justifyContent: 'center',
   },
   amount: { flex: 1, flexDirection: 'row', paddingHorizontal: 15, gap: 4 },
-  dollar: { fontSize: 17, color: COLORS.inkSecondary },
-  input: { flex: 1, alignSelf: 'stretch', fontSize: 17, color: COLORS.ink, fontVariant: ['tabular-nums'] },
-  toggle: { width: 76 },
+  dollar: { fontSize: SIZES.base, color: COLORS.textSecondary },
+  input: { flex: 1, alignSelf: 'stretch', fontSize: SIZES.base, color: COLORS.text, fontVariant: ['tabular-nums'] },
+  toggle: { width: 70 },
   active: { backgroundColor: COLORS.primary },
-  toggleText: { fontSize: 16, fontWeight: '600', color: COLORS.ink },
+  toggleText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, color: COLORS.text },
   activeText: { color: COLORS.white },
 });

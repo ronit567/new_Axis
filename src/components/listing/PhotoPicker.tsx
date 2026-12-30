@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentProps } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/theme';
+import { COLORS, SIZES } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
@@ -22,7 +22,7 @@ type Props = {
   minPhotos?: number;
 };
 
-const WIDTH = 104;
+const WIDTH = 92;
 const GAP = 10;
 
 export default function PhotoPicker({
@@ -68,7 +68,7 @@ export default function PhotoPicker({
           >
             {({ pressed }) => (
               <>
-                <Ionicons name={pressed ? 'camera' : 'camera-outline'} size={26} color={COLORS.primary} />
+                <Ionicons name={pressed ? 'camera' : 'camera-outline'} size={24} color={COLORS.primary} />
                 <Text maxFontSizeMultiplier={1.4} style={styles.add}>Add photo</Text>
               </>
             )}
@@ -147,7 +147,7 @@ function PhotoAction({ icon, label, onPress }: {
   return (
     <PressableScale style={styles.action} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
       {({ pressed }) => (
-        <Ionicons name={pressed ? icon.replace(/-outline$/, '') as typeof icon : icon} size={22} color={COLORS.ink} />
+        <Ionicons name={pressed ? icon.replace(/-outline$/, '') as typeof icon : icon} size={22} color={COLORS.text} />
       )}
     </PressableScale>
   );
@@ -156,10 +156,10 @@ function PhotoAction({ icon, label, onPress }: {
 const styles = StyleSheet.create({
   strip: { paddingHorizontal: 20, gap: GAP },
   tile: {
-    width: WIDTH, height: 112, borderRadius: 14, overflow: 'hidden', gap: 5,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.field,
+    width: WIDTH, height: 100, borderRadius: 14, overflow: 'hidden', gap: 5,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceAlt,
   },
-  add: { color: COLORS.primary, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  add: { color: COLORS.primary, fontSize: SIZES.md, fontWeight: '600', textAlign: 'center' },
   more: {
     position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12,
     backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center',
@@ -167,6 +167,6 @@ const styles = StyleSheet.create({
   selection: { ...StyleSheet.absoluteFill, borderWidth: 3, borderRadius: 14, borderColor: COLORS.primary },
   actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 4 },
   action: { height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
-  position: { flex: 1, fontSize: 15, fontWeight: '600', color: COLORS.ink },
+  position: { flex: 1, fontSize: SIZES.md, fontWeight: '600', color: COLORS.text },
   hint: { paddingHorizontal: 20 },
 });

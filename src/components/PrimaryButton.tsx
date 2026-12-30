@@ -1,5 +1,5 @@
 import { Text, StyleSheet, ActivityIndicator, View, ViewStyle, TextStyle } from 'react-native';
-import { COLORS, SIZES } from '../constants/theme';
+import { COLORS, SIZES, FONTS } from '../constants/theme';
 import PressableScale from './PressableScale';
 import { haptics } from '../lib/haptics';
 
@@ -60,8 +60,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: COLORS.white,
-    fontSize: SIZES.base,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold, fontSize: SIZES.base,
     letterSpacing: 0.2,
   },
 });

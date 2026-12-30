@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { FONTS } from '../constants/theme';
+import { FONTS, SIZES } from '../constants/theme';
 import RemoteImage from './RemoteImage';
 import PressableScale from './PressableScale';
 
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     marginRight: 38,
     textAlign: 'center',
     fontFamily: FONTS.medium,
-    fontSize: 14,
+    fontSize: SIZES.md,
     color: '#FFF',
     fontVariant: ['tabular-nums'],
   },

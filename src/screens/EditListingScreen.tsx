@@ -243,7 +243,7 @@ function EditListingForm({
         variant="large"
         title="Edit listing"
         trailing={
-          <HeaderIconButton plain icon="close" size={26} color={COLORS.ink}
+          <HeaderIconButton plain icon="close" size={26} color={COLORS.text}
             accessibilityLabel="Close" onPress={() => navigation.goBack()} />
         }
       />
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   pendingBannerText: {
-    fontSize: SIZES.xs,
+    fontSize: SIZES.sm,
     color: COLORS.textMuted,
   },
 });

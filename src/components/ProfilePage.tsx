@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { FlatList, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import type { NavigationProp } from '@react-navigation/native';
-import { COLORS, FONTS } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import type { Listing, MyListing, RootStackParamList, SellerProfile } from '../types';
 import { gridColumnsFor, useContentWidth } from '../lib/layout';
 import { isGridSpacer, withGridSpacer, type GridSpacer } from '../lib/gridSpacer';
@@ -69,12 +69,12 @@ export default function ProfilePage({
   const header = (
     <>
       <View style={styles.identity}>
-        <Avatar url={profile.avatarUrl} initials={profile.initials} color={COLORS.avatar}
-          size={88} textStyle={styles.initials} />
+        <Avatar url={profile.avatarUrl} initials={profile.initials} color={COLORS.primarySoft}
+          size={72} textStyle={styles.initials} />
         <View style={styles.spacer}>
           <View style={styles.nameRow}>
-            <Text style={styles.name}>{profile.name}</Text>
-            {profile.verified && <VerifiedTick size={19} />}
+            <Text style={styles.name} maxFontSizeMultiplier={1.4}>{profile.name}</Text>
+            {profile.verified && <VerifiedTick size={17} />}
           </View>
           {!!study && <Text style={styles.detail}>{study}</Text>}
           {!!history && <Text style={styles.detail}>{history}</Text>}
@@ -109,14 +109,14 @@ export default function ProfilePage({
         onBack={sellerActions ? () => navigation.goBack() : undefined}
         trailing={
           <>
-            <HeaderIconButton plain icon="share-outline" size={25} color={COLORS.ink}
+            <HeaderIconButton plain icon="share-outline" size={23} color={COLORS.text}
               accessibilityLabel="Share profile" onPress={share} />
             {!sellerActions && (
-              <HeaderIconButton plain icon="settings-outline" size={25} color={COLORS.ink}
+              <HeaderIconButton plain icon="settings-outline" size={23} color={COLORS.text}
                 accessibilityLabel="Settings" onPress={() => navigation.navigate('Settings')} />
             )}
             {sellerActions?.report && (
-              <HeaderIconButton plain icon="ellipsis-horizontal" size={25} color={COLORS.ink}
+              <HeaderIconButton plain icon="ellipsis-horizontal" size={23} color={COLORS.text}
                 accessibilityLabel="Report or block" onPress={sellerActions.report} />
             )}
           </>
@@ -158,18 +158,18 @@ const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
   tab: { paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  initials: { fontSize: 31, fontFamily: FONTS.bold, color: COLORS.primary },
+  initials: { fontSize: SIZES.xxl, fontFamily: FONTS.bold, color: COLORS.primary },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontSize: 23, lineHeight: 28, letterSpacing: -0.46, fontFamily: FONTS.bold, color: COLORS.ink },
-  detail: { fontSize: 15, lineHeight: 21, color: COLORS.inkSecondary },
-  bio: { marginTop: 16, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  name: { flexShrink: 1, fontSize: SIZES.xl, lineHeight: 25, letterSpacing: -0.46, fontFamily: FONTS.bold, color: COLORS.text },
+  detail: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
+  bio: { marginTop: 16, fontSize: SIZES.base, lineHeight: 21, color: COLORS.textSecondary },
   action: {
-    marginTop: 16, minHeight: 50, paddingVertical: 10, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: COLORS.field, borderRadius: 14,
+    marginTop: 16, minHeight: 44, paddingVertical: 10, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.surfaceAlt, borderRadius: 14,
   },
-  actionText: { fontSize: 16, fontWeight: '600', textAlign: 'center', color: COLORS.ink },
+  actionText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, textAlign: 'center', color: COLORS.text },
   section: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 26, marginBottom: 12 },
-  heading: { flex: 1, fontSize: 21, lineHeight: 26, letterSpacing: -0.42, fontFamily: FONTS.bold, color: COLORS.ink },
-  link: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: COLORS.primary },
+  heading: { flex: 1, fontSize: SIZES.lg, lineHeight: 22, letterSpacing: -0.42, fontFamily: FONTS.bold, color: COLORS.text },
+  link: { fontSize: SIZES.md, lineHeight: 18, fontWeight: '500', color: COLORS.primary },
   empty: { flex: 1, minHeight: 240 },
 });

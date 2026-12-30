@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/theme';
+import { COLORS, SIZES } from '../../constants/theme';
 import { haptics } from '../../lib/haptics';
 import PressableScale from '../PressableScale';
 
@@ -26,14 +26,14 @@ export default function SheetOptions({ options, value, onSelect }: Props) {
         }}
       >
         <Text style={[styles.option, selected && styles.selected]}>{option}</Text>
-        {selected && <Ionicons name="checkmark" size={22} color={COLORS.primary} />}
+        {selected && <Ionicons name="checkmark" size={20} color={COLORS.primary} />}
       </PressableScale>
     );
   });
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  option: { flex: 1, fontSize: 17, color: COLORS.ink },
+  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  option: { flex: 1, fontSize: SIZES.base, color: COLORS.text },
   selected: { fontWeight: '600', color: COLORS.primary },
 });

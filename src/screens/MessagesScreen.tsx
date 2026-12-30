@@ -177,7 +177,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             }}
           >
             <View style={styles.thumb}>
-              <Ionicons name="image-outline" size={24} color={COLORS.inkSecondary} />
+              <Ionicons name="image-outline" size={24} color={COLORS.textSecondary} />
               {item.listingThumbUrl && (
                 <RemoteImage uri={item.listingThumbUrl} style={StyleSheet.absoluteFill}
                   contentFit="cover" accessibilityIgnoresInvertColors />
@@ -232,7 +232,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
                     <Text style={styles.filter} maxFontSizeMultiplier={1.4}>{activeFilter}</Text>
                   )}
                   <Ionicons name={pressed || activeFilter !== 'All' ? 'filter' : 'filter-outline'}
-                    size={23} color={activeFilter === 'All' ? COLORS.ink : COLORS.primary} />
+                    size={22} color={activeFilter === 'All' ? COLORS.text : COLORS.primary} />
                 </>
               )}
             </PressableScale>
@@ -315,22 +315,22 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
 
 const styles = StyleSheet.create({
   filterButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, minHeight: 44 },
-  filter: { fontSize: 15, color: COLORS.primary, fontWeight: '600' },
+  filter: { fontSize: SIZES.base, color: COLORS.primary, fontWeight: '600' },
   listContent: { paddingTop: 4, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
     paddingHorizontal: 20, paddingVertical: 11,
   },
   thumb: {
-    width: 60, height: 60, borderRadius: SIZES.borderRadius, borderCurve: 'continuous',
-    backgroundColor: COLORS.field, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+    width: 54, height: 54, borderRadius: SIZES.borderRadius, borderCurve: 'continuous',
+    backgroundColor: COLORS.surfaceAlt, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
   },
   rowContent: { flex: 1 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '600', color: COLORS.ink },
-  secondary: { fontSize: 15, lineHeight: 20, color: COLORS.inkSecondary },
-  time: { fontSize: 13, color: COLORS.inkSecondary },
-  unread: { color: COLORS.ink, fontWeight: '600' },
+  name: { flex: 1, fontSize: SIZES.base, lineHeight: 20, fontWeight: '600', color: COLORS.text },
+  secondary: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
+  time: { fontSize: SIZES.sm, color: COLORS.textMuted },
+  unread: { color: COLORS.text, fontWeight: '600' },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary },
   skeletonRowContent: { flex: 1, gap: 8 },
 });

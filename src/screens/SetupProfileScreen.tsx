@@ -298,10 +298,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     color: COLORS.textSecondary,
     marginBottom: 24,
-    lineHeight: 22,
+    lineHeight: 21,
   },
   profileRow: {
     flexDirection: 'row',

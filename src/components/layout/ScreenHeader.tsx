@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   containerLarge: {
     paddingRight: 12,
     justifyContent: 'center',
-    minHeight: 54,
+    minHeight: 50,
   },
   containerCompact: {
     paddingTop: 10,
@@ -133,11 +133,11 @@ const styles = StyleSheet.create({
   },
   titleLarge: {
     flex: 1,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: -0.6,
+    fontSize: SIZES.xxl,
+    lineHeight: 30,
+    letterSpacing: -0.4,
     fontFamily: FONTS.bold,
-    color: COLORS.ink,
+    color: COLORS.text,
   },
   titleCompactWrap: {
     ...StyleSheet.absoluteFill,
