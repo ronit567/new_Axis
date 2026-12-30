@@ -72,7 +72,7 @@ afterEach(() => jest.restoreAllMocks());
 it('opens Saved and notifications from the greeting', () => {
   mount(<HomeScreen navigation={navigation} />);
   expect(screen.getByText('Hi, Maya')).toBeOnTheScreen();
-  expect(screen.getByText('Western University, London')).toBeOnTheScreen();
+  expect(screen.getByText('Western · London, ON')).toBeOnTheScreen();
   expect(screen.queryByText('For you')).toBeNull();
   expect(screen.queryByLabelText('Search listings')).toBeNull();
   fireEvent.press(screen.getByLabelText('Saved'));
@@ -251,7 +251,7 @@ function scrollFeed(category: string, y: number) {
 
 it('collapses only past 40pt, retains each mounted grid depth and expands on pull-down', () => {
   mount(<HomeScreen navigation={navigation} />);
-  const location = () => screen.queryByText('Western University, London');
+  const location = () => screen.queryByText('Western · London, ON');
   const original = screen.getByTestId('feed-All');
   scrollFeed('All', 40);
   expect(location()).toBeOnTheScreen();
@@ -273,9 +273,9 @@ it('switches header states with no timing animation under Reduce Motion', async 
   await act(async () => {});
   const timing = jest.spyOn(Animated, 'timing');
   scrollFeed('All', 70);
-  expect(screen.queryByText('Western University, London')).toBeNull();
+  expect(screen.queryByText('Western · London, ON')).toBeNull();
   scrollFeed('All', 0);
-  expect(screen.getByText('Western University, London')).toBeOnTheScreen();
+  expect(screen.getByText('Western · London, ON')).toBeOnTheScreen();
   expect(timing).not.toHaveBeenCalled();
 });
 

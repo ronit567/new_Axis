@@ -1,12 +1,15 @@
 import { Animated, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../constants/theme';
+import Avatar from './Avatar';
 import PressableScale from './PressableScale';
 
 type Props = {
   progress: Animated.Value;
   collapsed: boolean;
   firstName: string;
+  avatarUrl?: string | null;
+  initials?: string;
   unreadCount: number;
   onSavedPress: () => void;
   onBellPress: () => void;
@@ -14,17 +17,37 @@ type Props = {
 };
 
 export default function GreetingRow({
-  progress, collapsed, firstName, unreadCount, onSavedPress, onBellPress, onSignInPress,
+  progress, collapsed, firstName, avatarUrl, initials = '', unreadCount,
+  onSavedPress, onBellPress, onSignInPress,
 }: Props) {
   // The purple block moves up 36pt. Counter that by 24pt to keep the
   // actions centred in the remaining 44pt strip.
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 24] });
-  const lift = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 10] });
-  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] });
+  const lift = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 9] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.86] });
+  // The picture shrinks to 30pt in the strip, and the name closes the gap.
+  const avatarScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 30 / AVATAR] });
+  const closeUp = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 30 - AVATAR] });
   const opacity = progress.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
     <Animated.View style={[styles.header, { transform: [{ translateY }] }]}>
-      <View style={styles.copy}>
+      <Animated.View style={[styles.picture, { transform: [{ scale: avatarScale }] }]}>
+        {onSignInPress ? (
+          <View style={[styles.avatar, styles.guest]}>
+            <Ionicons name="person-outline" size={21} color={COLORS.white} />
+          </View>
+        ) : (
+          <Avatar
+            url={avatarUrl}
+            initials={initials}
+            color="rgba(255,255,255,0.2)"
+            size={AVATAR}
+            style={styles.avatar}
+            textStyle={styles.initials}
+          />
+        )}
+      </Animated.View>
+      <Animated.View style={[styles.copy, { transform: [{ translateX: closeUp }] }]}>
         <Animated.Text
           accessibilityRole="header"
           style={[styles.greeting, { transform: [{ translateY: lift }, { scale }] }]}
@@ -33,16 +56,17 @@ export default function GreetingRow({
         >
           {onSignInPress ? 'Hi there' : firstName ? `Hi, ${firstName}` : 'Hi'}
         </Animated.Text>
-        <Animated.Text
+        <Animated.View
           accessibilityElementsHidden={collapsed}
           importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
-          style={[styles.location, { opacity }]}
-          maxFontSizeMultiplier={1.15}
-          numberOfLines={1}
+          style={[styles.locationRow, { opacity }]}
         >
-          Western University, London
-        </Animated.Text>
-      </View>
+          <Ionicons name="location-outline" size={13} color="rgba(255,255,255,0.8)" />
+          <Text style={styles.location} maxFontSizeMultiplier={1.15} numberOfLines={1}>
+            Western · London, ON
+          </Text>
+        </Animated.View>
+      </Animated.View>
       {onSignInPress ? (
         <PressableScale style={styles.signIn} onPress={onSignInPress} accessibilityRole="button">
           <Text style={styles.signInText} maxFontSizeMultiplier={1.3}>Sign in</Text>
@@ -72,16 +96,26 @@ export default function GreetingRow({
   );
 }
 
+const AVATAR = 44;
+
 const styles = StyleSheet.create({
   header: {
     height: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 10,
   },
-  copy: { flex: 1 },
+  picture: { transformOrigin: 'left center' },
+  avatar: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
+  guest: {
+    width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2,
+    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
+  },
+  initials: { color: COLORS.white, fontWeight: '700', fontSize: 16 },
+  copy: { flex: 1, marginLeft: 12 },
   greeting: {
     transformOrigin: 'left center',
-    fontFamily: FONTS.bold, fontSize: 27, lineHeight: 32, letterSpacing: -0.54, color: COLORS.white,
+    fontFamily: FONTS.bold, fontSize: 20, lineHeight: 25, letterSpacing: -0.3, color: COLORS.white,
   },
-  location: { fontSize: 15, lineHeight: 20, color: 'rgba(255,255,255,0.8)' },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  location: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.85)' },
   signIn: { height: 44, paddingHorizontal: 10, justifyContent: 'center' },
   signInText: { color: COLORS.white, fontWeight: '600', fontSize: 16 },
   action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

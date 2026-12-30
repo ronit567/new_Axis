@@ -118,6 +118,8 @@ export default function HomeScreen({ navigation }: Props) {
         index={index}
         onSelect={setIndex}
         firstName={firstName}
+        avatarUrl={profile?.avatarUrl}
+        initials={profile?.initials}
         unreadCount={unreadNotifications}
         onSavedPress={() => navigation.navigate('Saved')}
         onBellPress={() => navigation.navigate('Notifications')}
