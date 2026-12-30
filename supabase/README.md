@@ -50,7 +50,7 @@ against a live database yet — review before applying.
 | `tests/reports_test.sql` | Reports policy tests (reporter can file + read own, cross-user select/insert denied, anon denied, `reports_target_present` constraint enforced). Run **after** 0011. |
 | `tests/reports_queue_test.sql` | `reports_queue` tests: anon + authenticated are both denied (revoked), and the view owner sees the report with reporter/target names + emails + listing title joined in. Run **after** 0012. |
 | `tests/notifications_test.sql` | Notification trigger + RLS tests: message/save triggers generate rows (with dedup), client INSERT is revoked, and `create_test_notification()` inserts an actorless row for the caller only. Run **after** 0013 (and 0017 for the RPC scenario). |
-| `tests/signup_email_hook_test.sql` | `hook_restrict_signup_email()` tests: Western/alumni domains + the whitelist allow, non-Western/spoofed-suffix/missing emails reject with a 403, case is normalized, and only `supabase_auth_admin` (never `anon`/`authenticated`) can reach the function or the exceptions table. Run **after** 0018. |
+| `tests/signup_email_hook_test.sql` | `hook_restrict_signup_email()` tests: Western/alumni domains + the whitelist allow, non-Western/spoofed-suffix/missing emails reject with a 403, case is normalized, and only `supabase_auth_admin` (never `anon`/`authenticated`) can reach the function or the exceptions table. Run **after** 0050. |
 | `tests/report_alerts_test.sql` | Report-alerting tests (0043): a report still files when the Vault secrets are absent (the misconfigured case, which a test transaction reproduces for free), `reports_notify_new` is attached as `AFTER INSERT ... FOR EACH ROW`, `service_role` can read `reports_queue` but still not `reports`, `profiles` or `listings`, `anon`/`authenticated` remain locked out of the queue, and `notify_new_report()` is not executable by either app role. Scenario 7 (0046) checks that a duplicate report is still rejected and that its message no longer names a response time. |
 | `tests/drop_reviews_test.sql` | Review-removal tests (0045): `reviews`, `enforce_review_content()` and `reports.target_review_id` are gone, `reports_queue` has no review columns and is still `service_role`-only, a `'review'` report target is rejected, a user report still files through the rewritten rate-limit trigger and its duplicate guard still fires, and a report naming nothing is still rejected. Run **after** 0045. |
 
@@ -120,13 +120,11 @@ Non-Western signups are rejected by the hook with a 403 and the message
 - **Via the dashboard**: paste each file into the SQL editor in order.
 - **Via the CLI**: `supabase db push` if you wire up the local CLI + project ref.
 
-Once the schema is up, run `tests/rls_policies_test.sql` (SQL editor or psql). It
-runs inside a transaction and `rollback`s, so it leaves nothing behind; it raises
-on the first failed assertion and prints `ALL RLS TESTS PASSED` on success. The
-storage scenarios (6–9) need the buckets from 0014 to exist. After applying 0010,
-run `tests/delete_account_test.sql`; after 0011, `tests/reports_test.sql`; after
-0012, `tests/reports_queue_test.sql`; after 0013, `tests/notifications_test.sql`;
-and after 0018, `tests/signup_email_hook_test.sql` — the same way.
+Once the schema is up, run `sh scripts/test-database.sh`. It runs every suite in
+`tests/` and the `report-alert` email tests, stopping at the first failed
+assertion; CI runs the same script against a fresh database on every pull
+request. Each suite is a transaction that `rollback`s, so it leaves nothing
+behind.
 
 After the tables exist, regenerate app types:
 `npx supabase gen types typescript --project-id <ref> > src/types/supabase.ts`

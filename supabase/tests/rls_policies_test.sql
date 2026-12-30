@@ -366,9 +366,10 @@ exception
 end $$;
 reset role;
 
--- ── Scenario 7: SELECT is owner-scoped — a signed-in user cannot enumerate
---    another user's objects (no bucket-wide listing). OTHER uploads their own,
---    then must see only theirs.
+-- ── Scenario 7: SELECT differs per bucket. listing-images is owner-scoped: a
+--    signed-in user cannot list another user's objects there. avatars is
+--    readable by any signed-in user (0039), because createSignedUrl goes
+--    through RLS and every list row has to sign somebody else's photo.
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
@@ -380,8 +381,14 @@ select pg_temp.assert(
   'owner-scoped SELECT: OTHER should see only their own listing-image, not OWNER''s');
 select pg_temp.assert(
   (select count(*) from storage.objects
-     where name like '11111111-1111-1111-1111-111111111111/%') = 0,
-  'OTHER must not be able to enumerate OWNER''s storage objects');
+     where bucket_id = 'listing-images'
+       and name like '11111111-1111-1111-1111-111111111111/%') = 0,
+  'OTHER must not be able to enumerate OWNER''s listing images');
+select pg_temp.assert(
+  (select count(*) from storage.objects
+     where bucket_id = 'avatars'
+       and name = '11111111-1111-1111-1111-111111111111/avatar.png') = 1,
+  'a signed-in user must be able to read another user''s avatar object (0039)');
 reset role;
 
 -- ── Scenario 8: DELETE is owner-only.

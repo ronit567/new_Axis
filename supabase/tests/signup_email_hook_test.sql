@@ -3,7 +3,7 @@
 -- Same harness as reports_queue_test.sql: runs inside BEGIN ... ROLLBACK,
 -- switches identity via set local role, raises on the first failed
 -- assertion, prints ALL SIGNUP EMAIL HOOK TESTS PASSED on success. Run
--- **after** 0018.
+-- **after** 0050.
 --
 -- public.hook_restrict_signup_email() is called directly here with
 -- fabricated event payloads — there's no way to trigger the real
@@ -57,12 +57,23 @@ select pg_temp.assert(
   )->'error'->>'http_code') = '403',
   'x@uwo.ca.evil.com should be rejected (suffix spoof)');
 
--- ── Scenario 6: the whitelisted Apple review account is allowed, case-insensitively.
+-- ── Scenario 6: the whitelisted App Review accounts (0050) are allowed,
+--    case-insensitively, and 0018's placeholder is not: 0035 removed it.
 select pg_temp.assert(
   public.hook_restrict_signup_email(
-    jsonb_build_object('user', jsonb_build_object('email', 'APPLEREVIEW@axis.app'))
+    jsonb_build_object('user', jsonb_build_object('email', 'AXIS.APP@outlook.com'))
   ) = '{}'::jsonb,
-  'APPLEREVIEW@axis.app should be allowed via the exceptions table');
+  'AXIS.APP@outlook.com should be allowed via the exceptions table');
+select pg_temp.assert(
+  public.hook_restrict_signup_email(
+    jsonb_build_object('user', jsonb_build_object('email', 'axis.app2@outlook.com'))
+  ) = '{}'::jsonb,
+  'axis.app2@outlook.com should be allowed via the exceptions table');
+select pg_temp.assert(
+  (public.hook_restrict_signup_email(
+    jsonb_build_object('user', jsonb_build_object('email', 'applereview@axis.app'))
+  )->'error'->>'http_code') = '403',
+  'applereview@axis.app should be rejected since 0035 removed it');
 
 -- ── Scenario 7: a missing/empty email fails closed.
 select pg_temp.assert(
