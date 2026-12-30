@@ -17,6 +17,7 @@ export class DisplayError extends Error {}
 
 export function errorMessage(error: unknown, fallback = 'Please try again.'): string {
   const { message, name, code } = fields(error)
+  if (code === '57014') return fallback
   if (typeof message === 'string' && message.includes(reviewRequired)) {
     return 'These changes could not be saved. Open the listing to check its current details.'
   }
@@ -46,6 +47,7 @@ export function asError(value: unknown): Error {
 
 export function operationCode(error: unknown): string | null {
   const { message, name, code, status, statusCode } = fields(error)
+  if (code === '57014') return code
   const reason = [name, code, message].filter(value => typeof value === 'string').join(' ')
   if (offline.test(reason) || /not signed in|signed out|session_missing|AuthSessionMissing/i.test(reason)) {
     return null

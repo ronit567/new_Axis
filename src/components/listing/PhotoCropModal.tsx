@@ -1,3 +1,4 @@
+import { errorMessage } from '../../lib/errors';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
@@ -225,7 +226,7 @@ export default function PhotoCropModal({ visible, photo, onDone, onCancel }: Pro
     } catch (error) {
       Alert.alert(
         "Couldn't crop photo",
-        error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+        errorMessage(error, 'Something went wrong. Please try again.'),
       );
       setBusy(false);
     }
