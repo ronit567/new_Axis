@@ -83,7 +83,8 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
 }
 
 export default function NotificationsScreen({ navigation }: Props) {
-  const { data = [], isLoading, isError, error: loadError, refetch } = useNotifications();
+  const { data: loaded, isLoading, isError, error: loadError, refetch } = useNotifications();
+  const data = loaded ?? [];
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
@@ -172,7 +173,7 @@ export default function NotificationsScreen({ navigation }: Props) {
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && loaded === undefined ? (
         <ErrorState
           message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
