@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LISTING_CATEGORIES } from '../../constants/categories';
 import HomeScreen from '../HomeScreen';
@@ -145,4 +145,80 @@ it('starts on All and lets a tab jump straight to its category', () => {
   expect(screen.getByRole('tab', { name: 'All', selected: false })).toBeOnTheScreen();
   expect(mockFeed).toHaveBeenCalledWith('Sports');
   expect(mockFeed).not.toHaveBeenCalledWith('Electronics');
+});
+
+function pageEvent(page: number) {
+  return { nativeEvent: { contentOffset: { x: page * 390, y: 0 }, layoutMeasurement: { width: 390 } } };
+}
+
+function swipeTo(page: number) {
+  const pager = screen.getByTestId('category-pager');
+  fireEvent(pager, 'scrollBeginDrag', pageEvent(0));
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(page));
+}
+
+it('pages in both directions and only mounts the selected grid and its neighbours', () => {
+  mount(<HomeScreen navigation={navigation} />);
+  const pages = () => screen.getAllByTestId(/^feed-/, { includeHiddenElements: true });
+  expect(pages()).toHaveLength(2);
+  expect(screen.getAllByText('Chair')).toHaveLength(1);
+  const original = screen.getByTestId('feed-All');
+  swipeTo(1);
+  expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
+  expect(pages()).toHaveLength(3);
+  expect(screen.getByTestId('feed-All', { includeHiddenElements: true })).toBe(original);
+  swipeTo(2);
+  expect(screen.queryByTestId('feed-All', { includeHiddenElements: true })).toBeNull();
+  swipeTo(1);
+  expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
+});
+
+it('ignores vertical gestures, refreshes only this page and ignores stale momentum after a tap', () => {
+  const refresh = jest.fn();
+  mockFeed.mockImplementation(category => ({
+    ...results, refreshFirstPage: category ? jest.fn() : refresh,
+  }));
+  mount(<HomeScreen navigation={navigation} />);
+  const grid = screen.getByTestId('feed-All');
+  const pager = screen.getByTestId('category-pager');
+  fireEvent(grid, 'scrollBeginDrag', pageEvent(0));
+  expect(pager.props.scrollEnabled).toBe(false);
+  act(() => grid.props.refreshControl.props.onRefresh());
+  expect(refresh).toHaveBeenCalledTimes(1);
+  fireEvent(grid, 'scrollEndDrag', pageEvent(0));
+  expect(pager.props.scrollEnabled).toBe(true);
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(1));
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+  fireEvent(pager, 'scrollBeginDrag', pageEvent(0));
+  fireEvent.press(screen.getByLabelText('Other'));
+  fireEvent(pager, 'momentumScrollEnd', pageEvent(1));
+  expect(screen.getByRole('tab', { name: 'Other', selected: true })).toBeOnTheScreen();
+});
+
+it.each([true, false])('offers Post in an empty category and respects guest mode (%s)', guest => {
+  mockAuth.isGuest = guest;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockFeed.mockReturnValue({ data: { pages: [{ items: [] }] } });
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Textbooks'));
+  expect(screen.getByText('No textbooks yet')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Post'));
+  if (guest) {
+    expect(alert.mock.calls[0][0]).toBe('Sign in to sell');
+    expect(navigate).not.toHaveBeenCalled();
+  } else {
+    expect(navigate).toHaveBeenCalledWith('CreateListing');
+  }
+});
+
+it('keeps offline retry scoped to the selected category', () => {
+  const refetch = jest.fn();
+  mockFeed.mockImplementation(category => category === 'Furniture'
+    ? { isError: true, error: new Error('Network request failed'), refetch }
+    : results);
+  mount(<HomeScreen navigation={navigation} />);
+  fireEvent.press(screen.getByLabelText('Furniture'));
+  expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Try again'));
+  expect(refetch).toHaveBeenCalledTimes(1);
 });
