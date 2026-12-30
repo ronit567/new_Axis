@@ -63,9 +63,9 @@ export function applyMessageToInbox(
     return inbox.map(row => row === current ? { ...row, unreadCount } : row)
   }
   const updated: Conversation = {
+    ...current,
     lastMessageId: message.id,
     lastCreatedAt: message.createdAt,
-    ...current,
     lastMessage: message.body,
     lastMessageAt: timeAgo(message.createdAt),
     unreadCount,
