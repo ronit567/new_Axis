@@ -301,7 +301,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && data === undefined ? (
         <ErrorState
           message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}

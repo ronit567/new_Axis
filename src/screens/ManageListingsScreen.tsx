@@ -35,7 +35,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ManageListings'>;
 const TABS = ['Active', 'Sold'];
 
 export default function ManageListingsScreen({ navigation }: Props) {
-  const { data: listings = [], isLoading, isError, error, refetch } = useMyListings();
+  const { data: cached, isLoading, isError, error, refetch } = useMyListings();
+  const listings = cached ?? [];
+  const loadFailed = isError && cached === undefined;
   const markSold = useMarkListingSold();
   const relist = useRelistListing();
   const deleteListing = useDeleteListing();
@@ -192,7 +194,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
         {TABS.map(tab => (
           <CategoryChip
             key={tab}
-            label={`${tab}  ${isLoading || isError ? '–' : tab === 'Active' ? activeCount : soldCount}`}
+            label={`${tab}  ${isLoading || loadFailed ? '–' : tab === 'Active' ? activeCount : soldCount}`}
             active={activeTab === tab}
             onPress={() => {
               haptics.tap();
@@ -202,7 +204,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
         ))}
       </View>
 
-      {isError ? (
+      {loadFailed ? (
         <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
       ) : isLoading ? (
         <View style={styles.listContent}>

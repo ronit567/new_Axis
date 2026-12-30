@@ -72,7 +72,9 @@ export default function ProfileScreen({ navigation }: Props) {
   const thumb = thumbSize(useContentWidth());
   // Real own-listings preview — mock ids here would navigate to a ListingDetail
   // that now fetches from the DB and comes back empty.
-  const { data: myListings = [], isLoading, isError, error, refetch: refetchListings } = useMyListings();
+  const { data: cached, isLoading, isError, error, refetch: refetchListings } = useMyListings();
+  const myListings = cached ?? [];
+  const loadFailed = isError && cached === undefined;
   // A preview, so bounded: this is a plain .map inside a ScrollView, which
   // mounts a touchable and an image per listing in one commit, every time the
   // tab opens. Fine for a handful; for a seller with a couple of hundred it is
@@ -212,7 +214,7 @@ export default function ProfileScreen({ navigation }: Props) {
               <Text style={styles.manageText}>Manage</Text>
             </TouchableOpacity>
           </View>
-          {isError ? (
+          {loadFailed ? (
             <ErrorState message={errorMessage(error)} onRetry={() => refetchListings()} />
           ) : isLoading ? <Text>Loading listings…</Text> : myListings.length > 0 ? (
             <View style={styles.listingsRow}>
