@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import * as Crypto from 'expo-crypto'
+import { uploadRecord } from '../repositories/ListingDraft'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -151,6 +151,7 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
 // local picker photos — uploadListingImages produces the real URLs during the
 // mutation.
 export type CreateListingFormInput = Omit<CreateListingInput, 'image_urls' | 'thumb_urls'> & {
+  listingId: string
   photos: LocalPhoto[]
 }
 
@@ -159,26 +160,34 @@ export function useCreateListing() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['createListing'],
-    mutationFn: async ({ photos, ...fields }: CreateListingFormInput) => {
+    mutationFn: async ({ listingId, photos, ...fields }: CreateListingFormInput) => {
       if (!user) throw new Error('Not signed in')
+      const record = uploadRecord(user.id, listingId)
+      const previous = await record.read()
+      if (previous) {
+        const found = await ListingRepository.findOwned(user.id, listingId)
+        if (found) return found
+      }
 
-      // Generated up front so photos can upload to their final
-      // {seller_id}/{listing_id}/... path before the listing row exists.
-      const listingId = Crypto.randomUUID()
-      const { urls, thumbUrls, paths } =
-        photos.length > 0
-          ? await StorageRepository.uploadListingImages(user.id, listingId, photos)
-          : { urls: [], thumbUrls: [], paths: [] }
-
+      // Unique batches also work after interruption in the middle of an upload.
+      const sources = photos.map(photo => photo.uri)
+      let upload = previous
+      if (!upload || JSON.stringify(upload.sources) !== JSON.stringify(sources)) {
+        const images = await StorageRepository.uploadListingImageAdditions(user.id, listingId, photos)
+        upload = { ...images, sources }
+        await record.write(upload)
+      }
       try {
         return await ListingRepository.create(user.id, listingId, {
           ...fields,
-          image_urls: urls,
-          thumb_urls: thumbUrls,
+          image_urls: upload.urls,
+          thumb_urls: upload.thumbUrls,
         })
       } catch (error) {
-        // The row never got created — don't leave the uploaded photos orphaned.
-        await StorageRepository.deleteListingImages(paths)
+        // A timeout can happen after commit. Preserve the manifest for a
+        // same-id retry even when the reconciliation read also fails.
+        const found = await ListingRepository.findOwned(user.id, listingId).catch(() => null)
+        if (found) return found
         throw error
       }
     },

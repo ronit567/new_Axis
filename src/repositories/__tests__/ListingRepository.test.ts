@@ -354,7 +354,7 @@ const validCreateInput: CreateListingInput = {
 };
 
 describe('ListingRepository.create', () => {
-  it('inserts with the caller-provided id/seller_id and maps the row with a seller join', async () => {
+  it('inserts with the caller-provided id/seller_id without a second lookup', async () => {
     const row = makeListingRow({ id: 'new-listing-id', seller_id: seller.id, ...validCreateInput });
     const listingsBuilder = makeQueryBuilder({ data: row, error: null });
     const profilesBuilder = makeQueryBuilder({ data: seller, error: null });
@@ -371,10 +371,8 @@ describe('ListingRepository.create', () => {
       seller_id: seller.id,
       ...validCreateInput,
     });
-    expect(profilesBuilder.eq).toHaveBeenCalledWith('id', seller.id);
-    expect(result.id).toBe('new-listing-id');
-    // Nothing can have saved a listing in the instant it's created.
-    expect(result.saved).toBe(false);
+    expect(profilesBuilder.select).not.toHaveBeenCalled();
+    expect(result).toEqual(row);
   });
 
   it('throws when the insert errors, without querying the seller profile', async () => {
@@ -392,22 +390,11 @@ describe('ListingRepository.create', () => {
     expect(profilesBuilder.select).not.toHaveBeenCalled();
   });
 
-  it('throws when the seller profile lookup errors', async () => {
-    const row = makeListingRow({ id: 'l1' });
-    const listingsBuilder = makeQueryBuilder({ data: row, error: null });
-    const profilesBuilder = makeQueryBuilder({
-      data: null,
-      error: new Error('profile lookup failed'),
-    });
-    mockFrom.mockImplementation((table: string) => {
-      if (table === 'listings') return listingsBuilder;
-      if (table === 'profiles') return profilesBuilder;
-      throw new Error(`Unexpected table: ${table}`);
-    });
-
-    await expect(
-      ListingRepository.create(seller.id, 'l1', validCreateInput),
-    ).rejects.toThrow('profile lookup failed');
+  it('checks both owner and id when reconciling a draft', async () => {
+    const builder = makeQueryBuilder({ data: null, error: null });
+    mockFrom.mockReturnValue(builder);
+    await ListingRepository.findOwned(seller.id, 'l1');
+    expect(builder.eq.mock.calls).toEqual([['id', 'l1'], ['seller_id', seller.id]]);
   });
 });
 

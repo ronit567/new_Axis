@@ -211,7 +211,7 @@ export const ListingRepository = {
   // AX-302/AX-401: listingId is caller-generated (see useCreateListing) so images
   // can be uploaded to their final path *before* this insert runs — this call only
   // ever persists image_urls that are already live in storage.
-  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<Listing> {
+  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<ListingRow> {
     const { data: row, error } = await supabase
       .from('listings')
       .insert({ id: listingId, seller_id: sellerId, ...data })
@@ -219,15 +219,14 @@ export const ListingRepository = {
       .single()
     if (error) throw asError(error)
 
-    const { data: sellerRow, error: sellerError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', sellerId)
-      .single()
-    if (sellerError) throw sellerError
+    return row
+  },
 
-    // A listing can't already be saved by anyone the instant it's created.
-    return toListing(row, sellerRow, false)
+  async findOwned(sellerId: string, listingId: string): Promise<ListingRow | null> {
+    const { data, error } = await supabase.from('listings').select('*')
+      .eq('id', listingId).eq('seller_id', sellerId).maybeSingle()
+    if (error) throw asError(error)
+    return data
   },
   // ManageListingsScreen's own-listings view (all statuses, not just active).
   async getBySeller(sellerId: string): Promise<MyListing[]> {
