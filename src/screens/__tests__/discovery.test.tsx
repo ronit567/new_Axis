@@ -59,6 +59,8 @@ function mount(ui: React.ReactElement) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Jest Expo supplies a mock here. A resolved value survives restoreAllMocks.
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   mockAuth.isGuest = false;
   mockFeed.mockReturnValue(results);
   mockSearch.mockReturnValue(results);
@@ -274,7 +276,6 @@ it('switches header states with no timing animation under Reduce Motion', async 
   expect(screen.getByText('Western University, London')).toBeOnTheScreen();
   expect(timing).not.toHaveBeenCalled();
 });
-
 
 it.each([[320, 2], [820, 3], [1024, 4], [1366, 5]])(
   'uses the live %ipt width with large type and pads short rows to %i columns',
