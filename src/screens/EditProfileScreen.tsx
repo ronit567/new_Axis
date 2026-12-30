@@ -45,7 +45,6 @@ const PROGRAMS = [
 
 const YEARS: YearOfStudy[] = [1, 2, 3, 4, 'Grad'];
 
-
 export default function EditProfileScreen({ navigation }: Props) {
   const { data: profile, isLoading, isError, error, refetch } = useCurrentProfile();
 
@@ -156,6 +155,7 @@ function EditProfileForm({
         year: typeof year === 'number' ? year : null,
         bio: bio.trim(),
         location: pickupArea.trim(),
+        previousAvatar: profile.avatarUrl,
         photo: pickedPhoto,
         removePhoto,
       });
