@@ -5,11 +5,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import ManageListingsScreen from '../../screens/ManageListingsScreen';
 import ProfileScreen from '../../screens/ProfileScreen';
+import SavedScreen from '../SavedScreen';
+import BlockedUsersScreen from '../BlockedUsersScreen';
 import MessagesScreen from '../../screens/MessagesScreen';
 
 const mockError = { isError: true, error: { message: 'Network request failed' }, isLoading: false, isPending: false, refetch: jest.fn() };
 const mockMine = { id: 'l', title: 'Oak desk', price: 40, status: 'active', category: 'Furniture', views: 0, saves: 0,
   postedAgo: '1d', imageColor: '#eee', imageUrls: [], thumbUrls: [], isFree: false, isTrade: false };
+const mockSaved = { ...mockMine, saved: true, condition: 'Good', description: '', pickup: '',
+  badge: null, seller: { id: 's', name: 'Alex', year: 1, location: 'UCC', program: 'Science', dotColor: '#eee', avatarUrl: null } };
 const mockIdle = { mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false };
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' }, signOut: jest.fn() }) }));
@@ -20,6 +24,14 @@ jest.mock('../../hooks/useListings', () => ({
 jest.mock('../../hooks/useProfile', () => ({ useCurrentProfile: () => ({ isLoading: false, isError: false, refetch: jest.fn(), data: {
   id: 'me', name: 'Alex', initials: 'A', program: '', location: '', bio: '', joinedDate: '', year: 1, verified: true,
   stats: { listings: 0, sold: 0, replyTime: '' }, avatarColor: '#000', avatarUrl: null } }) }));
+jest.mock('../../hooks/useSavedListings', () => ({
+  useSavedListings: () => ({ ...mockError, data: [mockSaved] }),
+  useToggleSaved: () => mockIdle,
+}));
+jest.mock('../../hooks/useBlocks', () => ({
+  useBlockedUsers: () => ({ ...mockError, data: [{ id: 'b', name: 'Alex', initials: 'A', avatarColor: '#eee', avatarUrl: null }] }),
+  useUnblockUser: () => mockIdle,
+}));
 jest.mock('../../hooks/useMessages', () => ({
   useDeleteConversation: () => mockIdle,
   useConversations: () => ({ ...mockError, data: [{ partnerId: 'p', partner: { id: 'p', name: 'Ronit', initials: 'R', avatarColor: '#000', avatarUrl: null },
@@ -39,4 +51,14 @@ it('Profile keeps the loaded listings', () => {
 });
 it('Messages keeps the loaded inbox', () => {
   expect(render(show(<MessagesScreen navigation={navigation} />)).queryByText('Chem textbook')).toBeTruthy();
+});
+
+it('keeps saved listings visible after a failed refresh', () => {
+  const view = render(show(<SavedScreen navigation={navigation} />));
+  expect(view.queryByText('Oak desk')).toBeTruthy();
+});
+
+it('keeps blocked users visible after a failed refresh', () => {
+  const view = render(show(<BlockedUsersScreen navigation={navigation} route={{} as never} />));
+  expect(view.queryByText('Alex')).toBeTruthy();
 });

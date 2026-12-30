@@ -72,7 +72,7 @@ export default function BlockedUsersScreen({ navigation }: Props) {
 
       {isLoading ? (
         <ActivitySpinner size="large" style={{ flex: 1 }} />
-      ) : isError ? (
+      ) : isError && blocked === undefined ? (
         <ErrorState
           message={errorMessage(loadError, "Couldn't load your blocked users. Check your connection and try again.")}
           onRetry={() => refetch()}

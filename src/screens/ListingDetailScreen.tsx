@@ -167,7 +167,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     );
   }
 
-  if (isError) {
+  if (isError && listing === undefined) {
     return (
       <Screen background="surface">
         <ErrorState message={errorMessage(loadError, "Something went wrong. Please try again.")} onRetry={() => refetch()} />
