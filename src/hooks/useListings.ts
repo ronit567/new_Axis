@@ -164,10 +164,7 @@ export function useCreateListing() {
       if (!user) throw new Error('Not signed in')
       const record = uploadRecord(user.id, listingId)
       const previous = await record.read()
-      if (previous) {
-        const found = await ListingRepository.findOwned(user.id, listingId)
-        if (found) return found
-      }
+      let found = previous ? await ListingRepository.findOwned(user.id, listingId) : null
 
       // Unique batches also work after interruption in the middle of an upload.
       const sources = photos.map(photo => photo.uri)
@@ -177,19 +174,32 @@ export function useCreateListing() {
         upload = { ...images, sources }
         await record.write(upload)
       }
-      try {
-        return await ListingRepository.create(user.id, listingId, {
-          ...fields,
-          image_urls: upload.urls,
-          thumb_urls: upload.thumbUrls,
-        })
-      } catch (error) {
-        // A timeout can happen after commit. Preserve the manifest for a
-        // same-id retry even when the reconciliation read also fails.
-        const found = await ListingRepository.findOwned(user.id, listingId).catch(() => null)
-        if (found) return found
-        throw error
+      const requested = { ...fields, image_urls: upload.urls, thumb_urls: upload.thumbUrls }
+      if (!found) {
+        try {
+          return await ListingRepository.create(user.id, listingId, requested)
+        } catch (error) {
+          // A timeout can happen after commit. Keep the manifest if the read fails too.
+          found = await ListingRepository.findOwned(user.id, listingId).catch(() => null)
+          if (!found) throw error
+        }
       }
+
+      // The draft may have changed between the original post and this retry.
+      const patch: Partial<CreateListingInput> = {}
+      for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+        if (found[key] !== fields[key]) Object.assign(patch, { [key]: fields[key] })
+      }
+      if (JSON.stringify(found.image_urls) !== JSON.stringify(upload.urls) ||
+          JSON.stringify(found.thumb_urls) !== JSON.stringify(upload.thumbUrls)) {
+        patch.image_urls = upload.urls
+        patch.thumb_urls = upload.thumbUrls
+      }
+      if (Object.keys(patch).length) {
+        await ListingRepository.updateListing(listingId, user.id, patch,
+          [...found.image_urls, ...(found.thumb_urls ?? [])])
+      }
+      return { ...found, ...patch }
     },
     // The poster's own feed and search never show their own listings (see
     // invalidateAfterListingMutation), so only their manage list and their own

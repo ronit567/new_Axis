@@ -35,7 +35,7 @@ it('keeps photos on an uncertain response and reconciles the draft after reopeni
   const create = ListingRepository.create as jest.Mock;
   const lookup = ListingRepository.findOwned as jest.Mock;
   create.mockRejectedValue(new Error('lost reply'));
-  lookup?.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 'draft' });
+  lookup?.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...input, id: 'draft', image_urls: ['url'], thumb_urls: ['thumb'] });
   const first = renderHook(useCreateListing, { wrapper });
   await act(async () => {
     await expect(first.result.current.mutateAsync(input)).rejects.toThrow();
@@ -46,6 +46,7 @@ it('keeps photos on an uncertain response and reconciles the draft after reopeni
   await act(async () => {
     await expect(second.result.current.mutateAsync(input)).resolves.toMatchObject({ id: 'draft' });
   });
+  expect(StorageRepository.uploadListingImageAdditions).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith('me', 'draft', expect.objectContaining({ image_urls: ['url'] }));
   expect(lookup).toHaveBeenCalledWith('me', 'draft');
