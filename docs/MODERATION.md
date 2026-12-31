@@ -115,7 +115,7 @@ deletes everything the account owns, and on its own it leaves no ban.
 
 ## Copies and photos
 
-A report is always filed, even when copying what was reported fails.
+Once a report is accepted, an evidence-copy failure does not discard it.
 `evidence_status` in `reports_queue` says what you have:
 
 | `evidence_status` | Meaning | What to do |
