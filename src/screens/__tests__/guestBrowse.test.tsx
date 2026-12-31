@@ -264,7 +264,7 @@ describe('Listing details', () => {
 
   it('hides missing pickup and photos and shares a giveaway with its price label once', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction' });
-    renderDetail(listing({ pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
+    renderDetail(listing({ id: 'f7cf6841-7da4-4d7f-a98e-a43475b0e3e5', pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
     expect(screen.getByText('Free')).toBeOnTheScreen();
     expect(screen.getByText('Like new · Posted 2d ago')).toBeOnTheScreen();
     expect(screen.queryByText('Make offer')).toBeNull();
@@ -272,7 +272,7 @@ describe('Listing details', () => {
     expect(screen.queryByRole('adjustable')).toBeNull();
     expect(screen.queryByLabelText(/full screen/)).toBeNull();
     await act(async () => { fireEvent.press(screen.getByLabelText('Share listing')); });
-    expect(share).toHaveBeenCalledWith({ message: 'Organic Chem 2 textbook — Free on Axis' });
+    expect(share).toHaveBeenCalledWith({ message: 'Organic Chem 2 textbook — Free on Axis\nhttps://dataaxis.org/listing/?id=f7cf6841-7da4-4d7f-a98e-a43475b0e3e5' });
   });
 
   it('keeps a trade offer and a seller profile message in the same listing thread', async () => {
