@@ -1,4 +1,4 @@
--- The seller closes the listing while the report alert is still queued.
+-- Photos taken off a listing: while a report still needs them, and with no report.
 begin;
 create function pg_temp.uid(n int) returns uuid language sql immutable as $$
   select ('ae550001-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -83,5 +83,60 @@ begin
   end if;
 end;
 $$;
+-- An ordinary edit, with no report and no removal request from the app: what it
+-- took off is queued with the edit, and what it kept is not.
+create function pg_temp.photo(f text) returns text language sql stable security definer as $$
+  select coalesce((select value from private.settings where key = 'storage_base'), 'http://127.0.0.1:54321')
+    || '/storage/v1/object/public/listing-images/' || pg_temp.uid(1) || '/' || pg_temp.uid(5) || '/' || f $$;
+create function pg_temp.expect_queue(removable text, waiting text, what text) returns void language plpgsql as $$
+declare
+  folder text := pg_temp.uid(1) || '/' || pg_temp.uid(5) || '/';
+  r text := coalesce((select string_agg(replace(name, folder, ''), ' ' order by name collate "C")
+    from private.removable_photos where starts_with(name, folder)), '');
+  w text := coalesce((select string_agg(replace(o.name, folder, ''), ' ' order by o.name collate "C")
+    from private.deferred_photo_deletes d join storage.objects o on o.id = d.object_id
+    where starts_with(o.name, folder) and not exists (select 1 from private.removable_photos x where x.id = o.id)), '');
+begin
+  if r <> removable or w <> waiting then
+    raise exception '%: removable [%], kept in the queue [%]', what, r, w;
+  end if;
+end;
+$$;
+insert into storage.objects (bucket_id, name)
+select 'listing-images', pg_temp.uid(1) || '/' || pg_temp.uid(5) || '/' || f
+  from unnest(array['0.jpg', '0_thumb.jpg', '1.jpg', '1_thumb.jpg']) f;
+insert into public.listings (id, seller_id, title, image_urls, thumb_urls)
+values (pg_temp.uid(5), pg_temp.uid(1), 'Chair',
+  array[pg_temp.photo('0.jpg'), pg_temp.photo('1.jpg')], array[pg_temp.photo('0_thumb.jpg'), pg_temp.photo('1_thumb.jpg')]);
+
+set local role authenticated;
+select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid(1), 'role', 'authenticated')::text, true);
+update public.listings set title = 'Oak chair' where id = pg_temp.uid(5);
+reset role;
+select pg_temp.expect_queue('', '', 'An edit that keeps the photos queues nothing');
+set local role authenticated;
+update public.listings set image_urls = array[pg_temp.photo('1.jpg')], thumb_urls = array[pg_temp.photo('1_thumb.jpg')]
+ where id = pg_temp.uid(5);
+reset role;
+select pg_temp.expect_queue('0.jpg 0_thumb.jpg', '', 'The dropped original and thumbnail are queued');
+set local role authenticated;
+update public.listings set thumb_urls = '{}' where id = pg_temp.uid(5);
+reset role;
+select pg_temp.expect_queue('0.jpg 0_thumb.jpg 1_thumb.jpg', '', 'So is a thumbnail dropped on its own');
+update public.listings set image_urls = array[pg_temp.photo('0.jpg'), pg_temp.photo('1.jpg')] where id = pg_temp.uid(5);
+select pg_temp.expect_queue('0_thumb.jpg 1_thumb.jpg', '0.jpg', 'A photo put back is kept');
+update public.listings set image_urls = array[pg_temp.photo('1.jpg')] where id = pg_temp.uid(5);
+select pg_temp.expect_queue('0.jpg 0_thumb.jpg 1_thumb.jpg', '', 'And goes once it is dropped again');
+
+-- Version 1.0 can leave a request that still names a dropped photo. The app has
+-- always kept those until the request is settled.
+alter table public.listing_edit_requests disable trigger trg_apply_edit_request_now;
+insert into public.listing_edit_requests (id, listing_id, requester_id, proposed_image_urls, proposed_thumb_urls)
+values (pg_temp.uid(6), pg_temp.uid(5), pg_temp.uid(1), array[pg_temp.photo('0.jpg')], array[pg_temp.photo('0_thumb.jpg')]);
+select pg_temp.expect_queue('1_thumb.jpg', '0.jpg 0_thumb.jpg', 'A photo in a waiting request is kept');
+update public.listing_edit_requests set status = 'rejected' where id = pg_temp.uid(6);
+select pg_temp.expect_queue('0.jpg 0_thumb.jpg 1_thumb.jpg', '', 'And goes once the request is settled');
+alter table public.listing_edit_requests enable trigger trg_apply_edit_request_now;
+
 select 'ALL REPORT PHOTO TESTS PASSED';
 rollback;
