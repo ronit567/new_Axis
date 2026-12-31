@@ -40,7 +40,7 @@ The publish command clears inherited Supabase variables and loads them from the 
 
 ## Operational switches
 
-Deploy server safety (#129), search, saved push, and then release controls (`20261231220001_release_controls.sql`) in that order. Leave all switches at their defaults until existing listing edit requests have migrated under server safety. Only a database administrator edits the singleton row in `private.release_controls`. The RPC `public.get_release_controls()` is read-only and exposes the same five fields to guests and signed-in users. The app checks for up to two seconds before mounting its routes. It opens normally if the first response is unavailable. Foreground and periodic refresh failures keep the last successful controls for that app session.
+Deploy server safety (#129), search, saved push, and then release controls (`20261231220001_release_controls.sql`) in that order. `20261231232500_report_and_edit_locks.sql` follows server safety and does not depend on the others; see the server safety rollout in `supabase/README.md`. Leave all switches at their defaults until existing listing edit requests have migrated under server safety. Only a database administrator edits the singleton row in `private.release_controls`. The RPC `public.get_release_controls()` is read-only and exposes the same five fields to guests and signed-in users. The app checks for up to two seconds before mounting its routes. It opens normally if the first response is unavailable. Foreground and periodic refresh failures keep the last successful controls for that app session.
 
 | Field | Default | Effect |
 | --- | --- | --- |
