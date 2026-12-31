@@ -144,7 +144,12 @@ export function useMessages(partnerId: string, listingId: string | null, focused
       if (signal.aborted) return []
       // History can confirm delivery even when both the send response and
       // realtime echo were lost. Retire those entries and respect remote hides.
-      const confirmed = new Set(messages.map(m => m.id))
+      const confirmed = new Map(messages.map(m => [m.id, m]))
+      // A later send response skips retired entries, so update the inbox now.
+      for (const pending of client.getQueryData<Message[]>(key) ?? []) {
+        const sent = confirmed.get(pending.id)
+        if (sent?.senderId === user.id) applyToInbox(client, user.id, sent, false)
+      }
       client.setQueryData<Message[]>(key, old => old?.filter(m =>
         !confirmed.has(m.id) && (!hiddenAt || compareTime(m.createdAt, hiddenAt) > 0)))
       // Keep realtime deliveries during the fetch, respecting deletes on other devices.

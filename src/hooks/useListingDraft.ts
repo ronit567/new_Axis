@@ -140,7 +140,7 @@ export function useDraftForm(draft: LoadedDraft) {
         void draft.discard().then(leave, e => {
           busy.current = false
           setDiscarding(false)
-          Alert.alert("Couldn't discard draft", errorMessage(e))
+          Alert.alert("Couldn't discard draft", errorMessage(e) + ' You can choose Keep draft and discard it later.')
         })
       } },
     ])
