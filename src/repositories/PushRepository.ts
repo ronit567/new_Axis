@@ -58,9 +58,11 @@ export const PushRepository = {
       p_generation: input.generation,
       p_capability: input.capability,
     }
-    const result = await supabase.rpc('confirm_push_installation_v2', args)
-    if (!result.error) return result.data === true
-    if (!isMissingSchemaError(result.error)) throw result.error
+    for (const version of ['confirm_push_installation_v3', 'confirm_push_installation_v2'] as const) {
+      const result = await supabase.rpc(version, args)
+      if (!result.error) return result.data === true
+      if (!isMissingSchemaError(result.error)) throw result.error
+    }
 
     const legacy = await supabase.rpc('confirm_push_installation', args)
     if (legacy.error) throw legacy.error

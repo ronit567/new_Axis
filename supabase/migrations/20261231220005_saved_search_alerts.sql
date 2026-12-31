@@ -1,3 +1,54 @@
+-- Track the specific generation confirmed by a client that can read search
+-- notices. Reusing the token after a generation change cannot inherit support.
+alter table public.push_installations add column search_alert_generation bigint;
+
+create or replace function private.confirm_push_with_listing_capability(
+  p_installation_id uuid, p_generation bigint, p_capability text, p_supported boolean
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not private.confirm_push_installation_core(p_installation_id, p_generation, p_capability) then
+    return false;
+  end if;
+  update public.push_installations
+     set listing_payload_supported = p_supported, search_alert_generation = null
+   where id = p_installation_id and generation = p_generation and user_id = auth.uid();
+  return found;
+end;
+$$;
+
+create function public.confirm_push_installation_v3(
+  p_installation_id uuid, p_generation bigint, p_capability text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.confirm_push_with_listing_capability(p_installation_id, p_generation, p_capability, true) then
+    return false;
+  end if;
+  update public.push_installations
+     set search_alert_generation = p_generation
+   where id = p_installation_id and generation = p_generation and user_id = auth.uid();
+  return found;
+end;
+$$;
+revoke all on function public.confirm_push_installation_v3(uuid, bigint, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.confirm_push_installation_v3(uuid, bigint, text) to authenticated;
+
+alter table public.push_outbox add column is_search_alert boolean not null default false;
+create index push_outbox_source_due_idx on public.push_outbox (is_search_alert, next_attempt_at, id)
+  where status = 'queued';
+create index push_outbox_source_lease_idx on public.push_outbox (is_search_alert, lease_expires_at)
+  where status = 'sending';
+
 -- Per-search opt-in. An empty query is allowed with a matching filter.
 create table public.saved_search_alerts (
   id uuid primary key default gen_random_uuid(),
@@ -101,9 +152,10 @@ create policy notifications_search_match_supported on public.notifications as re
 create table private.search_alert_queue (
   listing_id uuid primary key references public.listings(id) on delete cascade,
   queued_at timestamptz not null default clock_timestamp(),
+  next_scan_at timestamptz not null default clock_timestamp(),
   after_search_id uuid
 );
-create index search_alert_queue_order_idx on private.search_alert_queue (queued_at, listing_id);
+create index search_alert_queue_order_idx on private.search_alert_queue (next_scan_at, listing_id);
 
 -- The feed can be deleted by its owner. Keep deduplication for the life of the
 -- listing independently of feed rows and queue retries.
@@ -208,7 +260,7 @@ begin
   -- 20 listings × 250 subscriptions and resumes large scans by primary key.
   for work in
     select * from private.search_alert_queue
-    order by queued_at, listing_id limit 20 for update skip locked
+    order by next_scan_at, listing_id limit 20 for update skip locked
   loop
     select * into listing from public.listings where id = work.listing_id
       for key share skip locked;
@@ -224,6 +276,7 @@ begin
     select array(
       select a.id from public.saved_search_alerts a
       where a.id > coalesce(work.after_search_id, '00000000-0000-0000-0000-000000000000')
+        and a.created_at <= work.queued_at
       order by a.id limit 250
     ) into subscription_ids;
 
@@ -231,7 +284,7 @@ begin
 
     with matched as materialized (
       select a.user_id from public.saved_search_alerts a
-      where a.id = any(subscription_ids) and a.created_at <= work.queued_at
+      where a.id = any(subscription_ids)
         and private.search_alert_matches(listing, a, document)
         and private.search_alert_unblocked(a.user_id, listing.seller_id)
         and not (a.user_id = any (sanctioned_ids))
@@ -246,17 +299,18 @@ begin
       select 'search_match', user_id, listing.seller_id, listing.id from delivered
       returning id, user_id
     )
-    insert into public.push_outbox (notification_id, installation_id, installation_generation, recipient_id)
-    select n.id, i.id, i.generation, n.user_id
+    insert into public.push_outbox (notification_id, installation_id, installation_generation, recipient_id, is_search_alert)
+    select n.id, i.id, i.generation, n.user_id, true
       from notices n join public.push_installations i on i.user_id = n.user_id
       where i.disabled_at is null and i.confirmed_at is not null
-        and i.listing_payload_supported
+        and i.listing_payload_supported and i.search_alert_generation = i.generation
     on conflict on constraint push_outbox_notification_once do nothing;
 
     if cardinality(subscription_ids) < 250 then
       delete from private.search_alert_queue where listing_id = work.listing_id;
     else
-      update private.search_alert_queue set after_search_id = subscription_ids[250]
+      update private.search_alert_queue set after_search_id = subscription_ids[250],
+        next_scan_at = clock_timestamp()
         where listing_id = work.listing_id;
     end if;
   end loop;
@@ -317,15 +371,31 @@ declare
   v_lease_seconds integer := greatest(10, least(coalesce(p_lease_seconds, 60), 600));
 begin
   return query
-  with candidates as (
+  -- Search jobs fill the remaining capacity after due message and listing jobs.
+  with existing_jobs as materialized (
     select o.id
       from public.push_outbox o
-     where (p_include_notifications or o.notification_id is null)
+     where not o.is_search_alert and (p_include_notifications or o.notification_id is null)
        and ((o.status = 'queued' and o.next_attempt_at <= now())
          or (o.status = 'sending' and o.lease_expires_at <= now()))
      order by o.next_attempt_at, o.id
      limit v_limit
        for update of o skip locked
+  ),
+  search_jobs as materialized (
+    select o.id
+      from public.push_outbox o
+     where p_include_notifications and o.is_search_alert
+       and ((o.status = 'queued' and o.next_attempt_at <= now())
+         or (o.status = 'sending' and o.lease_expires_at <= now()))
+     order by o.next_attempt_at, o.id
+     limit (v_limit - (select count(*) from existing_jobs))
+       for update of o skip locked
+  ),
+  candidates as (
+    select id from existing_jobs
+    union all
+    select id from search_jobs
   ),
   evaluated as (
     select o.id,
@@ -347,6 +417,7 @@ begin
                or i.user_id is distinct from o.recipient_id
                or i.generation <> o.installation_generation
                or (o.notification_id is not null and not i.listing_payload_supported)
+               or (n.type = 'search_match' and i.search_alert_generation is distinct from i.generation)
                                                                    then 'installation_changed'
              when o.recipient_id = any (private.sanctioned_users()) then 'recipient_unavailable'
              when n.type = 'listing_edited' and not coalesce(pp.saved_listing_push_enabled, false)

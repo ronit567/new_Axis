@@ -300,7 +300,10 @@ kicks the worker), but retries and receipt checks wait for the next message.
   Match the App Store Connect answers to the shipped implementation before
   submission; the repository does not update those answers automatically.
 - **Google Play Data safety.** Review the corresponding Device or other IDs
-  declaration for Android. Expo, Apple and Google process notification delivery.
+  declaration for Android. Review **In-app search history** for terms and
+  filters saved to the account when a user opts into an alert. The app uses
+  this data for app functionality. Expo, Apple and Google process delivery
+  of the generic notification.
 - **Crash reports.** The push code reports nothing to Sentry, and never logs a
   token or a message id. The worker logs counts and error codes only. The
   Diagnostics label ("not linked to identity") is unaffected.
@@ -360,9 +363,10 @@ one-minute matcher queues work in batches, and each listing can create one feed
 entry per recipient across overlapping searches.
 
 Search alerts reuse the v2 worker and its generic “Listing update” preview.
-Only devices registered for listing pushes are eligible. The payload contains
-the notification and recipient references. Claiming rechecks the match, remaining subscriptions, listing status, blocks and device
-registration. Each device gets one send attempt because an ambiguous provider
+Only devices confirmed for search alerts through v3 are eligible. The
+payload contains the notification and recipient references. Claiming rechecks
+the match, remaining subscriptions, listing status, blocks and device
+registration. Search jobs use capacity left after due message and saved-listing jobs. Each device gets one send attempt because an ambiguous provider
 response cannot distinguish a lost request from a delivered push. The feed entry
 is available independently of push delivery.
 
@@ -371,3 +375,9 @@ before the search alert migration. It schedules `axis-search-alert-match`.
 Push dispatch depends on the existing `push-dispatch-tick` schedule. The app refreshes search matches through
 the REST feed, which serves the new notification type to compatible clients
 with the usual account and listing permissions.
+
+To pause matching, run `select cron.unschedule('axis-search-alert-match');`.
+This stops new matches. Already queued alerts can still dispatch through the
+shared worker. Listings queued while the matcher is off can be processed when
+it resumes. Verify the capability header through the hosted staging Gateway
+and push delivery and tap-to-open on a staged build.

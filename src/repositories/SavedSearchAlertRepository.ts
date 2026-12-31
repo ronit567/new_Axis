@@ -10,7 +10,7 @@ const unavailable = () => new DisplayError('Saved search alerts are currently un
 export const SavedSearchAlertRepository = {
   async subscribe(query: string, filters: SavedSearchCriteria): Promise<void> {
     const { error } = await supabase.rpc('subscribe_saved_search', {
-      p_query: query,
+      p_query: query.trim().slice(0, 120),
       p_categories: filters.categories,
       p_price_min: filters.priceMin,
       p_price_max: filters.priceMax,

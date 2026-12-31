@@ -18,9 +18,58 @@ select id, 'Alert fixture' from auth.users where email like 'alert-%@uwo.ca';
 
 insert into public.push_installations
   (user_id, expo_push_token, capability_hash, confirmed_at, platform, listing_payload_supported)
-values ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-alert-fixture]', repeat('a', 64), now(), 'ios', true),
-       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-unconfirmed-fixture]', repeat('b', 64), null, 'ios', false),
-       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-legacy-fixture]', repeat('c', 64), now(), 'ios', false);
+values ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-unconfirmed-fixture]', repeat('b', 64), null, 'ios', false),
+       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-legacy-fixture]', repeat('c', 64), now(), 'ios', false),
+       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-v2-fixture]', repeat('d', 64), now(), 'ios', true);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ab000000-0000-0000-0000-000000000001","role":"authenticated"}';
+do $$
+declare installation record;
+begin
+  select * into installation from public.register_push_installation('ExpoPushToken[search-alert-fixture]', 'ios');
+  perform pg_temp.assert(public.confirm_push_installation_v3(
+    installation.installation_id, installation.installation_generation, installation.capability
+  ), 'v3 opts into search alerts');
+  perform pg_temp.assert(public.confirm_push_installation(
+    installation.installation_id, installation.installation_generation, installation.capability
+  ), 'an installed legacy client can still confirm');
+  perform set_config('axis_test.search_installation', installation.installation_id::text, true);
+  perform set_config('axis_test.search_generation', installation.installation_generation::text, true);
+  perform set_config('axis_test.search_capability', installation.capability, true);
+end;
+$$;
+reset role;
+select pg_temp.assert(exists (
+  select 1 from public.push_installations where expo_push_token = 'ExpoPushToken[search-alert-fixture]'
+    and search_alert_generation is null and not listing_payload_supported
+), 'legacy confirmation clears search and listing capability');
+set local role authenticated;
+select public.confirm_push_installation_v3(
+  current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  current_setting('axis_test.search_capability')
+);
+select public.confirm_push_installation_v2(
+  current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  current_setting('axis_test.search_capability')
+);
+reset role;
+select pg_temp.assert(exists (
+  select 1 from public.push_installations where expo_push_token = 'ExpoPushToken[search-alert-fixture]'
+    and search_alert_generation is null and listing_payload_supported
+), 'v2 keeps listing capability and clears search capability');
+set local role authenticated;
+select public.confirm_push_installation_v3(
+  current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  current_setting('axis_test.search_capability')
+);
+reset role;
+
+select pg_temp.assert(not has_function_privilege('anon', 'public.confirm_push_installation_v3(uuid,bigint,text)', 'execute'),
+  'only authenticated clients can confirm v3 capability');
 
 select pg_temp.assert(not has_function_privilege('anon', 'public.subscribe_saved_search(text,text[],numeric,numeric,text)', 'execute'),
   'only signed-in accounts can subscribe');
@@ -100,6 +149,18 @@ update public.notifications set read = true where listing_id = 'ac000000-0000-00
 delete from public.saved_search_alerts where query = '';
 reset role;
 
+-- Hold a backlog of older search jobs and give the worker a one-job batch.
+-- A newer message must claim that slot, while the search jobs stay queued.
+update public.push_outbox set next_attempt_at = now() - interval '10 minutes' where is_search_alert;
+insert into public.messages (sender_id, receiver_id, body)
+values ('ab000000-0000-0000-0000-000000000002', 'ab000000-0000-0000-0000-000000000001', 'Priority fixture');
+set local role service_role;
+select pg_temp.assert(
+  (select count(*) = 1 and bool_and(message_id is not null) from public.push_claim_send_batch_v2(1)),
+  'a message claims the only slot ahead of an older search backlog');
+reset role;
+delete from public.push_outbox where message_id is not null;
+
 set local role service_role;
 select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch()), 'legacy push claims skip listing alerts');
 select pg_temp.assert((select count(*) from public.push_claim_send_batch_v2()) = 1,
@@ -111,6 +172,34 @@ update public.push_outbox set lease_expires_at = now() - interval '1 second' whe
 set local role service_role;
 select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch_v2()),
   'search matches cannot resend after an ambiguous delivery');
+reset role;
+
+insert into public.listings (id, seller_id, title, category, course_code, condition, price)
+values ('ac000000-0000-0000-0000-000000000016', 'ab000000-0000-0000-0000-000000000002',
+  'Downgrade fixture', 'Textbooks', 'CHEM 2213', 'Good', 45);
+select private.match_search_alert_batch();
+
+set local role authenticated;
+select public.confirm_push_installation_v2(
+  current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  current_setting('axis_test.search_capability')
+);
+set local role service_role;
+select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch_v2()),
+  'a v2 confirmation after matching prevents the already queued alert from sending');
+reset role;
+select pg_temp.assert(exists (
+  select 1 from public.push_outbox o join public.notifications n on n.id = o.notification_id
+  where n.listing_id = 'ac000000-0000-0000-0000-000000000016'
+    and o.status = 'cancelled' and o.last_error = 'installation_changed'
+), 'the claim rechecks the search capability');
+set local role authenticated;
+select public.confirm_push_installation_v3(
+  current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  current_setting('axis_test.search_capability')
+);
 reset role;
 
 insert into public.blocks (blocker_id, blocked_id)
@@ -151,14 +240,41 @@ insert into public.listings (id, seller_id, title, category, course_code, price)
 values ('ac000000-0000-0000-0000-000000000011', 'ab000000-0000-0000-0000-000000000002',
   'Another textbook', 'Textbooks', 'CHEM 2213', 50);
 
+insert into public.listings (id, seller_id, title, category, price)
+select ('ac100000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
+  'ab000000-0000-0000-0000-000000000002', 'Waiting listing', 'Textbooks', 50
+from generate_series(1, 20) i;
+
 select private.match_search_alert_batch();
 select pg_temp.assert(
   (select after_search_id from private.search_alert_queue where listing_id = 'ac000000-0000-0000-0000-000000000011')
     = '01000000-0000-0000-0000-000000000250',
   'a full scan page records a cursor for bounded continuation');
+select pg_temp.assert(
+  (select min(next_scan_at) from private.search_alert_queue where after_search_id is null)
+    < (select min(next_scan_at) from private.search_alert_queue where after_search_id is not null),
+  'unscanned listings run ahead of the next page of partially scanned listings');
 select private.match_search_alert_batch();
 select pg_temp.assert((select count(*) from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000011') = 1,
   'the next page finds the eligible subscription');
+
+delete from public.listings where id::text like 'ac100000-%';
+
+-- Publish before the low-UUID subscriptions. They cannot fill a page and
+-- delay an eligible search that was already present at publication.
+delete from public.saved_search_alerts where id < 'fe000000-0000-0000-0000-000000000001';
+insert into public.listings (id, seller_id, title, category, course_code, price)
+values ('ac000000-0000-0000-0000-000000000015', 'ab000000-0000-0000-0000-000000000002',
+  'Cutoff textbook', 'Textbooks', 'CHEM 2213', 50);
+insert into public.saved_search_alerts (id, user_id, query, categories)
+select ('01000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
+  ('ab100000-0000-0000-0000-' || lpad((1 + (i - 1) / 20)::text, 12, '0'))::uuid,
+  'unrelated ' || i, '{}'
+from generate_series(1, 250) i;
+select private.match_search_alert_batch();
+select pg_temp.assert(exists (select 1 from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000015'),
+  'later subscriptions do not consume the publication-time scan budget');
+delete from public.listings where id = 'ac000000-0000-0000-0000-000000000015';
 
 insert into public.blocks (blocker_id, blocked_id)
 values ('ab000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000002');
