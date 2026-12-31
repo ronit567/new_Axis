@@ -4,7 +4,7 @@ Axis sends an OS push notification when someone receives a new message. The
 in-app banner (`NotificationBannerContext`) still covers the app while it is
 open; push covers it while it is backgrounded or closed.
 
-Only messages push today. Saves and listing edits stay in-app.
+Message push is on by default after device permission. Updates to saved listings have a separate opt-in.
 
 ## What a notification contains
 
@@ -331,3 +331,22 @@ kicks the worker), but retries and receipt checks wait for the next message.
   denied permission, sign-out races, durable revokes, token rotation), and the
   tap coordinator (readiness, dedup, wrong account, fallbacks).
 - `src/screens/__tests__/settingsNotifications.test.tsx`: the Settings states.
+
+## Saved listing updates
+
+The notification setting is separate from message push and starts off. A new
+unread listing-edit notification queues a generic “Listing update” for each
+confirmed device supporting listing alerts and belonging to an opted-in saver. While that update remains
+unread, the existing notification feed coalesces further edits to the same item.
+At claim time the worker rechecks the recipient, installation generation,
+preference, active listing, save, blocks and moderation status. A tap resolves only a listing
+notification belonging to the signed-in account, then reads the listing under
+that account's usual access rules.
+
+Apply server-safety migrations 0058–0063, ranked search, and then
+`20261231214550_saved_listing_push` before deploying the refreshed
+`push-dispatch` worker. The previous worker's claim RPC still handles messages
+and leaves listing updates to the updated worker. Refresh the signed staging
+build and verify the new toggle, a saved listing edit with both apps closed,
+tap-to-open, and changing the preference or signing out before a queued retry.
+Confirm that neither the listing title nor the seller appears in the preview.
