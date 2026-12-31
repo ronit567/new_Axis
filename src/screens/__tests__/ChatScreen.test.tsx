@@ -88,3 +88,13 @@ it('removes the selected reaction without affecting the partner reaction', () =>
   fireEvent.press(screen.getByRole('button', { name: 'Remove like reaction' }));
   expect(mockReact).toHaveBeenCalledWith({ messageId: 'original', emoji: null });
 });
+
+it('shows pickup guidance in a new listing thread', () => {
+  show({ listingId: 'desk' });
+  expect(screen.getByRole('header', { name: 'Meet safely' })).toBeOnTheScreen();
+});
+
+it('omits listing pickup guidance from a general conversation', () => {
+  show({});
+  expect(screen.queryByText('Meet safely')).toBeNull();
+});
