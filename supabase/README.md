@@ -69,6 +69,7 @@ course edits alongside other changes in the same notification.
 | `migrations/0061_private_saves.sql` | A save notification no longer says who saved: `actor_id` is null on new and existing `listing_saved` rows (a constraint keeps it so), with one unread notification per listing. Profile photos can be signed or listed only when they are the current photo of a profile the reader can see, or sit in the reader's own folder; this replaces 0039's any-signed-in-user policy. Apply **after** 0060. |
 | `migrations/0062_edits_without_review.sql` | A seller can change any field of a live listing at any time; the hold on title, category, condition and photos (0024/0025) is gone. The first change that matters to someone who saved or asked about the listing sets the server-owned `listings.edited_at` (readable signed out), and tells savers and chat partners with a `listing_edited` notification that lists what changed in `changes`. It is never sent across a block, and a person has at most one unread per listing: later edits are folded into it. Version 1.0 still files `listing_edit_requests`; a trigger now applies them on insert, and requests waiting when this runs are applied, or closed as rejected if they no longer meet the rules. |
 | `migrations/0063_hidden_categories.sql` | `private.settings.hidden_categories`, a comma-separated list (`Tickets` to begin with), names the categories no longer offered. A new listing cannot use one, and an edit has to move the listing out of it. Listings already posted stay up and can be sold, relisted or deleted. Changing the list is one `update` in the SQL editor; the app's own list is `src/constants/categories.ts`. |
+| `migrations/20261231232500_report_and_edit_locks.sql` | What happens when people's work overlaps. A report takes a hold on the photos of everyone it needs, before it reads anything and until it commits, so none of them can be removed before the report is visible. Only removals respect it: a worker leaves a busy owner's photo queued for its next run instead of waiting, and the app's own removals wait their turn. If Postgres refuses the hold to resolve a deadlock, it is asked for again, three times in all; after that the people, listing and messages are saved and the photo list is left to the worker, shown as `photos not listed`. `next_report_photos()` tries again when the alert goes out, and hourly maintenance after that. `mod.skip_photo_copies` and those retries take turns, so photos a moderator gave up on are not listed again. A version 1.0 edit request now locks its listing before the seller's profile, the order an account deletion uses, and `private.apply_pending_edits()` does the same for all the listings it will change. Functions and one trigger only. Apply **after** 0062. |
 | `migrations/20261231220005_saved_search_alerts.sql` | Opt-in saved searches, scheduled listing matching, generation-scoped v3 push capability and shared push claim prioritization. Apply after ranked search and saved-listing push. |
 | `tests/rls_policies_test.sql` | Owner-vs-non-owner-vs-anon-vs-blocked policy tests for the table RLS (0001+0002), the storage.objects policies (0014), **and** `my_listing_save_counts()` scoping (0006). Scenario 5 asserts what a guest (anon) can and cannot do: active `listings` only, never `seller_id` or a sold row, no writes (0053), and `profiles` locked out outright (0034). Run **after** 0001+0002+0006+0014+0034. |
 | `tests/server_fields_and_limits_test.sql` | Server-owned fields and limits (0058): the app's own inserts pass, every server-owned column is refused, each limit is tested on both sides, photo addresses are checked with and without `storage_base`, rows older than the limits still work, daily limits count server time and survive a delete, and neither side can delete a message. Run **after** 0058. |
@@ -77,6 +78,8 @@ course edits alongside other changes in the same notification.
 | `tests/listing_edits_test.sql` | Edits without review (0062): every field can be changed on a saved listing, `edited_at` moves only for a change that matters to someone, who is notified and who is not (blocked, unrelated, the seller), one unread row that collects several edits, a request from version 1.0 applied on insert, and a request that breaks the rules leaving the listing as it was. |
 | `tests/hidden_categories_test.sql` | Hidden categories (0063): refused on a new listing and on an edit whatever the capitals or spacing, an older listing still visible, sellable and relistable, an edit that picks another category accepted, and the list itself out of clients' reach. |
 | `tests/safety_interactions_test.sql` | 0058–0063 next to photo cleanup, replies, reactions and push: quoted replies and reactions pass the narrower grants, a suspension covers reactions but not taking one back, a ban detaches that person's phones and a session still open cannot reconnect them, a queued alert is cancelled during a suspension, the current app's account deletion uses the plain address for the cooldown, and photos a report still needs stay off the cleanup list until they are copied. |
+| `tests/overlapping_work_test.sql` | Overlapping work (20261231232500), in one session: owners are held in order before a copy is made, a refusal is tried again a limited number of times and then leaves the copy whole and its photos held through an edit, a removal and an account deletion, no list is made without the hold, the alert's request and the hourly run each finish the job, and an edit request locks its listing first. Run **after** 20261231232500. |
+| `tests/two_sessions_test.sql` | The same with real sessions, over `dblink`: a worker and a report that need the same people in opposite orders, removals while a report is filed but not committed, a real deadlock that is retried and one that is not resolved, and a moderator giving up on photos just before and just after the worker lists them. Commits a few rows of its own (`ae650000-…`) and deletes them again. Run **after** 20261231232500. |
 | `tests/content_filter_test.sql` | Content-filter tests (0032): clean listings and messages post fine, banned terms in listing title/description, message body, and profile bio are all rejected, matching is case-insensitive and whole-word only (no Scunthorpe false positives), and `banned_terms` is unreadable by client roles. Run **after** 0032. |
 | `tests/messages_read_receipts_test.sql` | Read-receipt + `conversation_list` policy tests (receiver-only `read_at` writes, column-grant immutability, unread counts). Run **after** 0008+0009. |
 | `tests/delete_account_test.sql` | `delete_own_account()` tests: anon has no EXECUTE grant, the caller's full cascade graph (profile/listing/saved_listing/messages-both-directions/notification/blocks) is gone, an unrelated user's rows are untouched, and calling it again post-delete is a no-op. Run **after** 0010. Installs Supabase Storage's delete guard when the local stack lacks it, proves it is armed, checks that neither path leaves `storage.allow_delete_query` on, and that both, and a deletion from the dashboard, queue their photos for the worker. |
@@ -319,6 +322,54 @@ applied as they arrive.
    `reports_queue`. Remove a test listing and check that its photo address stops
    opening. `select * from mod.photo_status();` should then show no work and both
    workers ready.
+
+**`20261231232500_report_and_edit_locks.sql` comes after these.** 0058 to 0063
+are merged and stay as they are, so a database that already has them only needs
+the new file.
+
+- *Staging that is already migrated:* `npx supabase db push --dry-run` should list
+  this file as pending, then push. Neither worker needs deploying again: names,
+  arguments and results are the same, and either order works.
+- *A database still before 0058:* follow the steps above. One push applies
+  everything in order, this file included. It cannot help 0062 while 0062 itself
+  runs, so push at a quiet time. If the push stops at 0062 with a deadlock, that
+  file changed nothing and its requests are still waiting: push again.
+- *Search, saved-listing and saved-search migrations* have earlier timestamps and may arrive
+  after this one is applied. `db push` then asks for `--include-all`. That is safe
+  here, because they and this file change different functions. Check the list with
+  `--dry-run` first.
+- *Afterwards:* file a test report and wait for `complete`, and look for
+  `evidence_status = 'photos not listed'` in `reports_queue`. A row should not
+  stay there for more than an hour or two. A report marked `no copy` before this
+  was applied stays that way.
+
+*Undoing and reapplying it.* Only with the go-ahead of whoever approved the rollout,
+and before undoing 0062, 0060 or 0059. No data is involved.
+
+1. In one transaction, as `postgres`:
+   - drop the trigger `axis_lock_edited_listing` on `public.listing_edit_requests`,
+     then `private.lock_edited_listing()`;
+   - run the earlier definitions of `public.capture_report_evidence`,
+     `private.list_report_photos`, `private.defer_photo_delete` and
+     `public.next_report_photos` from 0059, `mod.skip_photo_copies` from 0060 and
+     `private.apply_pending_edits` from 0062;
+   - drop `private.hold_photos(text)` last, once nothing uses it.
+2. The history still says the migration is applied, so `db push` would skip it. Take
+   that one version out of the history. This changes the record only, not the schema:
+
+   ```sh
+   npx supabase migration repair --status reverted 20261231232500
+   ```
+
+3. When it is approved again, `npx supabase db push --dry-run` should list this file,
+   and `npx supabase db push` applies it. If a later migration has been applied in the
+   meantime, both need `--include-all`.
+
+Check which project is linked before each command (`supabase/.temp/project-ref`), or
+name the database with `--db-url`. Never mark the version
+`applied` without running the file. Where an earlier draft of this file was applied,
+skip step 1: the file is safe to run over it, but `db push` needs steps 2 and 3 to
+run it again.
 
 Photos are removed through the Storage API only. Deleting a listing (0059),
 `mod.remove_listing` and version 1.0's `delete_own_account()` (0060) used to

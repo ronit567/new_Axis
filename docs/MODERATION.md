@@ -85,7 +85,7 @@ are and contact the police.
 | Command | Effect | Undo |
 | --- | --- | --- |
 | `mod.remove_listing` | Hides the listing from everyone, its seller included, and queues its photos for removal, after any report copies finish. The answer says how many are waiting | None. The seller can post again |
-| `mod.skip_photo_copies` | Gives up on a report's photo copies that keep failing, so the originals can be removed | None. Copies already made stay |
+| `mod.skip_photo_copies` | Gives up on a report's photo copies that keep failing, so the originals can be removed. The worker does not list them again | None. Copies already made stay |
 | `mod.suspend` | Until the end date the person cannot post, edit, message, react, save, follow, report or upload, and their listings are hidden and their phones get no alerts. They can still read and delete their account. It ends by itself | `mod.lift` |
 | `mod.ban` | The same with no end date, every session is ended, and their phones are disconnected | `mod.lift` |
 | `mod.lift` | Ends a suspension or ban. Listings come back, except removed ones | |
@@ -115,7 +115,7 @@ deletes everything the account owns, and on its own it leaves no ban.
 
 ## Copies and photos
 
-A report is always filed, even when copying what was reported fails.
+Once a report is accepted, an evidence-copy failure does not discard it.
 `evidence_status` in `reports_queue` says what you have:
 
 | `evidence_status` | Meaning | What to do |
@@ -123,7 +123,7 @@ A report is always filed, even when copying what was reported fails.
 | `complete` | Everything was copied. `photos_expected` is 0 when there were no photos | Nothing |
 | `photos waiting` | Copies are on their way | Nothing, unless it stays past the next hour |
 | `photos stalled` | A copy failed three times or more. See `photo_attempts` and `photo_last_attempt` | Check the `report-alert` logs. If the file cannot be copied, look at it now, then `mod.skip_photo_copies` |
-| `photos not listed` | The text was copied, but the list of photos failed. `evidence_error` says why | Retried every hour from the saved copy. Until then every original it names is kept, even if the listing or account is deleted |
+| `photos not listed` | The text was copied, but the list of photos failed, or other work on the same photos was under way (`40P01`). `evidence_error` says why | Retried when the alert goes out, then every hour, from the saved copy. Until then every original it names is kept, even if the listing or account is deleted |
 | `photos unavailable` | Some photos were already gone, or were skipped. `photos_unavailable` says how many | Decide on what is there |
 | `no copy` | Nothing was copied. `evidence_error` says why | It is **not** retried: the listing and messages may have changed since. Look at them now. The `current_*` columns show today's values, not what was reported |
 
