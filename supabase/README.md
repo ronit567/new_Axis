@@ -13,6 +13,14 @@ edit workflow introduced by 0062 so course changes join the existing unread
 notification. On a standalone local stack with the legacy edit workflow, that
 migration skips notification integration.
 
+The exact-search expression index supports the weighted text match. Guest
+search still runs under listing RLS and column grants. In the local guest
+query plan, PostgreSQL scanned the active-listing index and applied the
+weighted text match as a filter. The expression index did not narrow that
+scan. Typo fallback scores the eligible rows with word similarity when
+exact matching finds nothing. Measure guest queries with representative
+inventory before changing the index or the fallback.
+
 Run `supabase/tests/ranked_listing_search_test.sql` against a local database
 with both sets of migrations to verify course posting, legacy writes, and
 course edits alongside other changes in the same notification.

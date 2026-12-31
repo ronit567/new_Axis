@@ -1,4 +1,4 @@
--- Deploy the server-safety migrations through 0062 before ranked search.
+-- Deploy the server-safety migrations through 0063 before ranked search.
 -- The guarded branch lets a standalone search stack use the legacy editing
 -- path. The release stack enables this integration on its first migration run.
 do $integration$
@@ -15,7 +15,8 @@ begin
   as $$
     select array_remove(array[
       case when private.squash(n.title)       is distinct from private.squash(o.title)       then 'title' end,
-      case when n.image_urls                  is distinct from o.image_urls                  then 'photos' end,
+      case when n.image_urls is distinct from o.image_urls
+             or n.thumb_urls is distinct from o.thumb_urls then 'photos' end,
       case when n.category                    is distinct from o.category                    then 'category' end,
       case when n.condition                   is distinct from o.condition                   then 'condition' end,
       case when n.price is distinct from o.price
@@ -29,9 +30,25 @@ begin
 
   drop trigger if exists trg_note_listing_edit on public.listings;
   create trigger trg_note_listing_edit
-    before update of title, image_urls, category, condition, price, is_free, is_trade, description, pickup, course_code
+    before update of title, image_urls, thumb_urls, category, condition, price, is_free, is_trade, description, pickup, course_code
     on public.listings
     for each row execute function public.note_listing_edit();
+
+  drop trigger if exists trg_listings_sanctioned_update on public.listings;
+  create trigger trg_listings_sanctioned_update
+    before update of title, description, price, is_free, is_trade, condition, category, pickup,
+                     image_urls, thumb_urls, status, course_code
+    on public.listings
+    for each statement execute function private.refuse_sanctioned();
+
+  if to_regprocedure('public.enforce_listing_category()') is not null then
+    drop trigger if exists trg_listings_category on public.listings;
+    create trigger trg_listings_category
+      before insert or update of title, description, pickup, category, condition, price, is_free,
+                                 is_trade, image_urls, thumb_urls, course_code
+      on public.listings
+      for each row execute function public.enforce_listing_category();
+  end if;
 
   create or replace function public.notify_on_listing_edit()
     returns trigger

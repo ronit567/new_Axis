@@ -73,7 +73,6 @@ create function public.search_listings(
 returns table (listing_id uuid, course_code text, fuzzy boolean)
 language plpgsql stable security invoker
 set search_path = ''
-set pg_trgm.word_similarity_threshold = '0.48'
 as $$
 declare
   query_text text := lower(btrim(left(coalesce(p_query, ''), 120)));
@@ -129,18 +128,19 @@ begin
     ), matches as (
       select * from exact
       union all
-      select e.id, e.code, e.price, e.created_at, true, 0,
-        greatest(extensions.word_similarity(query_text, e.title),
+      select e.id, e.code, e.price, e.created_at, true, 0, typo.score
+      from eligible e
+      cross join lateral (
+        select greatest(
+          extensions.word_similarity(query_text, e.title),
           extensions.word_similarity(query_text, e.category),
           extensions.word_similarity(query_text, e.description),
-          extensions.word_similarity(course_query, replace(e.code, ' ', '')))
-      from eligible e
+          extensions.word_similarity(course_query, replace(e.code, ' ', ''))
+        ) as score
+      ) typo
       where not exists (select 1 from exact)
         and char_length(query_text) >= 4 and query_text ~ '[[:alpha:]]'
-        and (query_text operator(extensions.<%) e.title or
-          query_text operator(extensions.<%) e.category or
-          query_text operator(extensions.<%) e.description or
-          course_query operator(extensions.<%) replace(e.code, ' ', ''))
+        and typo.score >= 0.48
     )
     select m.id, m.code, m.fuzzy
     from matches m

@@ -174,6 +174,7 @@ do $$
 declare
   item uuid := '72000000-0000-0000-0000-000000000001';
   viewer uuid := '71000000-0000-0000-0000-000000000001';
+  seller uuid := '71000000-0000-0000-0000-000000000002';
 begin
   if to_regprocedure('private.listing_changes(public.listings, public.listings)') is null then
     return;
@@ -192,6 +193,45 @@ begin
     (select array_agg(changes) from public.notifications
        where listing_id = item and user_id = viewer and type = 'listing_edited') = array[['price', 'course_code']],
     'a later price edit keeps course code in the same unread notification');
+
+  insert into storage.objects (bucket_id, name)
+  values ('listing-images', seller || '/' || item || '/thumb.jpg');
+  update public.listings set edited_at = null where id = item;
+  update public.listings set thumb_urls = array[
+    'http://127.0.0.1:54321/storage/v1/object/public/listing-images/' || seller || '/' || item || '/thumb.jpg'
+  ] where id = item;
+  perform pg_temp.assert(
+    exists (select 1 from public.listings where id = item and edited_at is not null)
+      and (select array_agg(changes) from public.notifications
+        where listing_id = item and user_id = viewer and type = 'listing_edited')
+        = array[['photos', 'price', 'course_code']],
+    'a thumbnail-only edit still marks the listing edited and merges with the course change');
+
+  if to_regprocedure('public.enforce_listing_category()') is not null then
+    update private.settings set value = 'Textbooks' where key = 'hidden_categories';
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', seller::text, true);
+    begin
+      update public.listings set course_code = 'CHEM 2215' where id = item;
+      raise exception 'Course-only edit in a hidden category was accepted';
+    exception when check_violation then
+      perform pg_temp.assert(sqlerrm like 'The category%isn''t available any more.%', 'the category guard rejects a course-only edit');
+    end;
+    reset role;
+    perform set_config('request.jwt.claim.sub', '', true);
+  end if;
+
+  perform mod.suspend(seller, 7, 'Tester', 'Search fixture suspension');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', seller::text, true);
+  begin
+    update public.listings set course_code = 'CHEM 2216' where id = item;
+    raise exception 'Course-only edit by a suspended seller was accepted';
+  exception when raise_exception then
+    perform pg_temp.assert(sqlerrm like 'Your account is suspended until %', 'the sanction guard rejects a course-only edit');
+  end;
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
 end;
 $$;
 

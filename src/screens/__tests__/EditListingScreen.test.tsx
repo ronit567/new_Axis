@@ -25,8 +25,8 @@ jest.mock('../../hooks/useListingEdits', () => ({
 }));
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 const Stack = createNativeStackNavigator<any>();
-function open() {
-  mockEditState = { isError: false };
+function open(listing = mockListing as typeof mockListing & { courseCode?: string }) {
+  mockEditState = { isError: false, data: listing };
   const nav = createNavigationContainerRef<any>();
   const node = () => (
     <SafeAreaProvider initialMetrics={metrics}>
@@ -89,4 +89,25 @@ it('shows a friendly edit error', async () => {
   expect(alert.mock.calls[0][1]).not.toContain('internal storage details');
   expect(alert.mock.calls[0][1]).toMatch(/try again/i);
   alert.mockRestore();
+});
+
+it('saves a course code and other textbook changes in one update', async () => {
+  mockIdle.mutateAsync.mockClear();
+  const { view } = open({ ...mockListing, category: 'Textbooks', courseCode: 'CHEM 2213' });
+  fireEvent.changeText(view.getByLabelText('Course code (optional)'), 'chem-2214');
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(mockIdle.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(mockIdle.mutateAsync).toHaveBeenCalledWith({
+    listingId: 'l', patch: { description: 'changed', course_code: 'CHEM 2214' },
+  });
+});
+
+it('can edit a legacy textbook row before the course column is available', async () => {
+  mockIdle.mutateAsync.mockClear();
+  const { view } = open({ ...mockListing, category: 'Textbooks' });
+  expect(view.queryByLabelText('Course code (optional)')).toBeNull();
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(mockIdle.mutateAsync).toHaveBeenCalledWith({
+    listingId: 'l', patch: { description: 'changed' },
+  });
 });
