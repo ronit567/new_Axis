@@ -99,7 +99,7 @@ fi
 echo ""
 
 # ── Compliance-critical subset ──────────────────────────────────────────────
-# These five are the ones an App Review rejection would trace back to. Called
+# These are the ones an App Review rejection would trace back to. Called
 # out by name so a long pending list can't bury them.
 echo "==> Compliance-critical migrations"
 for pair in \
@@ -111,7 +111,8 @@ for pair in \
   "0037:drop dev test RPC (Guideline 2.3.1 — no hidden features)" \
   "0038:revoke PUBLIC execute on trigger fns (Guideline 2.3.1)" \
   "0039:private avatar bucket (Guideline 5.1 — profile photos)" \
-  "0040:strip anon table privileges (Guideline 1.6 — data security)"
+  "0040:strip anon table privileges (Guideline 1.6 — data security)" \
+  "0054:account deletion and photo cleanup"
 do
   NUM=${pair%%:*}
   WHY=${pair#*:}
@@ -132,6 +133,8 @@ echo "==> Verify by hand in the Supabase dashboard (not checkable from SQL)"
 echo "  [ ] Auth hook 'before_user_created' is enabled and points at"
 echo "      hook_restrict_signup_email (0018) — without it the @uwo.ca gate and"
 echo "      the deleted-account cooldown are both off."
+echo "  [ ] Deploy photo-cleanup, set its matching Vault entries, and verify"
+echo "      that pending_account_photos drains after deleting a test account."
 echo "  [ ] Email confirmations are ON (config.toml ships them off for local)."
 echo "  [ ] Leaked-password protection is ON; minimum length >= 8."
 echo "  [ ] The App Review demo user EXISTS in Authentication -> Users with"

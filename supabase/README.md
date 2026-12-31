@@ -237,3 +237,28 @@ After the tables exist, regenerate app types:
 - `StorageRepository.uploadListingImages`, compression, upload progress, and
   the avatar upload UI are separate (AX-401 / AX-403) — this migration is only
   the bucket + policy layer.
+
+### Version 1.1 account deletion and chat rollout
+
+Before shipping the new client, deploy the `photo-cleanup` function and apply
+migrations 0054 and 0055. Older clients retain their existing deletion RPC.
+The new RPC verifies the account ID and commits photo cleanup with the account
+deletion. A missing cleanup configuration rolls back deletion when photos are
+pending. No production secret belongs in the app or repository.
+
+1. Set a dedicated random `PHOTO_CLEANUP_SECRET` in the project's Edge Function
+   secrets. Store the same value in Vault as `photo_cleanup_secret`. Store the
+   full HTTPS URL of the deployed function in Vault as `photo_cleanup_url`.
+2. Run `npx supabase functions deploy photo-cleanup` against the intended
+   project. The webhook checks its own secret. The function uses Supabase's
+   built-in server credentials for Storage.
+3. Apply the migrations. Confirm that the `axis-account-photos` cron job is
+   active. Delete a test account with an avatar and a listing in staging.
+   Verify that the files disappear from Storage and the service-only view
+   `public.pending_account_photos` drains. Test old public photo URLs too.
+
+The worker runs immediately after commit and retries every minute in batches
+of 500. Public listing URLs may still work until Storage removes the files.
+Investigate persistent rows in `private.account_photo_cleanup` using the Edge
+Function and cron logs. Keep the worker running until the queue drains.
+Migration 0055 aligns unread counts with the visible 200-message chat window.

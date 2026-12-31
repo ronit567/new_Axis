@@ -81,7 +81,7 @@ function NotifItem({ item, onPress }: { item: Notification; onPress: () => void 
 export default function NotificationsScreen({ navigation }: Props) {
   const { data: loaded, isLoading, isError, error: loadError, refetch } = useNotifications();
   const data = loaded ?? [];
-  const { data: unreadCount = 0 } = useUnreadNotificationCount();
+  const { data: unreadCount, isError: countFailed, refetch: refreshCount } = useUnreadNotificationCount();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
 
@@ -100,11 +100,11 @@ export default function NotificationsScreen({ navigation }: Props) {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refetch();
+      await Promise.all([refetch(), refreshCount()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetch]);
+  }, [refetch, refreshCount]);
 
   const todayNotifs = data.filter(n => isToday(n.createdAt));
   const earlierNotifs = data.filter(n => !isToday(n.createdAt));
@@ -130,7 +130,7 @@ export default function NotificationsScreen({ navigation }: Props) {
   const stackAction = width < 354 || fontScale > 1.1;
   // The count includes unread notifications older than this list, which only
   // this button can clear.
-  const markAllButton = (unreadCount > 0 || data.some(n => !n.read)) && (
+  const markAllButton = (countFailed || (unreadCount ?? 0) > 0 || data.some(n => !n.read)) && (
     <PressableScale
       style={styles.markAllButton}
       onPress={() => {

@@ -547,6 +547,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { listing_id: string; saves: number }[]
       }
+      delete_current_account: {
+        Args: { expected_user_id: string }
+        Returns: undefined
+      }
       delete_own_account: {
         Args: Record<PropertyKey, never>
         Returns: undefined

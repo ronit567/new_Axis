@@ -9,6 +9,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CreateListingScreen from '../../screens/CreateListingScreen';
+import { StorageRepository } from '../../repositories/StorageRepository';
 import { ListingRepository } from '../../repositories/ListingRepository';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -24,6 +25,7 @@ jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('../../repositories/ListingRepository', () => ({ ListingRepository: { create: jest.fn(), updateListing: jest.fn(), findOwned: jest.fn(async () => null) } }));
 jest.mock('../../repositories/StorageRepository', () => ({ StorageRepository: {
+  removeDraftImages: jest.fn(),
   uploadListingImageAdditions: jest.fn(async () => ({ urls: ['u'], thumbUrls: ['t'], paths: [] })) } }));
 
 const Stack = createNativeStackNavigator<any>();
@@ -268,4 +270,32 @@ it('keeps the description above the keyboard and footer when the form gets short
   fireEvent(field, 'blur');
   fireEvent(form, 'layout', layout(0, 250));
   expect(form.instance.scrollTo).toHaveBeenCalledTimes(1);
+});
+
+it('keeps edits saved after a lost reply under a new draft id', async () => {
+  await savedPost();
+  const saved = JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!);
+  saved.initial.price = '25';
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify(saved));
+  const { view } = await open();
+  expect(view.getByDisplayValue('25')).toBeTruthy();
+  expect(alert).toHaveBeenCalledWith('Already posted', expect.stringContaining('new draft'));
+  expect(JSON.parse((await AsyncStorage.getItem('listing-draft:me'))!).id).not.toBe('d1');
+  expect(StorageRepository.removeDraftImages).not.toHaveBeenCalled();
+});
+
+it('removes rejected uploads on discard only after confirming no live listing', async () => {
+  await savedPost();
+  (ListingRepository.findOwned as jest.Mock).mockResolvedValue(null);
+  await AsyncStorage.setItem('listing-upload:me:d1', JSON.stringify({ paths: ['unused'] }));
+  const { view, nav } = await open();
+  await act(async () => { fireEvent.press(view.getByLabelText('Close')); });
+  (ListingRepository.findOwned as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+  await choose('Discard');
+  expect(StorageRepository.removeDraftImages).not.toHaveBeenCalled();
+  expect(where(nav)).toBe('CreateListing');
+  await act(async () => { fireEvent.press(view.getByLabelText('Close')); });
+  await choose('Discard');
+  expect(StorageRepository.removeDraftImages).toHaveBeenCalledWith(['unused']);
+  expect(where(nav)).toBe('Home');
 });

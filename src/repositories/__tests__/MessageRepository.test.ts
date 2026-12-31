@@ -411,7 +411,7 @@ describe('MessageRepository.getMessages', () => {
     const messagesBuilder = makeQueryBuilder<MessageRow[]>({ data: [newer, older], error: null });
     mockTables({ messages: messagesBuilder });
 
-    const result = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
+    const { messages: result } = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
 
     expect(messagesBuilder.or).toHaveBeenCalledWith(
       `and(sender_id.eq.${USER_ID},receiver_id.eq.${PARTNER_ID}),` +
@@ -562,7 +562,7 @@ describe('MessageRepository.getMessages hide filtering', () => {
     });
     mockTables({ messages, conversation_hides: hides });
 
-    const result = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
+    const { messages: result } = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
 
     // The optional feature degrades: no hide filter, and the messages load.
     expect(messages.gt).not.toHaveBeenCalled();
@@ -583,7 +583,7 @@ describe('MessageRepository.getMessages hide filtering', () => {
 
     await expect(
       MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID),
-    ).resolves.toHaveLength(1);
+    ).resolves.toMatchObject({ hiddenAt: null, messages: [expect.anything()] });
     expect(messages.gt).not.toHaveBeenCalled();
   });
 

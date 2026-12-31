@@ -158,6 +158,53 @@ end;
 $$;
 reset role;
 
+-- 0054. Exercise the bound RPC in a savepoint so the legacy cases below
+-- still run. No HTTP request escapes the test transaction.
+savepoint bound_delete;
+delete from vault.secrets where name in ('photo_cleanup_url','photo_cleanup_secret');
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', true);
+do $$
+begin
+  perform public.delete_current_account('77777777-7777-7777-7777-777777777777');
+  raise exception 'deletion accepted a different signed-in account';
+exception when insufficient_privilege then null;
+end;
+$$;
+do $$
+begin
+  perform public.delete_current_account(auth.uid());
+  raise exception 'deletion committed without cleanup configured';
+exception when others then
+  if sqlerrm <> 'Photo cleanup is not configured' then raise; end if;
+end;
+$$;
+reset role;
+select pg_temp.assert(
+  exists (select from auth.users where id = '66666666-6666-6666-6666-666666666666')
+  and (select count(*) from storage.objects where path_tokens[1] = '66666666-6666-6666-6666-666666666666') = 2
+  and not exists (select from private.account_photo_cleanup where user_id = '66666666-6666-6666-6666-666666666666'),
+  'failed deletion must preserve the account and both files with no queued cleanup');
+
+select vault.create_secret('https://example.invalid/cleanup','photo_cleanup_url');
+select vault.create_secret('test-fixture','photo_cleanup_secret');
+set local role authenticated;
+select public.delete_current_account(auth.uid());
+reset role;
+select pg_temp.assert(
+  not exists (select from auth.users where id = '66666666-6666-6666-6666-666666666666')
+  and exists (select from public.deleted_account_cooldowns where email_hash = public.hash_signup_email('dying@test.uwo.ca'))
+  and not has_table_privilege('authenticated', 'public.pending_account_photos', 'select'),
+  'bound deletion must enforce cooldown and keep the queue private');
+set local role service_role;
+select pg_temp.assert(
+  (select count(*) from public.pending_account_photos where name like '66666666-6666-6666-6666-666666666666/%') = 2
+  and not exists (select from public.pending_account_photos where name like '77777777-7777-7777-7777-777777777777/%'),
+  'the worker must see both deleted-account files and no survivor files');
+reset role;
+rollback to bound_delete;
+
 -- ── Scenario 2: DYING deletes their own account.
 set local role authenticated;
 select set_config('request.jwt.claims',

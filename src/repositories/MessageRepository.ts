@@ -30,9 +30,7 @@ export type MessageEventHandlers = {
   onStatus?: (status: string) => void
 }
 
-// Newest messages a thread loads in one fetch (see getMessages). Generous for
-// a two-person conversation about one listing; exported so a future cursor
-// implementation and tests key off the same number.
+// Keep in sync with the unread window in migration 0055.
 export const MESSAGE_PAGE_LIMIT = 200
 
 // getMessages embeds these ids into PostgREST's `.or()` filter grammar, which —
@@ -162,7 +160,7 @@ export const MessageRepository = {
     partnerId: string,
     userId: string,
     listingId: string | null,
-  ): Promise<Message[]> {
+  ): Promise<{ messages: Message[]; hiddenAt: string | null }> {
     assertUuid(userId, 'userId')
     assertUuid(partnerId, 'partnerId')
     // listingId needs no such check: it reaches PostgREST through `.eq()`,
@@ -181,8 +179,7 @@ export const MessageRepository = {
     // replies, but it comes back as a new conversation — the messages they
     // cleared stay cleared. Without this the reply would drag the whole
     // history back onto the screen, which is not what "delete" means anywhere
-    // else. Fetched alongside the messages rather than before them so the
-    // extra round trip costs no latency.
+    // else. Return the cutoff so cached rows can be filtered too.
     //
     // This lookup cannot fail the screen: if 0052 has not reached the database
     // this build is talking to, getConversationHiddenAt reports "not hidden"
@@ -198,7 +195,7 @@ export const MessageRepository = {
       .order('id', { ascending: false })
       .limit(MESSAGE_PAGE_LIMIT)
     if (error) throw error
-    return ((data ?? []) as MessageRow[]).map(toMessage).reverse()
+    return { messages: ((data ?? []) as MessageRow[]).map(toMessage).reverse(), hiddenAt }
   },
 
   /**

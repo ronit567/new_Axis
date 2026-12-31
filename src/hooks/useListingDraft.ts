@@ -3,28 +3,62 @@ import { Alert } from 'react-native'
 import { useNavigation, usePreventRemove } from '@react-navigation/native'
 import { useAuth } from '../context/AuthContext'
 import { useListingForm } from '../components/listing/useListingForm'
+import { parsePrice } from '../lib/formatPrice'
+import { StorageRepository } from '../repositories/StorageRepository'
 import { errorMessage } from '../lib/errors'
 import { ListingRepository } from '../repositories/ListingRepository'
 import { openDraft, uploadRecord, type ListingDraft } from '../repositories/ListingDraft'
 
-async function loadDraft(userId: string, active: () => boolean) {
-  const draft = await openDraft(userId)
-  let needsCheck = !!draft.initial && !!await uploadRecord(userId, draft.id).read()
-  async function alreadyPosted() {
-    if (!needsCheck) return false
-    const listing = await ListingRepository.findOwned(userId, draft.id)
-    if (!listing) needsCheck = false
-    return !!listing
-  }
-  // A connection failure keeps the saved draft and defers this check to Post.
-  if (await alreadyPosted().catch(() => false) && active()) {
-    await draft.clear()
-    return { ...await openDraft(userId), alreadyPosted: async () => false }
-  }
-  return { ...draft, alreadyPosted }
+export type LoadedDraft = ListingDraft & {
+  alreadyPosted: () => Promise<false | { changed: boolean }>
+  discard: () => Promise<void>
 }
 
-export type LoadedDraft = Awaited<ReturnType<typeof loadDraft>>
+async function loadDraft(userId: string, active: () => boolean): Promise<LoadedDraft> {
+  const draft = await openDraft(userId)
+  const record = uploadRecord(userId, draft.id)
+  const upload = draft.initial && await record.read()
+  async function alreadyPosted() {
+    const saved = draft.initial
+    if (!saved || !upload) return false
+    const listing = await ListingRepository.findOwned(userId, draft.id)
+    if (!listing) return false
+    // A lost response can be followed by edits and "Keep draft". Compare
+    // persisted fields too, including reordered photos across iOS launches.
+    const names = (uris: string[]) => JSON.stringify(uris.map(uri => uri.split('/').pop()))
+    const changed = saved.title?.trim() !== listing.title ||
+      (saved.description ?? '').trim() !== (listing.description ?? '') ||
+      (saved.pickup ?? '').trim() !== (listing.pickup ?? '') ||
+      !!saved.isFree !== !!listing.is_free || !!saved.isTrade !== !!listing.is_trade ||
+      (!saved.isFree && !saved.isTrade && parsePrice(saved.price ?? '') !== listing.price) ||
+      saved.condition !== listing.condition || saved.category !== listing.category ||
+      names((saved.photos ?? []).map(photo => photo.uri)) !== names(upload.sources) ||
+      JSON.stringify(upload.urls) !== JSON.stringify(listing.image_urls)
+    return { changed }
+  }
+  async function discard() {
+    const batch = await record.read()
+    if (batch?.paths.length && !await ListingRepository.findOwned(userId, draft.id)) {
+      await record.write({ ...batch, sources: [] })
+      await StorageRepository.removeDraftImages(batch.paths)
+    }
+    await draft.clear()
+  }
+  // A connection failure keeps the saved draft and defers this check to Post.
+  const posted = await alreadyPosted().catch(() => null)
+  if (posted && active()) {
+    await draft.startFresh(posted.changed ? draft.initial : undefined)
+    if (active()) notifyPosted(posted.changed)
+    return loadDraft(userId, active)
+  }
+  return { ...draft, alreadyPosted, discard }
+}
+
+export function notifyPosted(edited: boolean) {
+  Alert.alert('Already posted', edited
+    ? 'Your earlier listing is live. Check this new draft before posting it separately.'
+    : 'Your earlier listing is live. You can edit it in My listings.')
+}
 
 export function useListingDraft() {
   const { user } = useAuth()
@@ -70,10 +104,11 @@ export function useEditClose(form: ReturnType<typeof useListingForm>, saving: bo
   }
 }
 
-export function useDraftForm(draft: ListingDraft) {
+export function useDraftForm(draft: LoadedDraft) {
   const navigation = useNavigation()
   const form = useListingForm(draft.initial)
   const busy = useRef(false)
+  const [discarding, setDiscarding] = useState(false)
   const done = useRef(false)
   const fields = listingFields(form)
   const snapshot = JSON.stringify(fields)
@@ -98,9 +133,15 @@ export function useDraftForm(draft: ListingDraft) {
         void draft.save(fields).then(leave, e => Alert.alert("Couldn't save draft", errorMessage(e)))
       } },
       { text: 'Discard', style: 'destructive', onPress: () => {
-        void draft.clear().then(leave, e => Alert.alert("Couldn't discard draft", errorMessage(e)))
+        busy.current = true
+        setDiscarding(true)
+        void draft.discard().then(leave, e => {
+          busy.current = false
+          setDiscarding(false)
+          Alert.alert("Couldn't discard draft", errorMessage(e))
+        })
       } },
     ])
   })
-  return { form, fields, busy, done, error, edited: original.current !== snapshot }
+  return { form, fields, busy, done, error, discarding, edited: original.current !== snapshot }
 }

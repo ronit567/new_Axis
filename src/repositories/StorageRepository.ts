@@ -116,11 +116,7 @@ export type UploadedListingImages = {
   paths: string[]
 }
 
-// Shared loop for both listing upload paths (create + edit additions): per
-// photo, resize to the detail and thumb variants and upload both, naming
-// objects via `pathFor` so the two paths keep their distinct (index-named vs
-// timestamped) conventions. Both variants are JPEG after manipulation, so
-// the picker mimeType no longer decides the uploaded content type.
+// New posts and edits both use unique batches so retries never overwrite live photos.
 async function uploadListingPhotoSet(
   photos: LocalPhoto[],
   pathFor: (index: number, suffix: '' | '_thumb') => string,
@@ -186,19 +182,6 @@ async function uploadListingPhotoSet(
 }
 
 export const StorageRepository = {
-  // Path convention (0014_storage_buckets.sql): {seller_id}/{listing_id}/{filename}.
-  // listingId is caller-generated (before the listings row exists) so the
-  // upload can happen first and the insert only ever references URLs that are
-  // already live — a failed insert never leaves a broken listing pointing at
-  // missing images.
-  async uploadListingImages(
-    sellerId: string,
-    listingId: string,
-    photos: LocalPhoto[],
-  ): Promise<UploadedListingImages> {
-    return uploadListingPhotoSet(photos, (i, suffix) => `${sellerId}/${listingId}/${i}${suffix}.jpg`)
-  },
-
   // Edit-flow uploads (0021): a listing already has live objects named by
   // index (0.jpg, 1.jpg, ...) at this same {seller_id}/{listing_id}/ prefix.
   // Reusing index-based names here would silently overwrite one of those
@@ -217,6 +200,12 @@ export const StorageRepository = {
       photos,
       (i, suffix) => `${sellerId}/${listingId}/${batch}-${i}${suffix}.jpg`,
     )
+  },
+
+  // Discard must keep its manifest if the storage request fails.
+  async removeDraftImages(paths: string[]): Promise<void> {
+    const { error } = await supabase.storage.from(LISTING_IMAGES_BUCKET).remove(paths)
+    if (error) throw error
   },
 
   async deleteListingImages(paths: string[]): Promise<void> {
@@ -258,25 +247,6 @@ export const StorageRepository = {
     }
 
     return path
-  },
-
-  // Everything this person uploaded, before their account goes. Deleting through
-  // the Storage API is what removes the files themselves: delete_own_account()
-  // only removes their rows (0047). Best-effort, so it can never block a
-  // deletion; the RPC still makes anything left unreachable.
-  async deleteAllPhotos(userId: string): Promise<void> {
-    const sweep = async (bucket: string, folder: string): Promise<void> => {
-      const { data } = await supabase.storage.from(bucket).list(folder, { limit: 1000 })
-      // The API lists a folder as an entry with no id.
-      const files = (data ?? []).filter(entry => entry.id).map(entry => `${folder}/${entry.name}`)
-      const folders = (data ?? []).filter(entry => !entry.id)
-      if (files.length > 0) await supabase.storage.from(bucket).remove(files)
-      for (const { name } of folders) await sweep(bucket, `${folder}/${name}`)
-    }
-    // The second pass picks up whatever a dropped request left behind.
-    for (let pass = 0; pass < 2; pass += 1) {
-      await Promise.allSettled([sweep(LISTING_IMAGES_BUCKET, userId), sweep(AVATARS_BUCKET, userId)])
-    }
   },
 
   async removeAvatar(userId: string, path: string): Promise<void> {

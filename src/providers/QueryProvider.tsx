@@ -44,7 +44,8 @@ async function endSession() {
   }
 }
 
-export function signOut(): Promise<void> {
+export function signOut(expectedViewer?: string): Promise<void> {
+  if (expectedViewer !== undefined && viewer !== expectedViewer) return Promise.resolve()
   const client = queryClient
   if (signingOut?.client === client) return signingOut.promise
   const promise = endSession().finally(() => {

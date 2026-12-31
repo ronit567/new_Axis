@@ -444,3 +444,7 @@ enabled = true
 # x-axis-alert-secret header instead.
 [functions.report-alert]
 verify_jwt = false
+
+# Postgres authenticates with a dedicated webhook secret.
+[functions.photo-cleanup]
+verify_jwt = false

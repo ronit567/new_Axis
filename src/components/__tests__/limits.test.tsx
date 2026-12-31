@@ -4,7 +4,6 @@ import DescriptionField from '../listing/DescriptionField';
 import TitleField from '../listing/TitleField';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DetailPicker from '../listing/DetailPicker';
-import { MAX_PHOTOS } from '../listing/useListingForm';
 
 it.each([
   [TitleField, 100],
@@ -12,10 +11,6 @@ it.each([
 ] as const)('sets the native limit for %p', (Field, length) => {
   const view = render(<Field value="" onChange={jest.fn()} />);
   expect(view.UNSAFE_getByType(TextInput).props.maxLength).toBe(length);
-});
-
-it('allows eight photos', () => {
-  expect(MAX_PHOTOS).toBe(8);
 });
 
 it('sets the native limit for custom pickup spots', () => {

@@ -132,7 +132,7 @@ function EditProfileForm({
     if (!canSave) return;
     haptics.impact();
     try {
-      await upsertProfile.mutateAsync({
+      const saved = await upsertProfile.mutateAsync({
         name: name.trim(),
         program,
         // 'Grad' has no numeric year; store null rather than fabricate one.
@@ -143,6 +143,10 @@ function EditProfileForm({
         photo: pickedPhoto,
         removePhoto,
       });
+      if (saved?.removalPending) {
+        Alert.alert('Profile saved', 'Tap Save again to finish removing the photo.');
+        return;
+      }
       navigation.goBack();
     } catch (e) {
       Alert.alert('Could not save changes', errorMessage(e, 'Please try again.'));

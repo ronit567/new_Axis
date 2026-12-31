@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   MessageRepository,
+  MESSAGE_PAGE_LIMIT,
   SendMessageInput,
 } from '../repositories/MessageRepository'
 import { isRetryableError, retryDelayMs } from '../lib/retryPolicy'
@@ -134,12 +135,19 @@ export function useMessages(partnerId: string, listingId: string | null, focused
     queryFn: () => client.getQueryData<Message[]>(key) ?? [],
     initialData: [], enabled: false, gcTime: Infinity,
   })
+  const historyKey = queryKeys.messages(user?.id ?? '', partnerId, listingId)
   const history = useQuery<Message[]>({
-    queryKey: queryKeys.messages(user?.id ?? '', partnerId, listingId),
-    queryFn: () => user ? MessageRepository.getMessages(partnerId, user.id, listingId) : [],
+    queryKey: historyKey,
+    queryFn: async () => {
+      if (!user) return []
+      const { messages, hiddenAt } = await MessageRepository.getMessages(partnerId, user.id, listingId)
+      // Keep realtime deliveries during the fetch, respecting deletes on other devices.
+      const cached = client.getQueryData<Message[]>(historyKey)
+      const visible = hiddenAt ? cached?.filter(m => compareTime(m.createdAt, hiddenAt) > 0) : cached
+      return mergeMessages(visible, messages).slice(-MESSAGE_PAGE_LIMIT)
+    },
     enabled: !!user && !!partnerId && focused,
     staleTime: 0,
-    structuralSharing: (previous, incoming) => mergeMessages(previous as Message[], incoming as Message[]),
   })
   const data = useMemo(() => mergeMessages(outgoing, history.data ?? []), [outgoing, history.data])
   const discard = (id: string) => client.setQueryData<Message[]>(key, old => old?.filter(m => m.id !== id))
@@ -228,6 +236,9 @@ export function useSendMessage() {
     },
     onSuccess: (sent, input) => {
       if (!user) return
+      // A hide or realtime echo may already have retired this send.
+      const pending = queryClient.getQueryData<Message[]>(outbox(user.id, input.receiverId, input.listingId))
+      if (!pending?.some(m => m.id === input.id)) return
       queryClient.setQueryData<Message[]>(queryKeys.messages(user.id, input.receiverId, input.listingId),
         old => mergeMessages(old, [sent]))
       removeOutgoing(queryClient, user.id, input)

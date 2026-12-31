@@ -148,7 +148,7 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
 }
 
 // Form input: image_urls/thumb_urls don't exist yet at submit time, only the
-// local picker photos — uploadListingImages produces the real URLs during the
+// local picker photos — uploadListingImageAdditions produces the real URLs during the
 // mutation.
 export type CreateListingFormInput = Omit<CreateListingInput, 'image_urls' | 'thumb_urls'> & {
   listingId: string
@@ -172,7 +172,18 @@ export function useCreateListing() {
       if (!upload || JSON.stringify(upload.sources) !== JSON.stringify(sources)) {
         const images = await StorageRepository.uploadListingImageAdditions(user.id, listingId, photos)
         upload = { ...images, sources }
-        await record.write(upload)
+        try {
+          if (previous?.paths.length && !found) {
+            // If removal or the next checkpoint fails, never reuse this
+            // manifest as proof that its original files are still intact.
+            await record.write({ ...previous, sources: [] })
+            await StorageRepository.removeDraftImages(previous.paths)
+          }
+          await record.write(upload)
+        } catch (error) {
+          await StorageRepository.deleteListingImages(images.paths)
+          throw error
+        }
       }
       const requested = { ...fields, image_urls: upload.urls, thumb_urls: upload.thumbUrls }
       if (!found) {

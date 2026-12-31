@@ -11,6 +11,7 @@ import type { Message } from '../../types';
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../repositories/MessageRepository', () => ({
+  MESSAGE_PAGE_LIMIT: 200,
   MessageRepository: { getConversations: jest.fn(), hideConversation: jest.fn(), getMessages: jest.fn(), send: jest.fn(), subscribeToMessages: jest.fn(), markConversationRead: jest.fn() },
 }));
 
@@ -34,7 +35,7 @@ afterEach(() => { client.clear(); jest.restoreAllMocks(); jest.useRealTimers(); 
 it('retains a failed send alongside a successful one and late history across remounts', async () => {
   let reject!: (reason: unknown) => void;
   let finish!: (rows: Message[]) => void;
-  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = messages => resolve({ messages, hiddenAt: null }); }));
   (MessageRepository.send as jest.Mock)
     .mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }))
     .mockResolvedValueOnce(row('b'));
@@ -57,7 +58,7 @@ it('retains a failed send alongside a successful one and late history across rem
 
 it('merges realtime rows into a late first read in timestamp and id order', async () => {
   let finish!: (rows: Message[]) => void;
-  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  (MessageRepository.getMessages as jest.Mock).mockReturnValue(new Promise(resolve => { finish = messages => resolve({ messages, hiddenAt: null }); }));
   const { result } = renderHook(() => {
     useMessagesRealtime();
     return useMessages('p', null);
@@ -285,4 +286,26 @@ it.each([
   expect(mark).toHaveBeenCalledTimes(1);
   expect(mark).toHaveBeenCalledWith('p', 'me', null, ['received']);
   expect(client.getQueryData(key)).toMatchObject([{ readAt: expect.any(String) }]);
+});
+
+it('drops cached history through the hide mark received from another device', async () => {
+  const old = row('old');
+  const reply = { ...row('reply'), createdAt: '2026-07-01T10:01:00Z' };
+  client.setQueryData(queryKeys.messages('me', 'p', null), [old]);
+  (MessageRepository.getMessages as jest.Mock).mockResolvedValue({ hiddenAt: old.createdAt, messages: [reply] });
+  const view = renderHook(() => useMessages('p', null), { wrapper });
+  await waitFor(() => expect(view.result.current.data).toEqual([reply]));
+});
+
+it('does not restore a deleted chat when a send completes late', async () => {
+  let finish!: (value: Message) => void;
+  (MessageRepository.send as jest.Mock).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(() => ({ send: useSendMessage(), hide: useDeleteConversation() }), { wrapper });
+  await act(async () => {
+    const sent = result.current.send.mutateAsync(row('old'));
+    await result.current.hide.mutateAsync({ partnerId: 'p', listingId: null });
+    finish(row('old'));
+    await sent;
+  });
+  expect(client.getQueryData(queryKeys.messages('me', 'p', null))).toBeUndefined();
 });

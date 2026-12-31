@@ -19,7 +19,7 @@ jest.mock('../../repositories/ListingRepository', () => ({
 jest.mock('../../repositories/StorageRepository', () => {
   const upload = jest.fn().mockResolvedValue({ urls: ['url'], thumbUrls: ['thumb'], paths: ['path'] });
   return { StorageRepository: {
-    uploadListingImages: upload, uploadListingImageAdditions: upload, deleteListingImages: jest.fn(),
+    uploadListingImageAdditions: upload, deleteListingImages: jest.fn(),
   } };
 });
 

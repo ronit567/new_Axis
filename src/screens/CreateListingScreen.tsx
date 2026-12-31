@@ -19,7 +19,7 @@ import HeaderIconButton from '../components/layout/HeaderIconButton';
 import ListingFields from '../components/listing/ListingFields';
 import { fieldStyles } from '../components/listing/fieldStyles';
 import PhotoCropModal from '../components/listing/PhotoCropModal';
-import { useDraftForm, useListingDraft, type LoadedDraft } from '../hooks/useListingDraft';
+import { useDraftForm, useListingDraft, notifyPosted, type LoadedDraft } from '../hooks/useListingDraft';
 import ErrorState from '../components/ErrorState';
 import { useCreateListing } from '../hooks/useListings';
 import ScreenHeader from '../components/layout/ScreenHeader';
@@ -48,7 +48,7 @@ export default function CreateListingScreen({ navigation }: Props) {
 }
 
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
-  const { form, busy, done, fields, error, edited } = useDraftForm(draft);
+  const { form, busy, done, fields, error, discarding, edited } = useDraftForm(draft);
   const createListing = useCreateListing();
   const [posting, setPosting] = useState(false);
 
@@ -58,13 +58,13 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
     setPosting(true);
     Keyboard.dismiss();
     try {
-      if (await draft.alreadyPosted()) {
-        await draft.startFresh(edited ? fields : undefined);
+      const posted = await draft.alreadyPosted();
+      if (posted) {
+        const keep = edited || posted.changed;
+        await draft.startFresh(keep ? fields : undefined);
         done.current = true;
         reload();
-        Alert.alert('Already posted', edited
-          ? 'Your earlier listing is live. Check this new draft before posting it separately.'
-          : 'Your earlier listing is live. You can edit it in My listings.');
+        notifyPosted(keep);
         return;
       }
       const photos = await draft.save(fields);
@@ -101,13 +101,13 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
       style={styles.form}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <ListingFields form={form} posting={posting} />
+      <ListingFields form={form} posting={posting || discarding} />
       <View style={fieldStyles.footer}>
         {error && <Text style={styles.error}>Draft not saved. {error}</Text>}
         <PrimaryButton
           title="Post listing"
           onPress={handlePost}
-          disabled={!form.canPost}
+          disabled={!form.canPost || discarding}
           loading={posting}
         />
       </View>

@@ -82,8 +82,8 @@ describe('useUpsertProfile photo changes', () => {
     const { result } = renderUpsert();
     await act(async () => {
       const remove = () => result.current.mutateAsync({ ...BASE, removePhoto: true });
-      await expect(remove()).rejects.toThrow('Save again');
-      await remove();
+      await expect(remove()).resolves.toMatchObject({ removalPending: true, profile: { avatar_url: null } });
+      await expect(remove()).resolves.toMatchObject({ removalPending: false });
     });
     expect(mockRemoveAvatar).toHaveBeenCalledTimes(2);
     expect(mockRemoveAvatar).toHaveBeenLastCalledWith('user-1', BASE.previousAvatar);

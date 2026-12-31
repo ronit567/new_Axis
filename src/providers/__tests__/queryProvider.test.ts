@@ -106,3 +106,10 @@ it('shares an in-flight sign-out only within the client that started it', async 
   expect(queryClient.getQueryData(['inbox'])).toBeUndefined();
   setViewer(null);
 });
+
+it('ignores a late sign-out after a different account signs in', async () => {
+  setViewer('replacement');
+  await signOut('deleted');
+  expect(mockSignOut).not.toHaveBeenCalled();
+  setViewer(null);
+});

@@ -92,23 +92,26 @@ beforeEach(() => {
   });
 });
 
-describe('StorageRepository.uploadListingImages', () => {
-  it('uploads a detail + thumb JPEG pair per photo under {sellerId}/{listingId}/{index} and returns URLs + paths in order', async () => {
+describe('StorageRepository.uploadListingImageAdditions', () => {
+  beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(1700000000000); });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('uploads a detail + thumb JPEG pair per photo under {sellerId}/{listingId}/{timestamp}-{index} and returns URLs + paths in order', async () => {
     mockUpload.mockResolvedValue({ data: { path: 'ignored' }, error: null });
     mockGetPublicUrl.mockImplementation((path: string) => ({
       data: { publicUrl: `https://cdn.test/${path}` },
     }));
 
-    const result = await StorageRepository.uploadListingImages('seller-1', 'listing-1', [
+    const result = await StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
       photo('file:///a.jpg'),
       photo('file:///b.png'),
     ]);
 
     expect(mockUpload.mock.calls.map((call) => call[0])).toEqual([
-      'seller-1/listing-1/0.jpg',
-      'seller-1/listing-1/0_thumb.jpg',
-      'seller-1/listing-1/1.jpg',
-      'seller-1/listing-1/1_thumb.jpg',
+      'seller-1/listing-1/1700000000000-0.jpg',
+      'seller-1/listing-1/1700000000000-0_thumb.jpg',
+      'seller-1/listing-1/1700000000000-1.jpg',
+      'seller-1/listing-1/1700000000000-1_thumb.jpg',
     ]);
     // Everything is re-encoded as JPEG by the resize step, regardless of the
     // picked photo's original format.
@@ -116,16 +119,16 @@ describe('StorageRepository.uploadListingImages', () => {
       expect(call[2]).toEqual({ contentType: 'image/jpeg' });
     }
     expect(result).toEqual({
-      urls: ['https://cdn.test/seller-1/listing-1/0.jpg', 'https://cdn.test/seller-1/listing-1/1.jpg'],
+      urls: ['https://cdn.test/seller-1/listing-1/1700000000000-0.jpg', 'https://cdn.test/seller-1/listing-1/1700000000000-1.jpg'],
       thumbUrls: [
-        'https://cdn.test/seller-1/listing-1/0_thumb.jpg',
-        'https://cdn.test/seller-1/listing-1/1_thumb.jpg',
+        'https://cdn.test/seller-1/listing-1/1700000000000-0_thumb.jpg',
+        'https://cdn.test/seller-1/listing-1/1700000000000-1_thumb.jpg',
       ],
       paths: [
-        'seller-1/listing-1/0.jpg',
-        'seller-1/listing-1/0_thumb.jpg',
-        'seller-1/listing-1/1.jpg',
-        'seller-1/listing-1/1_thumb.jpg',
+        'seller-1/listing-1/1700000000000-0.jpg',
+        'seller-1/listing-1/1700000000000-0_thumb.jpg',
+        'seller-1/listing-1/1700000000000-1.jpg',
+        'seller-1/listing-1/1700000000000-1_thumb.jpg',
       ],
     });
   });
@@ -134,7 +137,7 @@ describe('StorageRepository.uploadListingImages', () => {
     mockUpload.mockResolvedValue({ data: {}, error: null });
     mockGetPublicUrl.mockReturnValue({ data: { publicUrl: 'https://cdn.test/x' } });
 
-    await StorageRepository.uploadListingImages('seller-1', 'listing-1', [
+    await StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
       photo('file:///landscape.jpg', 4000, 3000),
       photo('file:///portrait.jpg', 3000, 4000),
     ]);
@@ -159,7 +162,7 @@ describe('StorageRepository.uploadListingImages', () => {
     mockUpload.mockResolvedValue({ data: {}, error: null });
     mockGetPublicUrl.mockReturnValue({ data: { publicUrl: 'https://cdn.test/x' } });
 
-    await StorageRepository.uploadListingImages('seller-1', 'listing-1', [
+    await StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
       photo('file:///small.jpg', 400, 300),
     ]);
 
@@ -171,7 +174,7 @@ describe('StorageRepository.uploadListingImages', () => {
     mockUpload.mockResolvedValue({ data: {}, error: null });
     mockGetPublicUrl.mockReturnValue({ data: { publicUrl: 'https://cdn.test/x' } });
 
-    await StorageRepository.uploadListingImages('seller-1', 'listing-1', [
+    await StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
       { uri: 'content://media/12345', mimeType: null },
     ]);
 
@@ -195,15 +198,15 @@ describe('StorageRepository.uploadListingImages', () => {
     }));
 
     await expect(
-      StorageRepository.uploadListingImages('seller-1', 'listing-1', [
+      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
         photo('file:///a.jpg'),
         photo('file:///b.jpg'),
       ]),
     ).rejects.toThrow("Couldn't upload photo 2 of 2: Please try again.");
 
     expect(mockRemove).toHaveBeenCalledWith([
-      'seller-1/listing-1/0.jpg',
-      'seller-1/listing-1/0_thumb.jpg',
+      'seller-1/listing-1/1700000000000-0.jpg',
+      'seller-1/listing-1/1700000000000-0_thumb.jpg',
     ]);
   });
 
@@ -214,10 +217,10 @@ describe('StorageRepository.uploadListingImages', () => {
     mockGetPublicUrl.mockReturnValue({ data: { publicUrl: 'https://cdn.test/x' } });
 
     await expect(
-      StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
+      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [photo('file:///a.jpg')]),
     ).rejects.toThrow("Couldn't upload photo 1 of 1: Check your connection");
 
-    expect(mockRemove).toHaveBeenCalledWith(['seller-1/listing-1/0.jpg']);
+    expect(mockRemove).toHaveBeenCalledWith(['seller-1/listing-1/1700000000000-0.jpg']);
   });
 
   it('refuses to upload bytes that are not a JPEG instead of storing them', async () => {
@@ -232,7 +235,7 @@ describe('StorageRepository.uploadListingImages', () => {
     });
 
     await expect(
-      StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
+      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [photo('file:///a.jpg')]),
     ).rejects.toThrow('Image encoding produced unreadable data');
 
     expect(mockUpload).not.toHaveBeenCalled();
@@ -247,7 +250,7 @@ describe('StorageRepository.uploadListingImages', () => {
     });
 
     await expect(
-      StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
+      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [photo('file:///a.jpg')]),
     ).rejects.toThrow('Image encoding returned no data');
 
     expect(mockUpload).not.toHaveBeenCalled();
@@ -257,55 +260,10 @@ describe('StorageRepository.uploadListingImages', () => {
     mockUpload.mockResolvedValue({ data: null, error: new Error('network down') });
 
     await expect(
-      StorageRepository.uploadListingImages('seller-1', 'listing-1', [photo('file:///a.jpg')]),
+      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [photo('file:///a.jpg')]),
     ).rejects.toThrow('Check your connection');
 
     expect(mockRemove).not.toHaveBeenCalled();
-  });
-});
-
-describe('StorageRepository.uploadListingImageAdditions', () => {
-  it('uploads pairs under {sellerId}/{listingId}/{timestamp}-{index}, never colliding with index-named live objects', async () => {
-    mockUpload.mockResolvedValue({ data: {}, error: null });
-    mockGetPublicUrl.mockImplementation((path: string) => ({
-      data: { publicUrl: `https://cdn.test/${path}` },
-    }));
-    jest.spyOn(Date, 'now').mockReturnValue(1700000000000);
-
-    const result = await StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
-      photo('file:///a.jpg'),
-      photo('file:///b.png'),
-    ]);
-
-    expect(result.paths).toEqual([
-      'seller-1/listing-1/1700000000000-0.jpg',
-      'seller-1/listing-1/1700000000000-0_thumb.jpg',
-      'seller-1/listing-1/1700000000000-1.jpg',
-      'seller-1/listing-1/1700000000000-1_thumb.jpg',
-    ]);
-    expect(result.urls).toHaveLength(2);
-    expect(result.thumbUrls).toHaveLength(2);
-
-    (Date.now as jest.Mock).mockRestore();
-  });
-
-  it('rolls back already-uploaded variants and throws an actionable error when a later upload fails', async () => {
-    mockUpload
-      .mockResolvedValueOnce({ data: {}, error: null })
-      .mockResolvedValueOnce({ data: {}, error: null })
-      .mockResolvedValueOnce({ data: null, error: new Error('mime type not allowed') });
-    mockGetPublicUrl.mockImplementation((path: string) => ({
-      data: { publicUrl: `https://cdn.test/${path}` },
-    }));
-
-    await expect(
-      StorageRepository.uploadListingImageAdditions('seller-1', 'listing-1', [
-        photo('file:///a.jpg'),
-        photo('file:///b.jpg'),
-      ]),
-    ).rejects.toThrow('Please try again.');
-
-    expect(mockRemove).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -337,43 +295,4 @@ it('removes only the selected avatar from the current account', async () => {
   await StorageRepository.removeAvatar('user-1', 'user-1/old.jpg');
   await StorageRepository.removeAvatar('user-1', 'user-2/photo.jpg');
   expect(mockRemove.mock.calls).toEqual([[['user-1/old.jpg']]]);
-});
-
-describe('StorageRepository.deleteAllPhotos', () => {
-  it('removes every photo in both buckets, inside listing folders too', async () => {
-    const removed: string[] = [];
-    const tree: Record<string, { id: string | null; name: string }[]> = {
-      'listing-images/me': [{ id: null, name: 'l1' }],
-      'listing-images/me/l1': [{ id: '1', name: '0.jpg' }, { id: '2', name: '0_thumb.jpg' }],
-      'avatars/me': [{ id: '3', name: '9.jpg' }],
-    };
-    mockFrom.mockImplementation((bucket: string) => ({
-      list: async (folder: string) => ({ data: tree[`${bucket}/${folder}`], error: null }),
-      remove: async (paths: string[]) => { removed.push(...paths.map(path => `${bucket}/${path}`)); return { error: null }; },
-    }));
-    await StorageRepository.deleteAllPhotos('me');
-    expect([...new Set(removed)].sort()).toEqual([
-      'avatars/me/9.jpg', 'listing-images/me/l1/0.jpg', 'listing-images/me/l1/0_thumb.jpg',
-    ]);
-  });
-
-  it('tries again when a request is dropped', async () => {
-    let calls = 0;
-    const removed: string[] = [];
-    mockFrom.mockImplementation((bucket: string) => ({
-      list: async () => {
-        if (bucket !== 'avatars') return { data: [], error: null };
-        calls += 1;
-        return calls === 1 ? { data: null, error: new Error('dropped') } : { data: [{ id: '1', name: '9.jpg' }], error: null };
-      },
-      remove: async (paths: string[]) => { removed.push(...paths); return { error: null }; },
-    }));
-    await StorageRepository.deleteAllPhotos('me');
-    expect(removed).toEqual(['me/9.jpg']);
-  });
-
-  it('never blocks the deletion when storage is down', async () => {
-    mockFrom.mockImplementation(() => ({ list: async () => { throw new Error('offline'); } }));
-    await expect(StorageRepository.deleteAllPhotos('me')).resolves.toBeUndefined();
-  });
 });
