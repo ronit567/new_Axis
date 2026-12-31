@@ -1,12 +1,12 @@
-import { ComponentProps, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Animated, View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView, type BlurViewProps } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants/theme';
-import { useReducedMotion } from '../hooks/useReducedMotion';
 import { haptics } from '../lib/haptics';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import PressableScale from './PressableScale';
 
 export type TabName = 'Home' | 'Search' | 'Create' | 'Messages' | 'Profile';
@@ -16,7 +16,7 @@ const TABS: { name: TabName; icon: Icon; activeIcon: Icon }[] = [
   { name: 'Home', icon: 'home-outline', activeIcon: 'home' },
   { name: 'Search', icon: 'search-outline', activeIcon: 'search' },
   { name: 'Create', icon: 'add', activeIcon: 'add' },
-  { name: 'Messages', icon: 'chatbubble-outline', activeIcon: 'chatbubble' },
+  { name: 'Messages', icon: 'chatbubble-ellipses-outline', activeIcon: 'chatbubble-ellipses' },
   { name: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 ];
 
@@ -27,31 +27,31 @@ type Props = {
   messagesBadge?: number;
 };
 
-export const FLOATING_TAB_BAR_CLEARANCE = 112;
-const POST_SLOT = 64;
-const INSET = 5;
+export const FLOATING_TAB_BAR_CLEARANCE = 128;
+const POST_SLOT = 58;
+const ROW_INSET = 6;
+const SELECTION_INSET = 4;
 
 export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messagesBadge = 0 }: Props) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const slot = Math.max(0, (width - POST_SLOT) / 4);
   const index = TABS.findIndex(tab => tab.name === activeTab);
-  const translateX = useRef(new Animated.Value(0)).current;
-  const previous = useRef(index);
-
+  const slot = Math.max(0, (width - ROW_INSET * 2 - POST_SLOT) / 4);
+  const highlightX = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    // Post opens a sheet and has a fixed slot even when the pill grows on iPad.
+    if (!width) return;
     const target = index > 2 ? (index - 1) * slot + POST_SLOT : index * slot;
-    if (previous.current === index || reduced) {
-      translateX.setValue(target);
-    } else {
-      Animated.spring(translateX, {
-        toValue: target, friction: 8, tension: 80, useNativeDriver: true,
-      }).start();
+    if (reduced) {
+      highlightX.setValue(target);
+      return;
     }
-    previous.current = index;
-  }, [index, reduced, slot, translateX]);
+    const animation = Animated.spring(highlightX, {
+      toValue: target, stiffness: 360, damping: 34, mass: 0.8, useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [highlightX, index, reduced, slot, width]);
 
   return (
     <View
@@ -59,7 +59,8 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
       pointerEvents="box-none"
     >
       <LinearGradient
-        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.76)']}
+        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.84)', COLORS.white]}
+        locations={[0, 0.35, 0.67]}
         style={styles.fade}
         pointerEvents="none"
       />
@@ -72,11 +73,13 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
           blurTarget={blurTarget}
         >
           <View pointerEvents="none" style={styles.tint} />
-          <View style={styles.row} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.highlight, { width: slot, transform: [{ translateX }] }]}
-            />
+          <View style={styles.row} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+            {slot > SELECTION_INSET * 2 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.selection, { width: slot - SELECTION_INSET * 2, transform: [{ translateX: highlightX }] }]}
+              />
+            )}
             {TABS.map(tab => {
               if (tab.name === 'Create') {
                 return (
@@ -87,17 +90,17 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
                       haptics.tap();
                       onTabPress('Create');
                     }}
-                    scaleTo={0.93}
                     accessibilityRole="button"
                     accessibilityLabel="Create listing"
                   >
-                    <Ionicons name="add" size={29} color={COLORS.white} />
+                    <Ionicons name="add" size={26} color={COLORS.white} />
                   </PressableScale>
                 );
               }
               const selected = activeTab === tab.name;
               const color = selected ? COLORS.primary : COLORS.textMuted;
               const unread = tab.name === 'Messages' && messagesBadge > 0;
+              const label = tab.name === 'Messages' ? 'Inbox' : tab.name;
               return (
                 <PressableScale
                   key={tab.name}
@@ -107,12 +110,12 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
                     onTabPress(tab.name);
                   }}
                   accessibilityRole="tab"
-                  accessibilityLabel={tab.name}
+                  accessibilityLabel={label}
                   accessibilityValue={unread ? { text: `${messagesBadge} unread` } : undefined}
                   accessibilityState={{ selected }}
                 >
                   <View>
-                    <Ionicons name={selected ? tab.activeIcon : tab.icon} size={24} color={color} />
+                    <Ionicons name={selected ? tab.activeIcon : tab.icon} size={22} color={color} />
                     {unread && (
                       <View style={styles.badge}>
                         <Text style={styles.badgeText} maxFontSizeMultiplier={1}>
@@ -126,7 +129,7 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
                     maxFontSizeMultiplier={1.2}
                     style={[styles.label, { color }]}
                   >
-                    {tab.name}
+                    {label}
                   </Text>
                 </PressableScale>
               );
@@ -141,32 +144,32 @@ export default function BottomTabBar({ blurTarget, activeTab, onTabPress, messag
 const styles = StyleSheet.create({
   container: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
-    alignItems: 'center', paddingHorizontal: 16,
+    alignItems: 'center', paddingHorizontal: 21,
   },
-  fade: { ...StyleSheet.absoluteFill, top: -24 },
+  fade: { ...StyleSheet.absoluteFill, top: -42 },
   shadow: {
-    width: '100%', maxWidth: 480, borderRadius: 33,
-    shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 15,
-    shadowOffset: { width: 0, height: 10 }, elevation: 6,
+    width: '100%', maxWidth: 480, borderRadius: 28,
+    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 13,
+    shadowOffset: { width: 0, height: 7 }, elevation: 6,
   },
   pill: {
-    height: 66, borderRadius: 33, overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.09)',
+    height: 56, borderRadius: 28, overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.06)',
   },
   tint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.84)' },
   row: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', margin: INSET,
+    flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_INSET,
   },
-  highlight: {
-    position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 28,
-    backgroundColor: 'rgba(0,0,0,0.065)',
+  selection: {
+    position: 'absolute', left: ROW_INSET + SELECTION_INSET, top: 5, bottom: 5,
+    borderRadius: 22, backgroundColor: COLORS.primaryTint,
   },
   tab: {
     flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 2,
   },
   label: { fontSize: 10, lineHeight: 12, fontWeight: '600', maxWidth: '100%' },
   post: {
-    width: 52, height: 52, borderRadius: 26, marginHorizontal: (POST_SLOT - 52) / 2,
+    width: 44, height: 44, borderRadius: 22, marginHorizontal: (POST_SLOT - 44) / 2,
     alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary,
   },
   badge: {

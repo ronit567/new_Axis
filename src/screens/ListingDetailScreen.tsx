@@ -1,12 +1,13 @@
 import { errorMessage } from '../lib/errors';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  useWindowDimensions,
   ScrollView,
+  useAnimatedValue,
+  useWindowDimensions,
   ActivityIndicator,
   Animated,
   RefreshControl,
@@ -20,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS, SIZES } from '../constants/theme';
+import { CURVE, DURATION, timing } from '../constants/motion';
 import { RootStackParamList } from '../types';
 import RemoteImage from '../components/RemoteImage';
 import ImageViewerModal from '../components/ImageViewerModal';
@@ -50,6 +52,56 @@ import { useAccountGate } from '../hooks/useAccountGate';
 import { deriveInitials, sellerToContact } from '../repositories/mappers';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ListingDetail'>;
+const PHOTO_DOT_SIZE = 4;
+const PHOTO_DOT_STEP = 9;
+
+function useListingEntrance(listingId: string | undefined, reducedMotion: boolean) {
+  const hero = useAnimatedValue(1);
+  const summary = useAnimatedValue(1);
+  const actions = useAnimatedValue(1);
+  const enteredListing = useRef<string | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (!listingId) return;
+    if (reducedMotion) {
+      hero.setValue(1);
+      summary.setValue(1);
+      actions.setValue(1);
+      enteredListing.current = listingId;
+      return;
+    }
+    if (enteredListing.current === listingId) return;
+    hero.setValue(0);
+    summary.setValue(0);
+    actions.setValue(0);
+    const entrance = Animated.parallel([
+      Animated.timing(hero, { ...timing(DURATION.slow, CURVE.enter), toValue: 1, isInteraction: false }),
+      Animated.timing(summary, { ...timing(DURATION.base, CURVE.enter), toValue: 1, delay: 65, isInteraction: false }),
+      Animated.timing(actions, { ...timing(DURATION.fast, CURVE.enter), toValue: 1, delay: 120, isInteraction: false }),
+    ]);
+    entrance.start(({ finished }) => {
+      if (finished) enteredListing.current = listingId;
+    });
+    return () => {
+      entrance.stop();
+      hero.setValue(1);
+      summary.setValue(1);
+      actions.setValue(1);
+    };
+  }, [actions, hero, listingId, reducedMotion, summary]);
+
+  return useMemo(() => ({
+    photo: { transform: [{ scale: hero.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] }) }] },
+    summary: {
+      opacity: summary.interpolate({ inputRange: [0, 1], outputRange: [0.68, 1] }),
+      transform: [{ translateY: summary.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }],
+    },
+    actions: {
+      opacity: actions.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
+      transform: [{ translateY: actions.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+    },
+  }), [actions, hero, summary]);
+}
 
 export default function ListingDetailScreen({ navigation, route }: Props) {
   const { listingId } = route.params;
@@ -69,7 +121,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const [saved, setSaved] = useState(false);
   const [photo, setPhoto] = useState(0);
   const [reportVisible, setReportVisible] = useState(false);
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [viewer, setViewer] = useState({ index: 0, visible: false });
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   // Saving, messaging, the seller and reporting all need an account; a guest
@@ -82,15 +134,34 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const contentRef = useRef<View>(null);
   const galleryRef = useRef<ScrollView>(null);
   const reducedMotion = useReducedMotion();
+  const entrance = useListingEntrance(listing?.id, reducedMotion);
   const photoCount = listing?.imageUrls.length ?? 0;
   const currentPhoto = Math.max(0, Math.min(photo, photoCount - 1));
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const scrollY = useAnimatedValue(0);
+  const galleryOffset = useAnimatedValue(0);
+  const onGalleryScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { x: galleryOffset } } }],
+    { useNativeDriver: true },
+  ), [galleryOffset]);
+  const photoProgress = useMemo(() => galleryOffset.interpolate({
+    inputRange: [0, contentWidth * Math.max(1, photoCount - 1)],
+    outputRange: [0, PHOTO_DOT_STEP * Math.max(1, photoCount - 1)],
+    extrapolate: 'clamp',
+  }), [contentWidth, galleryOffset, photoCount]);
+
+  const moveToPhoto = useCallback((index: number, animated: boolean) => {
+    setPhoto(index);
+    const x = index * contentWidth;
+    if (!animated) galleryOffset.setValue(x);
+    galleryRef.current?.scrollTo({ x, animated });
+  }, [contentWidth, galleryOffset]);
 
   useEffect(() => {
     setPhoto(0);
-    setViewerIndex(null);
+    setViewer({ index: 0, visible: false });
+    galleryOffset.setValue(0);
     galleryRef.current?.scrollTo({ x: 0, animated: false });
-  }, [listingId, photoCount]);
+  }, [galleryOffset, listingId, photoCount]);
 
   // Spinner only for user-initiated pulls — a background refetch (cache
   // invalidation after a save/edit) must not replay the pull animation.
@@ -253,32 +324,50 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             />
           }
         >
-          <Animated.View style={[styles.gallery, { height: heroHeight, transform: [{ translateY: heroTranslateY }] }]}>
+          <Animated.View style={[
+            styles.gallery,
+            { height: heroHeight, backgroundColor: listing.imageColor || COLORS.surfaceAlt },
+            !reducedMotion && { transform: [{ translateY: heroTranslateY }] },
+          ]}>
             {photoCount > 0 ? (
-              <ScrollView
+              <Animated.ScrollView
                 ref={galleryRef}
                 style={{ width: contentWidth }}
                 horizontal
                 pagingEnabled
+                directionalLockEnabled
                 showsHorizontalScrollIndicator={false}
-                onLayout={() => galleryRef.current?.scrollTo({ x: currentPhoto * contentWidth, animated: false })}
-                onMomentumScrollEnd={event => setPhoto(Math.round(event.nativeEvent.contentOffset.x / contentWidth))}
+                scrollEventThrottle={16}
+                onScroll={onGalleryScroll}
+                onLayout={() => moveToPhoto(currentPhoto, false)}
+                onMomentumScrollEnd={event => {
+                  setPhoto(Math.round(event.nativeEvent.contentOffset.x / contentWidth));
+                }}
               >
                 {listing.imageUrls.map((uri, i) => (
                   <Pressable
                     key={uri + i}
+                    style={{ width: contentWidth, height: heroHeight, overflow: 'hidden' }}
                     onPress={() => {
                       haptics.tap();
-                      setViewerIndex(i);
+                      setViewer({ index: i, visible: true });
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`View image ${i + 1} full screen`}
                   >
-                    <RemoteImage uri={uri} contentFit="cover" transition={150}
-                      style={{ width: contentWidth, height: heroHeight }} />
+                    <Animated.View style={[StyleSheet.absoluteFill, !reducedMotion && entrance.photo]}>
+                      <RemoteImage
+                        uri={uri}
+                        placeholder={listing.thumbUrls[i] !== uri ? listing.thumbUrls[i] : undefined}
+                        placeholderContentFit="cover"
+                        contentFit="cover"
+                        transition={reducedMotion ? 0 : DURATION.fast}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    </Animated.View>
                   </Pressable>
                 ))}
-              </ScrollView>
+              </Animated.ScrollView>
             ) : (
               <Ionicons name="image-outline" size={48} color={COLORS.textSecondary} />
             )}
@@ -294,10 +383,19 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   const index = currentPhoto + (nativeEvent.actionName === 'increment' ? 1 : -1);
                   if (index < 0 || index >= photoCount) return;
                   haptics.tap();
-                  setPhoto(index);
-                  galleryRef.current?.scrollTo({ x: index * contentWidth, animated: !reducedMotion });
+                  moveToPhoto(index, !reducedMotion);
                 }}
               >
+                <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.photoDots}>
+                  {listing.imageUrls.map((uri, index) => (
+                    <View key={uri + index} style={styles.photoDot} />
+                  ))}
+                  <Animated.View style={[
+                    styles.photoDot,
+                    styles.activePhotoDot,
+                    { transform: [{ translateX: reducedMotion ? currentPhoto * PHOTO_DOT_STEP : photoProgress }] },
+                  ]} />
+                </View>
                 <Text style={styles.counterText} maxFontSizeMultiplier={1.6}>{currentPhoto + 1} of {photoCount}</Text>
               </View>
             )}
@@ -310,9 +408,11 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 {pendingEditRequest && <Text style={styles.rowDetail}>Edits pending review</Text>}
               </View>
             )}
-            <Text style={styles.price}>{formatPrice(listing)}</Text>
-            <Text style={styles.title} accessibilityRole="header">{listing.title}</Text>
-            <Text style={styles.meta}>{meta}</Text>
+            <Animated.View style={!reducedMotion && entrance.summary}>
+              <Text style={styles.price} maxFontSizeMultiplier={1.5}>{formatPrice(listing)}</Text>
+              <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{listing.title}</Text>
+              <Text style={styles.meta}>{meta}</Text>
+            </Animated.View>
             {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 
             {seller ? (
@@ -393,7 +493,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
           blurMethod="dimezisBlurViewSdk31Plus" blurTarget={contentRef}>
           <View pointerEvents="none" style={styles.controlTint} />
           <PressableScale style={styles.iconBtn} onPress={() => navigation.goBack()}
-            scaleTo={0.9} accessibilityRole="button" accessibilityLabel="Go back">
+            accessibilityRole="button" accessibilityLabel="Go back">
             <Ionicons name="chevron-back" size={21} color={COLORS.text} />
           </PressableScale>
         </BlurView>
@@ -410,7 +510,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 // The system share sheet can be dismissed without sharing.
               }
             }}
-            scaleTo={0.9}
             accessibilityRole="button"
             accessibilityLabel="Share listing"
           >
@@ -423,7 +522,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
               <PressableScale
                 style={styles.iconBtn}
                 onPress={handleToggleSave}
-                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel={saved ? 'Remove from saved' : 'Save listing'}
                 accessibilityState={{ selected: saved }}
@@ -445,7 +543,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   haptics.tap();
                   if (requireAccount('report')) setReportVisible(true);
                 }}
-                scaleTo={0.9}
                 accessibilityRole="button"
                 accessibilityLabel="Report or block"
               >
@@ -457,60 +554,62 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
       </View>
 
       <View style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        {isOwnListing ? (
-          <>
-            <PressableScale
-              style={[styles.action, styles.primary]}
-              onPress={() => {
-                haptics.tap();
-                navigation.navigate('EditListing', { listingId: listing.id });
-              }}
-              accessibilityLabel="Edit listing"
-              accessibilityRole="button"
-            >
-              <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Edit</Text>
-            </PressableScale>
-            <PressableScale
-              style={styles.action}
-              onPress={sold ? handleRelist : handleMarkSold}
-              accessibilityLabel={sold ? 'Relist' : 'Mark as sold'}
-              accessibilityRole="button"
-            >
-              <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>{sold ? 'Relist' : 'Mark sold'}</Text>
-            </PressableScale>
-            <PressableScale
-              style={styles.iconBtn}
-              onPress={handleDelete}
-              accessibilityLabel="Delete listing"
-              accessibilityRole="button"
-            >
-              {({ pressed }) => (
-                <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={21} color={COLORS.error} />
-              )}
-            </PressableScale>
-          </>
-        ) : (
-          <>
-            {acceptsOffers(listing) && (
+        <Animated.View style={[styles.actionRow, !reducedMotion && entrance.actions]}>
+          {isOwnListing ? (
+            <>
+              <PressableScale
+                style={[styles.action, styles.primary]}
+                onPress={() => {
+                  haptics.tap();
+                  navigation.navigate('EditListing', { listingId: listing.id });
+                }}
+                accessibilityLabel="Edit listing"
+                accessibilityRole="button"
+              >
+                <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Edit</Text>
+              </PressableScale>
               <PressableScale
                 style={styles.action}
-                onPress={() => openChat(enquiryMessage(listing))}
+                onPress={sold ? handleRelist : handleMarkSold}
+                accessibilityLabel={sold ? 'Relist' : 'Mark as sold'}
                 accessibilityRole="button"
-                accessibilityLabel="Make an offer by message"
               >
-                <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>Make offer</Text>
+                <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>{sold ? 'Relist' : 'Mark sold'}</Text>
               </PressableScale>
-            )}
-            <PressableScale
-              style={[styles.action, styles.primary]}
-              accessibilityRole="button"
-              accessibilityLabel="Message seller"
-              onPress={() => openChat()}
-            >
-              <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Message</Text>
-            </PressableScale>
-          </>
-        )}
+              <PressableScale
+                style={styles.iconBtn}
+                onPress={handleDelete}
+                accessibilityLabel="Delete listing"
+                accessibilityRole="button"
+              >
+                {({ pressed }) => (
+                  <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={21} color={COLORS.error} />
+                )}
+              </PressableScale>
+            </>
+          ) : (
+            <>
+              {acceptsOffers(listing) && (
+                <PressableScale
+                  style={styles.action}
+                  onPress={() => openChat(enquiryMessage(listing))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Make an offer by message"
+                >
+                  <Text style={styles.actionText} maxFontSizeMultiplier={1.6}>Make offer</Text>
+                </PressableScale>
+              )}
+              <PressableScale
+                style={[styles.action, styles.primary]}
+                accessibilityRole="button"
+                accessibilityLabel="Message seller"
+                onPress={() => openChat()}
+              >
+                <Text style={[styles.actionText, styles.primaryText]} maxFontSizeMultiplier={1.6}>Message</Text>
+              </PressableScale>
+            </>
+          )}
+        </Animated.View>
       </View>
       {seller && (
         <ReportModal
@@ -540,10 +639,13 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
         />
       )}
       <ImageViewerModal
-        visible={viewerIndex !== null}
+        visible={viewer.visible}
         imageUrls={listing.imageUrls}
-        initialIndex={viewerIndex ?? 0}
-        onClose={() => setViewerIndex(null)}
+        initialIndex={viewer.index}
+        onClose={index => {
+          moveToPhoto(index, false);
+          setViewer(current => ({ ...current, visible: false }));
+        }}
       />
     </Screen>
   );
@@ -555,17 +657,21 @@ const styles = StyleSheet.create({
   counter: {
     position: 'absolute', right: 16, bottom: 44, paddingVertical: 3, paddingHorizontal: 10,
     borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)',
+    flexDirection: 'row', alignItems: 'center', gap: 7,
   },
-  counterText: { color: COLORS.white, fontSize: SIZES.sm, lineHeight: 16, fontWeight: '600' },
+  photoDots: { flexDirection: 'row', gap: PHOTO_DOT_STEP - PHOTO_DOT_SIZE },
+  photoDot: { width: PHOTO_DOT_SIZE, height: PHOTO_DOT_SIZE, borderRadius: PHOTO_DOT_SIZE / 2, backgroundColor: '#FFFFFF66' },
+  activePhotoDot: { position: 'absolute', left: 0, backgroundColor: COLORS.white },
+  counterText: { color: COLORS.white, fontSize: SIZES.sm, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   sheet: {
     zIndex: 1, marginTop: -SIZES.borderRadiusXl, minHeight: 384,
     borderTopLeftRadius: SIZES.borderRadiusXl, borderTopRightRadius: SIZES.borderRadiusXl,
-    backgroundColor: COLORS.white, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 34,
+    backgroundColor: COLORS.white, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 34,
   },
   ownerBanner: { marginBottom: 16 },
-  price: { fontFamily: FONTS.extraBold, fontSize: SIZES.xxl, lineHeight: 30, letterSpacing: -0.58, color: COLORS.text },
+  price: { fontFamily: FONTS.extraBold, fontSize: 30, letterSpacing: -0.9, color: COLORS.text },
   title: {
-    fontFamily: FONTS.bold, fontSize: SIZES.lg, lineHeight: 23, letterSpacing: -0.4, color: COLORS.text, marginTop: 3,
+    fontFamily: FONTS.semibold, fontSize: 21, letterSpacing: -0.35, color: COLORS.text, marginTop: 3,
   },
   meta: { marginTop: 4, marginBottom: 16, fontSize: SIZES.md, lineHeight: 18, color: COLORS.textMuted },
   description: { fontSize: SIZES.base, lineHeight: 22, color: COLORS.textSecondary, marginBottom: 18 },
@@ -574,7 +680,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
   rowIcon: {
-    height: 42, width: 42, borderRadius: 21, backgroundColor: COLORS.surfaceAlt,
+    height: 42, width: 42, borderRadius: 15, backgroundColor: COLORS.primaryTint,
     justifyContent: 'center', alignItems: 'center',
   },
   sellerLoading: { opacity: 0.65 },
@@ -596,11 +702,12 @@ const styles = StyleSheet.create({
   controlTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.66)' },
   iconBtn: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   actionBar: {
-    flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, backgroundColor: COLORS.white,
+    paddingHorizontal: 16, paddingTop: 12, backgroundColor: COLORS.white,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.separator,
   },
+  actionRow: { flexDirection: 'row', gap: 10 },
   action: {
-    flex: 1, minHeight: 48, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14,
+    flex: 1, minHeight: 48, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceAlt,
   },
   actionText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, color: COLORS.text, textAlign: 'center' },

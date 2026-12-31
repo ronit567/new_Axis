@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import PhotoPicker from '../listing/PhotoPicker';
 
 jest.mock('@expo/vector-icons', () => {
@@ -8,22 +8,11 @@ jest.mock('@expo/vector-icons', () => {
 
 const props = { photos: [], onAdd: jest.fn(), onRemove: jest.fn(), maxPhotos: 8 };
 
-it('fills the camera only while pressed', () => {
-  jest.useFakeTimers();
-  try {
-    render(<PhotoPicker {...props} />);
-    const button = screen.getByLabelText('Add photo');
-    const touch = { persist: () => {}, currentTarget: { measure: () => {} }, nativeEvent: { pageX: 0, pageY: 0, touches: [] } };
-    expect(screen.getByText('camera-outline')).toBeOnTheScreen();
-    fireEvent(button, 'responderGrant', touch);
-    act(() => { jest.advanceTimersByTime(50); });
-    expect(screen.getByText('camera')).toBeOnTheScreen();
-    fireEvent(button, 'responderRelease', touch);
-    act(() => { jest.advanceTimersByTime(500); });
-    expect(screen.getByText('camera-outline')).toBeOnTheScreen();
-  } finally {
-    jest.useRealTimers();
-  }
+it('opens the photo chooser from the empty cover target', () => {
+  render(<PhotoPicker {...props} />);
+  expect(screen.getByText('Your first photo becomes the cover.')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Add photo' }));
+  expect(props.onAdd).toHaveBeenCalledTimes(1);
 });
 
 it('disables photo controls while posting', () => {

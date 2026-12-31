@@ -11,6 +11,13 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   ({ default: require('@react-native-async-storage/async-storage/jest/async-storage-mock') }));
 
 let mockStored: string | null;
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  addPushTokenListener: () => ({ remove: jest.fn() }),
+  addNotificationResponseReceivedListener: () => ({ remove: jest.fn() }),
+  getLastNotificationResponse: () => null,
+}));
+jest.mock('expo-device', () => ({ isDevice: false }));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: async () => mockStored,
   setItemAsync: async (_key: string, value: string) => { mockStored = value; },

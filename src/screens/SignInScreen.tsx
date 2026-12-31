@@ -15,6 +15,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { COLORS } from '../constants/theme';
 import { authStyles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
+import AxisWordmark from '../components/AxisWordmark';
 import PrimaryButton from '../components/PrimaryButton';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -66,7 +67,8 @@ export default function SignInScreen({ navigation }: Props) {
             style={styles.backBtn}
           />
 
-          <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
+          <View style={styles.signInBrand}><AxisWordmark /></View>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Welcome back</Text>
           <Text style={styles.subtitle}>Sign in to your Axis account.</Text>
 
           <View style={styles.form}>
@@ -117,5 +119,6 @@ export default function SignInScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   ...authStyles,
+  signInBrand: { alignSelf: 'flex-start', marginBottom: 12 },
   forgotRow: { alignSelf: 'flex-end', paddingVertical: 10, marginTop: -12, marginBottom: 12 },
 });

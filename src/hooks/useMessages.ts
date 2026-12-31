@@ -26,8 +26,16 @@ import type { Conversation, Message } from '../types'
 function mergeMessages(previous: Message[] = [], incoming: Message[]) {
   const byId = new Map(previous.map(m => [m.id, m]))
   for (const m of incoming) {
-    const readAt = m.readAt ?? byId.get(m.id)?.readAt ?? null
-    byId.set(m.id, { ...m, readAt })
+    const existing = byId.get(m.id)
+    const readAt = m.readAt ?? existing?.readAt ?? null
+    byId.set(m.id, {
+      // Realtime rows have no joins. Keep hydrated interactions without
+      // carrying optimistic delivery or failure flags into a confirmed row.
+      ...(existing?.reactions !== undefined && { reactions: existing.reactions }),
+      ...(existing?.replyPreview !== undefined && { replyPreview: existing.replyPreview }),
+      ...m,
+      readAt,
+    })
   }
   return [...byId.values()].sort((a, b) => compareTime(a.createdAt, b.createdAt) || a.id.localeCompare(b.id))
 }
@@ -258,6 +266,40 @@ export function useSendMessage() {
   })
 }
 
+export function useMessageReactions(partnerId: string, listingId: string | null, focused: boolean) {
+  const { user } = useAuth()
+  const client = useQueryClient()
+  const userId = user?.id
+
+  useEffect(() => {
+    if (!focused || !userId) return
+    const key = queryKeys.messages(userId, partnerId, listingId)
+    const refresh = () => { void client.invalidateQueries({ queryKey: key, exact: true }) }
+    return MessageRepository.subscribeToReactions(messageId => {
+      if (client.getQueryData<Message[]>(key)?.some(message => message.id === messageId)) refresh()
+    }, refresh)
+  }, [client, focused, listingId, partnerId, userId])
+
+  return useMutation({
+    mutationFn: ({ messageId, emoji }: { messageId: string; emoji: string | null }) =>
+      MessageRepository.setReaction(messageId, emoji),
+    onSuccess: async (_result, { messageId, emoji }) => {
+      if (!userId) return
+      const key = queryKeys.messages(userId, partnerId, listingId)
+      await client.cancelQueries({ queryKey: key, exact: true })
+      client.setQueryData<Message[]>(key, previous => previous?.map(message => message.id === messageId
+        ? { ...message, reactions: reactionsWithChoice(message, userId, emoji) }
+        : message))
+      await client.invalidateQueries({ queryKey: key, exact: true })
+    },
+  })
+}
+
+export function reactionsWithChoice(message: Message, userId: string, emoji: string | null) {
+  const reactions = (message.reactions ?? []).filter(reaction => reaction.userId !== userId)
+  return emoji === null ? reactions : [...reactions, { userId, emoji }]
+}
+
 export function useReadReceipts(
   partnerId: string, listingId: string | null, messages: Message[], focused: boolean,
 ) {
@@ -375,6 +417,9 @@ export function useMessagesRealtime() {
           queryClient.getQueryData<Message[]>(key)?.some((m) => m.id === message.id) ?? false
         if (queryClient.getQueryState(key)) {
           queryClient.setQueryData<Message[]>(key, old => mergeMessages(old, [message]))
+          if (message.replyToId && !queryClient.getQueryData<Message[]>(key)?.some(m => m.id === message.replyToId)) {
+            void queryClient.invalidateQueries({ queryKey: key, exact: true })
+          }
         }
         if (message.senderId === userId) removeOutgoing(queryClient, userId, message)
         applyToInbox(
@@ -386,7 +431,7 @@ export function useMessagesRealtime() {
       },
       onUpdate: (message) => {
         queryClient.setQueryData<Message[]>(threadKey(message), (old) =>
-          old?.map((existing) => (existing.id === message.id ? message : existing)),
+          old?.map((existing) => existing.id === message.id ? { ...existing, ...message } : existing),
         )
         // The partner reading my messages only changes the "Read" label, done
         // above. A read of a message *I received* can change my unread count —

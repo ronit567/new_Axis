@@ -90,7 +90,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
           <StepHeader currentStep={1} totalSteps={3} onBack={() => navigation.goBack()} />
 
           <Text style={styles.stepLabel}>Step 1 of 3</Text>
-          <Text accessibilityRole="header" style={styles.title}>Create your account</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Create your account</Text>
           <Text style={styles.subtitle}>Use your Western email so we can verify you.</Text>
 
           <View style={styles.form}>

@@ -1,12 +1,13 @@
-import { useRef, useState, type ComponentProps } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Animated, Easing, Keyboard, View, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurTargetView } from 'expo-blur';
+import { StatusBar } from 'expo-status-bar';
 import BottomTabBar, { TabName } from '../components/BottomTabBar';
 import { COLORS } from '../constants/theme';
 import HomeScreen from './HomeScreen';
-import SearchScreen from './SearchScreen';
+import SearchScreen, { type SearchEntry } from './SearchScreen';
 import MessagesScreen from './MessagesScreen';
 import ProfileScreen from './ProfileScreen';
 import SignInRequired from '../components/SignInRequired';
@@ -19,8 +20,10 @@ import { useForegroundCatchUp } from '../hooks/useCatchUp';
 import { useNotificationBanner, type BannerContent } from '../context/NotificationBannerContext';
 import { useAuth } from '../context/AuthContext';
 import { useAccountGate } from '../hooks/useAccountGate';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Main'>;
+type Destination = Exclude<TabName, 'Create'>;
 
 // Realtime rows carry only ids (actor/listing), not the joined names the list
 // query resolves — so the banner copy is derived from the notification type.
@@ -52,9 +55,19 @@ function isViewingChatWith(partnerId: string | null, listingId: string | null): 
   return params?.partnerId === partnerId && (params?.listingId ?? null) === listingId;
 }
 
-export default function MainScreen({ navigation }: Props) {
+export default function MainScreen(props: Props) {
+  const { isGuest, user } = useAuth();
+  return <MainSession key={user?.id ?? (isGuest ? 'guest' : 'signed-out')} {...props} />;
+}
+
+function MainSession({ navigation }: Props) {
   const contentRef = useRef<View>(null);
-  const [activeTab, setActiveTab] = useState<TabName>('Home');
+  const [activeTab, setActiveTab] = useState<Destination>('Home');
+  const tab = useRef<Destination>('Home');
+  const entrance = useRef(new Animated.Value(1)).current;
+  const reduced = useReducedMotion();
+  const [hasVisitedSearch, setHasVisitedSearch] = useState(false);
+  const [searchRequest, setSearchRequest] = useState<{ entry: SearchEntry }>();
   const banner = useNotificationBanner();
   // Home and Search are public. The inbox and profile need an account.
   const { isGuest } = useAuth();
@@ -117,27 +130,37 @@ export default function MainScreen({ navigation }: Props) {
     }
   };
 
-  const renderContent = () => {
-    if (isGuest && (activeTab === 'Messages' || activeTab === 'Profile')) {
-      return renderGuestTab(activeTab);
+  useEffect(() => {
+    if (reduced) {
+      entrance.setValue(1);
+      return;
     }
-    switch (activeTab) {
-      case 'Home':
-        return <HomeScreen navigation={navigation} />;
-      case 'Search':
-        return <SearchScreen navigation={navigation} />;
-      case 'Messages':
-        return (
-          <MessagesScreen
-            navigation={navigation}
-            onBrowseListings={() => setActiveTab('Home')}
-          />
-        );
-      case 'Profile':
-        return <ProfileScreen navigation={navigation} />;
-      default:
-        return <HomeScreen navigation={navigation} />;
-    }
+    const animation = Animated.timing(entrance, {
+      toValue: 1, duration: 190, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [activeTab, entrance, reduced]);
+
+  const switchTab = (destination: Destination) => {
+    if (tab.current === destination) return;
+    if (tab.current === 'Search') Keyboard.dismiss();
+    if (destination === 'Search') setHasVisitedSearch(true);
+    tab.current = destination;
+    entrance.setValue(reduced ? 1 : 0);
+    setActiveTab(destination);
+  };
+
+  const openSearch = (entry: SearchEntry) => {
+    setSearchRequest({ entry });
+    switchTab('Search');
+  };
+
+  const renderAccountTab = (tab: 'Messages' | 'Profile') => {
+    if (isGuest) return renderGuestTab(tab);
+    return tab === 'Messages'
+      ? <MessagesScreen navigation={navigation} onBrowseListings={() => switchTab('Home')} />
+      : <ProfileScreen navigation={navigation} />;
   };
 
   const handleTabPress = (tab: TabName) => {
@@ -145,14 +168,30 @@ export default function MainScreen({ navigation }: Props) {
       if (requireAccount('sell')) navigation.navigate('CreateListing');
       return;
     }
-    setActiveTab(tab);
+    switchTab(tab);
   };
 
   // BottomTabBar renders its own absolutely-positioned overlay, so it floats
   // above `content` instead of taking flow space beneath it.
   return (
     <View style={styles.container}>
-      <BlurTargetView ref={contentRef} style={styles.content}>{renderContent()}</BlurTargetView>
+      <BlurTargetView ref={contentRef} style={styles.content}>
+        <Animated.View style={[styles.content, {
+          opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
+          transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [5, 0] }) }],
+        }]}>
+          <BrowseTab visible={activeTab === 'Home'}>
+            <HomeScreen navigation={navigation} onSearch={openSearch} visible={activeTab === 'Home'} />
+          </BrowseTab>
+          {hasVisitedSearch && (
+            <BrowseTab visible={activeTab === 'Search'}>
+              <SearchScreen navigation={navigation} request={searchRequest} visible={activeTab === 'Search'} />
+            </BrowseTab>
+          )}
+          {(activeTab === 'Messages' || activeTab === 'Profile') && renderAccountTab(activeTab)}
+        </Animated.View>
+      </BlurTargetView>
+      <StatusBar style="dark" />
       <BottomTabBar
         blurTarget={contentRef}
         activeTab={activeTab}
@@ -163,7 +202,23 @@ export default function MainScreen({ navigation }: Props) {
   );
 }
 
+function BrowseTab({ visible, children }: { visible: boolean; children: React.ReactNode }) {
+  return (
+    <View
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={[styles.browseScene, !visible && styles.hiddenScene]}
+    >
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  browseScene: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  // Keep native list bounds intact so returning to a tab preserves the offset.
+  hiddenScene: { transform: [{ translateX: -30000 }] },
   container: {
     flex: 1,
     backgroundColor: COLORS.white,

@@ -23,6 +23,8 @@ export const queryKeys = {
   blockedUsers: (userId: string) => ['blockedUsers', userId] as const,
   notifications: (userId: string) => ['notifications', userId] as const,
   unreadNotificationCount: (userId: string) => ['unreadNotificationCount', userId] as const,
+  // 0056: the account's message-push preference (Settings > Notifications).
+  pushPreferences: (userId: string) => ['pushPreferences', userId] as const,
   // 0021: UX-only "is this listing already engaged" check + "is there a
   // pending edit request" check, both keyed per listing.
   listingEngagement: (id: string) => ['listingEngagement', id] as const,

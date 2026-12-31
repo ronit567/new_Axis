@@ -129,7 +129,7 @@ export default function ListingFields({ form, posting = false, editing, locked, 
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 20, gap: 20 },
-  photos: { marginHorizontal: -20 },
+  body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20, gap: 20 },
+  photos: { marginHorizontal: -16 },
   field: { gap: 7 },
 });

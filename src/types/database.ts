@@ -251,6 +251,20 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: { id: string; message_id: string; user_id: string; emoji: string | null; updated_at: string }
+        Insert: { id?: string; message_id: string; user_id: string; emoji?: string | null; updated_at?: string }
+        Update: { message_id?: string; user_id?: string; emoji?: string | null; updated_at?: string }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           body: string
@@ -258,6 +272,7 @@ export type Database = {
           id: string
           listing_id: string | null
           read_at: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
         }
@@ -267,6 +282,7 @@ export type Database = {
           id?: string
           listing_id?: string | null
           read_at?: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
         }
@@ -276,6 +292,7 @@ export type Database = {
           id?: string
           listing_id?: string | null
           read_at?: string | null
+          reply_to_id?: string | null
           receiver_id?: string
           sender_id?: string
         }
@@ -291,6 +308,13 @@ export type Database = {
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
           {
@@ -359,6 +383,35 @@ export type Database = {
             foreignKeyName: "notifications_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // MANUAL ADDITION (pending regen): 0056. SELECT-only for the owner;
+      // writes go through set_message_push_enabled(). push_installations and
+      // push_outbox are revoked from client roles and deliberately absent.
+      push_preferences: {
+        Row: {
+          message_push_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          message_push_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          message_push_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -510,6 +563,7 @@ export type Database = {
           listing_id: string | null
           partner_id: string
           read_at: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
           unread_count: number
@@ -539,6 +593,10 @@ export type Database = {
       }
     }
     Functions: {
+      set_message_reaction: {
+        Args: { p_message_id: string; p_emoji: string | null }
+        Returns: undefined
+      }
       increment_listing_views: {
         Args: { listing_id: string }
         Returns: undefined
@@ -574,6 +632,33 @@ export type Database = {
           avatar_color: string | null
           blocked_at: string
         }[]
+      }
+      // MANUAL ADDITION (pending regen): 0056's client RPCs. The worker RPCs
+      // (push_claim_*/push_finalize_*) are service_role only and left out.
+      register_push_installation: {
+        Args: {
+          p_expo_push_token: string
+          p_platform: string
+          p_installation_id?: string | null
+          p_capability?: string | null
+        }
+        Returns: {
+          installation_id: string
+          installation_generation: number
+          capability: string
+        }[]
+      }
+      confirm_push_installation: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      revoke_push_installation: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      set_message_push_enabled: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
       }
     }
     Enums: {

@@ -10,6 +10,10 @@
 
 const mockClearDevice = jest.fn();
 const mockSignOut = jest.fn();
+const mockDetachPush = jest.fn();
+jest.mock('../../lib/push/lifecycle', () => ({
+  detachPushForSignOut: (...args: unknown[]) => mockDetachPush(...args),
+}));
 
 jest.mock('../../lib/supabase', () => ({
   clearDeviceSession: () => mockClearDevice(),
@@ -35,6 +39,7 @@ async function flushMicrotasks() {
 beforeEach(() => {
   mockClearDevice.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset();
+  mockDetachPush.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -91,10 +96,12 @@ it('shares an in-flight sign-out only within the client that started it', async 
   mockSignOut.mockImplementation(() => new Promise(resolve => finishes.push(resolve)));
   setViewer('first');
   const first = signOut();
+  await flushMicrotasks();
   setViewer('second');
   queryClient.setQueryDefaults(['inbox'], { gcTime: Infinity });
   queryClient.setQueryData(['inbox'], ['second']);
   const second = signOut();
+  await flushMicrotasks();
   finishes[0]({ error: null });
   await first;
   expect(queryClient.getQueryData(['inbox'])).toEqual(['second']);
@@ -110,6 +117,25 @@ it('shares an in-flight sign-out only within the client that started it', async 
 it('ignores a late sign-out after a different account signs in', async () => {
   setViewer('replacement');
   await signOut('deleted');
+  expect(mockSignOut).not.toHaveBeenCalled();
+  setViewer(null);
+});
+
+it('detaches push before signing out with a bounded wait', async () => {
+  mockSignOut.mockResolvedValue({ error: null });
+  await signOut();
+  expect(mockDetachPush).toHaveBeenCalledWith(2500);
+  expect(mockDetachPush.mock.invocationCallOrder[0]).toBeLessThan(mockSignOut.mock.invocationCallOrder[0]);
+});
+
+it('does not drop a new account while an earlier push detach is pending', async () => {
+  let finishDetach = () => {};
+  mockDetachPush.mockImplementation(() => new Promise<void>(resolve => { finishDetach = resolve; }));
+  setViewer('first');
+  const signingOut = signOut();
+  setViewer('second');
+  finishDetach();
+  await signingOut;
   expect(mockSignOut).not.toHaveBeenCalled();
   setViewer(null);
 });

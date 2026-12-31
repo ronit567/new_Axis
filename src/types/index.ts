@@ -127,7 +127,12 @@ export type Notification = {
   read: boolean;
 };
 
+export type MessageReaction = { userId: string; emoji: string };
+
 export type Message = {
+  replyToId?: string | null;
+  replyPreview?: { body: string; senderId: string } | null;
+  reactions?: MessageReaction[];
   delivery?: 'sending' | 'failed';
   failure?: string;
   id: string;

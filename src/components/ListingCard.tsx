@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Animated } from 'react-native';
+import { Image } from 'expo-image';
 import { listingGridStyles } from './listingGridStyles';
 import { COLORS, FONTS, SIZES } from '../constants/theme';
+import { DURATION } from '../constants/motion';
 import { Listing, MyListing } from '../types';
 import { haptics } from '../lib/haptics';
 import { formatPrice } from '../lib/formatPrice';
@@ -21,7 +23,8 @@ type Props<T extends Listing | MyListing> = {
   style?: ViewStyle;
 };
 
-const CARD_SCALE_TO = 0.98;
+const CARD_SCALE_TO = 0.96;
+const TITLE_MAX_SCALE = 1.5;
 
 function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, meta, style }: Props<T>) {
   // Shared with PressableScale so the image can be choreographed against the
@@ -29,17 +32,14 @@ function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, met
   const press = useRef(new Animated.Value(1)).current;
   const reducedMotion = useReducedMotion();
 
-  // The card sinks while the photo pushes very slightly *outward*. That
-  // opposition is what sells depth: the frame recedes, the artwork stays
-  // forward, like glass over a print. Matched to the card's own spring, so
-  // both settle together.
-  // Built once: a new interpolation node each render makes Animated tear down
-  // and rebuild the card's native animation graph.
+  // Counter-scale the photo with the card's spring. Crop the small overshoot
+  // after release so the image still fills the frame throughout the press.
   const imageScale = useMemo(
     () =>
       press.interpolate({
         inputRange: [CARD_SCALE_TO, 1],
-        outputRange: [1.05, 1],
+        outputRange: [1.055, 1],
+        extrapolate: 'clamp',
       }),
     [press],
   );
@@ -47,7 +47,14 @@ function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, met
   const price = item.status === 'sold' && 'soldFor' in item && item.soldFor != null
     ? { ...item, price: item.soldFor }
     : item;
-  const handlePress = useCallback(() => onPress(item), [onPress, item]);
+  const handlePress = useCallback(() => {
+    const uri = item.imageUrls?.[0];
+    if (uri && uri !== item.thumbUrls[0]) {
+      // Give the hero image a head start while the detail query runs.
+      void Image.prefetch(uri, 'memory-disk').catch(() => {});
+    }
+    onPress(item);
+  }, [onPress, item]);
   const handleSave = useCallback(() => {
     haptics.tap();
     if ('saved' in item) onSave?.(item);
@@ -73,7 +80,7 @@ function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, met
                 uri={item.thumbUrls[0]}
                 style={StyleSheet.absoluteFill}
                 contentFit="cover"
-                transition={220}
+                transition={reducedMotion ? 0 : DURATION.fast}
               />
             </Animated.View>
           ) : null}
@@ -83,29 +90,32 @@ function ListingCard<T extends Listing | MyListing>({ item, onPress, onSave, met
             </View>
           ) : null}
         </View>
-        <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(price)}</Text>
-        <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-        {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
+        <View style={styles.priceRow}>
+          <Text style={styles.price} numberOfLines={1} maxFontSizeMultiplier={1.6}>{formatPrice(price)}</Text>
+          {meta ? <Text style={styles.meta} numberOfLines={1} maxFontSizeMultiplier={1.4}>{meta}</Text> : null}
+        </View>
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{item.title}</Text>
       </PressableScale>
       {/* Keep Save separate so VoiceOver can focus it independently of the listing. */}
       {onSave && 'saved' in item && (
         <PressableScale
           style={styles.heartBtn}
           onPress={handleSave}
-          scaleTo={0.86}
+          scaleTo={0.96}
           accessibilityRole="button"
           accessibilityLabel={item.saved ? 'Remove from saved' : 'Save listing'}
         >
           {({ pressed }) => (
-            <AnimatedIconToggle
-              active={!!item.saved}
-              activeName="heart"
-              inactiveName={pressed ? 'heart' : 'heart-outline'}
-              activeColor="#E0314B"
-              inactiveColor={COLORS.white}
-              size={22}
-              iconStyle={styles.heart}
-            />
+            <View style={styles.heartBacking}>
+              <AnimatedIconToggle
+                active={!!item.saved}
+                activeName="heart"
+                inactiveName={pressed ? 'heart' : 'heart-outline'}
+                activeColor="#E0314B"
+                inactiveColor={COLORS.text}
+                size={19}
+              />
+            </View>
           )}
         </PressableScale>
       )}
@@ -146,15 +156,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heart: {
-    textShadowColor: 'rgba(0,0,0,0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+  heartBacking: {
+    width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255, 255, 255, 0.93)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  priceRow: {
+    marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline',
+    justifyContent: 'space-between', columnGap: 5,
   },
   price: {
-    marginTop: 8,
-    fontSize: SIZES.base,
-    lineHeight: 20,
+    flexShrink: 1,
+    fontSize: 18,
+    lineHeight: 23,
     letterSpacing: -0.17,
     fontFamily: FONTS.bold,
     color: COLORS.text,
@@ -162,7 +175,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: SIZES.md,
     lineHeight: 18,
-    color: COLORS.textSecondary,
+    color: COLORS.text,
   },
   meta: {
     fontSize: SIZES.sm,

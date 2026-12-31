@@ -9,6 +9,7 @@ import {
   TextInput,
   FlatList,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Animated,
   PanResponder,
@@ -28,14 +29,18 @@ import ActivitySpinner from '../components/ActivitySpinner';
 import ErrorState from '../components/ErrorState';
 import Avatar from '../components/Avatar';
 import RemoteImage from '../components/RemoteImage';
+import { invitePushPermission } from '../lib/push/invitation';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../context/AuthContext';
-import { useMessages, useSendMessage, useReadReceipts, useComposer } from '../hooks/useMessages';
+import { useMessages, useSendMessage, useReadReceipts, useComposer, useMessageReactions, reactionsWithChoice } from '../hooks/useMessages';
 import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useProfile } from '../hooks/useProfile';
 import { formatClockTime } from '../lib/timeAgo';
 import { formatPrice } from '../lib/formatPrice';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import MessageActions, { REACTIONS } from '../components/chat/MessageActions';
+import ReplyGesture from '../components/chat/ReplyGesture';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Chat'>;
 
@@ -55,11 +60,17 @@ type ChatItem = {
   message: Message;
   // >= GROUP_GAP_MS since the previous message — starts a new burst.
   gapBefore: boolean;
+  senderChanged: boolean;
   // Last message of its burst — carries the burst's inline timestamp.
   showTime: boolean;
 };
 
-export default function ChatScreen({ navigation, route }: Props) {
+export default function ChatScreen(props: Props) {
+  const { partnerId, listingId } = props.route.params;
+  return <ChatThread key={`${partnerId}/${listingId ?? ''}`} {...props} />;
+}
+
+function ChatThread({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const {
     listingId,
@@ -96,6 +107,7 @@ export default function ChatScreen({ navigation, route }: Props) {
         const next = messages[i + 1];
         return {
           message: m,
+          senderChanged: prev != null && prev.senderId !== m.senderId,
           gapBefore: prev != null && at - new Date(prev.createdAt).getTime() >= GROUP_GAP_MS,
           showTime: next == null || new Date(next.createdAt).getTime() - at >= GROUP_GAP_MS,
         };
@@ -103,6 +115,9 @@ export default function ChatScreen({ navigation, route }: Props) {
     [messages],
   );
   const sendMessage = useSendMessage();
+  const reaction = useMessageReactions(partnerId, listingId, focused);
+  const reduced = useReducedMotion();
+  const messageLookup = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages]);
   useReadReceipts(partnerId, listingId, messages, focused);
   const createReport = useCreateReport();
   const blockUser = useBlockUser();
@@ -111,6 +126,49 @@ export default function ChatScreen({ navigation, route }: Props) {
   const [inputText, setInputText] = useComposer(partnerId, listingId);
   const [reportVisible, setReportVisible] = useState(false);
   const listRef = useRef<FlatList<ChatItem>>(null);
+  const inputRef = useRef<TextInput>(null);
+  const nearEnd = useRef(true);
+  const focusAfterSheet = useRef(false);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const jumpRetried = useRef(false);
+  const [replyId, setReplyId] = useState<string>();
+  const [actionId, setActionId] = useState<string>();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const replyTarget = replyId ? messageLookup.get(replyId) : undefined;
+  const actionMessage = actionId ? messageLookup.get(actionId) : undefined;
+  const author = useCallback((senderId: string) => senderId === user?.id ? 'You' : partner.name, [user?.id, partner.name]);
+
+  const beginReply = useCallback((id: string) => {
+    haptics.tap();
+    setReplyId(id);
+    inputRef.current?.focus();
+  }, []);
+
+  const openActions = useCallback((id: string) => {
+    haptics.tap();
+    Keyboard.dismiss();
+    setActionId(id);
+    setActionsOpen(true);
+  }, []);
+
+  const closeActions = useCallback(() => setActionsOpen(false), []);
+  const onActionsClosed = useCallback(() => {
+    setActionId(undefined);
+    if (focusAfterSheet.current) {
+      focusAfterSheet.current = false;
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, []);
+
+  const jumpToQuote = useCallback((index: number) => {
+    clearTimeout(jumpTimer.current);
+    jumpRetried.current = false;
+    nearEnd.current = false;
+    listRef.current?.scrollToIndex({ index, animated: !reduced, viewPosition: 0.5 });
+  }, [reduced]);
+
+  useEffect(() => () => clearTimeout(jumpTimer.current), []);
+
 
   // When this thread is already in the navigation
   // stack and React Navigation just updates params (Chat → View listing → Make
@@ -126,8 +184,13 @@ export default function ChatScreen({ navigation, route }: Props) {
     if (!text) return;
     haptics.tap();
     setInputText('');
-    sendMessage.mutate({ id: Crypto.randomUUID(), listingId, receiverId: partnerId, body: text });
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+    setReplyId(undefined);
+    nearEnd.current = true;
+    const senderId = user?.id;
+    sendMessage.mutate({
+      id: Crypto.randomUUID(), listingId, receiverId: partnerId, body: text,
+      ...(replyTarget && { replyToId: replyTarget.id }),
+    }, { onSuccess: () => { if (senderId) void invitePushPermission('message', senderId); } });
   };
 
   // Only offered when the thread has a listing we can still show (title
@@ -175,11 +238,28 @@ export default function ChatScreen({ navigation, route }: Props) {
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatItem }) => {
-      const { message, gapBefore, showTime } = item;
+      const { message, gapBefore, senderChanged, showTime } = item;
       const sent = message.senderId === user?.id;
       const showRead = message.id === lastReadSentId;
+      const canInteract = !message.delivery;
+      const quote = message.replyToId ? messageLookup.get(message.replyToId) ?? message.replyPreview : null;
+      const quoteIndex = quote ? items.findIndex(entry => entry.message.id === message.replyToId) : -1;
+      const reactions = reaction.isPending && reaction.variables.messageId === message.id && user
+        ? reactionsWithChoice(message, user.id, reaction.variables.emoji)
+        : message.reactions ?? [];
+      const ownReaction = reactions.some(entry => entry.userId === user?.id);
+      const reactionGroups = REACTIONS.flatMap(entry => {
+        const count = reactions.filter(value => value.emoji === entry.emoji).length;
+        return count ? [{ ...entry, count }] : [];
+      });
+      const quoteContent = quote && (
+        <>
+          <Text style={[styles.quoteTitle, sent && styles.quoteOnSent]} numberOfLines={1}>{author(quote.senderId)}</Text>
+          <Text style={[styles.quoteText, sent && styles.quoteOnSent]} numberOfLines={2}>{quote.body}</Text>
+        </>
+      );
       return (
-        <View style={[styles.bubbleWrap, gapBefore ? styles.groupGap : null]}>
+        <View style={[styles.bubbleWrap, gapBefore ? styles.groupGap : senderChanged ? styles.senderGap : null]}>
           {/* Only sent bubbles slide with the swipe (iMessage behavior);
               received bubbles stay anchored to the left edge. */}
           <Animated.View
@@ -188,9 +268,47 @@ export default function ChatScreen({ navigation, route }: Props) {
               sent ? { transform: [{ translateX: revealX }] } : null,
             ]}
           >
-            <View style={[styles.bubble, sent ? styles.bubbleSent : styles.bubbleReceived]}>
-              <Text style={[styles.bubbleText, sent && styles.bubbleTextSent]}>{message.body}</Text>
-            </View>
+            <ReplyGesture reduced={reduced} sent={sent} onReply={canInteract ? () => beginReply(message.id) : undefined}>
+              <View style={[styles.bubble, sent ? styles.bubbleSent : styles.bubbleReceived]}>
+                {quoteIndex >= 0 && quote ? (
+                  <PressableScale
+                    style={[styles.quote, sent && styles.quoteBorderOnSent]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Original message from ${author(quote.senderId)}. ${quote.body}`}
+                    onPress={() => jumpToQuote(quoteIndex)}
+                  >{quoteContent}</PressableScale>
+                ) : message.replyToId ? (
+                  <View style={[styles.quote, sent && styles.quoteBorderOnSent]}>
+                    {quoteContent ?? <Text style={[styles.quoteText, sent && styles.quoteOnSent]}>Original message unavailable</Text>}
+                  </View>
+                ) : null}
+                <PressableScale
+                  style={styles.messageBody}
+                  scaleTo={0.98}
+                  disabled={!canInteract}
+                  accessibilityRole={canInteract ? 'button' : undefined}
+                  accessibilityLabel={message.body}
+                  accessibilityHint={canInteract ? 'Reply or react to this message' : undefined}
+                  onLongPress={() => openActions(message.id)}
+                  onPress={() => openActions(message.id)}
+                >
+                  <Text style={[styles.bubbleText, sent && styles.bubbleTextSent]}>{message.body}</Text>
+                </PressableScale>
+              </View>
+              {reactionGroups.length > 0 && (
+                <PressableScale
+                  style={[styles.reactionBadge, ownReaction && styles.reactionBadgeSelected]}
+                  accessibilityRole="button"
+                  accessibilityLabel={reactionGroups.map(({ name, count }) => `${count} ${name}`).join(', ')}
+                  accessibilityHint="Change your reaction"
+                  onPress={() => openActions(message.id)}
+                >
+                  {reactionGroups.map(({ emoji, count }) => (
+                    <Text key={emoji} style={styles.reactionBadgeText}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+                  ))}
+                </PressableScale>
+              )}
+            </ReplyGesture>
             {message.delivery === 'sending' && <Text style={styles.timestamp}>Sending…</Text>}
             {message.delivery === 'failed' && (
               <View>
@@ -198,6 +316,7 @@ export default function ChatScreen({ navigation, route }: Props) {
                 <View style={styles.retryActions}>
                   <PressableScale accessibilityRole="button" onPress={() => sendMessage.mutate({
                     id: message.id, listingId, receiverId: partnerId, body: message.body,
+                    ...(message.replyToId && { replyToId: message.replyToId }),
                   })}>
                     <Text style={[styles.action, { color: COLORS.primary }]}>Retry</Text>
                   </PressableScale>
@@ -229,14 +348,15 @@ export default function ChatScreen({ navigation, route }: Props) {
         </View>
       );
     },
-    [user?.id, lastReadSentId, revealX, gutterOpacity, sendMessage, discard, listingId, partnerId],
+    [user, lastReadSentId, revealX, gutterOpacity, sendMessage, discard, listingId, partnerId,
+      messageLookup, items, author, reduced, reaction.isPending, reaction.variables, beginReply, jumpToQuote, openActions],
   );
 
   return (
     <Screen background="surface">
       <ScreenHeader
         onBack={() => navigation.goBack()}
-        variant="large"
+        bordered
         titleContent={
           <PressableScale
             style={styles.headerIdentity}
@@ -261,7 +381,7 @@ export default function ChatScreen({ navigation, route }: Props) {
               textStyle={styles.headerAvatarText}
             />
             <View style={styles.headerInfo}>
-              <Text style={styles.headerName} numberOfLines={1}>{partner.name}</Text>
+              <Text style={styles.headerName} numberOfLines={1} maxFontSizeMultiplier={1.5}>{partner.name}</Text>
             </View>
           </PressableScale>
         }
@@ -327,16 +447,46 @@ export default function ChatScreen({ navigation, route }: Props) {
               // default clipping would cut them off mid-swipe.
               removeClippedSubviews={false}
               style={styles.centerFill}
-              onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+              keyboardShouldPersistTaps="handled"
+              onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                nearEnd.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 48;
+              }}
+              onScrollBeginDrag={() => clearTimeout(jumpTimer.current)}
+              onScrollToIndexFailed={({ index, averageItemLength }) => {
+                listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+                if (!jumpRetried.current) {
+                  jumpRetried.current = true;
+                  jumpTimer.current = setTimeout(() => {
+                    listRef.current?.scrollToIndex({ index, animated: !reduced, viewPosition: 0.5 });
+                  }, 120);
+                }
+              }}
+              onContentSizeChange={() => {
+                if (nearEnd.current) listRef.current?.scrollToEnd({ animated: false });
+              }}
             />
           </View>
         )}
 
         {/* Input bar. Its bottom padding is only the gap it wants above the
             keyboard; the home-indicator clearance is the spacer below the
-            KeyboardAvoidingView, where the keyboard covers it. */}
+            KeyboardAvoidingView,
+  Keyboard, where the keyboard covers it. */}
+        {replyTarget && (
+          <View style={styles.composerQuote}>
+            <View style={styles.composerExcerpt}>
+              <Text style={styles.quoteTitle} numberOfLines={1}>
+                {replyTarget.senderId === user?.id ? 'Replying to yourself' : `Replying to ${partner.name}`}
+              </Text>
+              <Text style={styles.quoteText} numberOfLines={2}>{replyTarget.body}</Text>
+            </View>
+            <HeaderIconButton icon="close" plain accessibilityLabel="Cancel reply" onPress={() => setReplyId(undefined)} />
+          </View>
+        )}
+        {reaction.isError && <Text accessibilityRole="alert" style={styles.reactionError}>Couldn’t save your reaction. Try again.</Text>}
         <View style={[styles.inputBar, { paddingBottom: INPUT_BAR_BOTTOM_GAP }]}>
           <TextInput
+            ref={inputRef}
             style={styles.textInput}
             value={inputText}
             maxLength={LIMITS.message}
@@ -372,6 +522,27 @@ export default function ChatScreen({ navigation, route }: Props) {
         style={{
           height: Math.max(insets.bottom, INPUT_BAR_BOTTOM_GAP) - INPUT_BAR_BOTTOM_GAP,
           backgroundColor: COLORS.white,
+        }}
+      />
+      <MessageActions
+        visible={actionsOpen}
+        body={actionMessage?.body}
+        ownReaction={actionMessage?.reactions?.find(entry => entry.userId === user?.id)?.emoji}
+        reactionPending={reaction.isPending}
+        onClose={closeActions}
+        onClosed={onActionsClosed}
+        onReply={() => {
+          if (!actionMessage) return;
+          haptics.tap();
+          setReplyId(actionMessage.id);
+          focusAfterSheet.current = true;
+          closeActions();
+        }}
+        onReact={(emoji) => {
+          if (!actionMessage) return;
+          haptics.tap();
+          reaction.mutate({ messageId: actionMessage.id, emoji });
+          closeActions();
         }}
       />
       <ReportModal
@@ -419,10 +590,13 @@ const styles = StyleSheet.create({
   listingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.separator,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 17,
+    borderCurve: 'continuous',
+    backgroundColor: COLORS.surfaceAlt,
     gap: 12,
   },
   listingThumb: {
@@ -453,8 +627,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   messageList: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 12,
   },
   bubbleWrap: {
@@ -462,6 +636,7 @@ const styles = StyleSheet.create({
   },
   // Extra headroom when a burst ends (>= GROUP_GAP_MS since the previous
   // message) — the visual paragraph break between conversations.
+  senderGap: { marginTop: 7 },
   groupGap: {
     marginTop: 14,
   },
@@ -491,15 +666,37 @@ const styles = StyleSheet.create({
     maxWidth: '75%',
     borderRadius: 18,
     borderCurve: 'continuous',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    overflow: 'hidden',
   },
+  messageBody: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10 },
+  quote: {
+    borderLeftWidth: 2, borderLeftColor: COLORS.primary, marginTop: 8, marginHorizontal: 10,
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, backgroundColor: COLORS.primarySoft,
+  },
+  quoteBorderOnSent: { borderLeftColor: COLORS.white, backgroundColor: 'rgba(255,255,255,0.14)' },
+  quoteTitle: { fontSize: SIZES.md, fontFamily: FONTS.semibold, color: COLORS.primary },
+  quoteText: { fontSize: SIZES.md, color: COLORS.textSecondary, marginTop: 2 },
+  quoteOnSent: { color: COLORS.white },
+  reactionBadge: {
+    flexDirection: 'row', gap: 3, borderRadius: 14, borderCurve: 'continuous',
+    minHeight: 32, alignItems: 'center', paddingHorizontal: 7, marginTop: 2,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.separator, backgroundColor: COLORS.surfaceAlt,
+  },
+  reactionBadgeSelected: { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primary },
+  reactionBadgeText: { color: COLORS.primary, fontSize: SIZES.md, fontFamily: FONTS.semibold },
+  composerQuote: {
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 6,
+    paddingVertical: 4, paddingHorizontal: 8, borderLeftWidth: 2, borderLeftColor: COLORS.primary,
+    borderRadius: 8, backgroundColor: COLORS.primaryTint,
+  },
+  composerExcerpt: { flex: 1, paddingLeft: 2 },
+  reactionError: { color: COLORS.error, fontSize: SIZES.md, marginHorizontal: 16, marginBottom: 6 },
   bubbleSent: {
     backgroundColor: COLORS.primary,
     borderBottomRightRadius: 4,
   },
   bubbleReceived: {
-    backgroundColor: COLORS.surfaceAlt,
+    backgroundColor: COLORS.primaryTint,
     borderBottomLeftRadius: 4,
   },
   bubbleText: {
@@ -519,7 +716,7 @@ const styles = StyleSheet.create({
   inputBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.separator,
@@ -530,7 +727,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     textAlignVertical: 'center',
-    borderRadius: SIZES.borderRadius,
+    borderRadius: 22,
     borderCurve: 'continuous',
     paddingHorizontal: 14,
     paddingVertical: 12,

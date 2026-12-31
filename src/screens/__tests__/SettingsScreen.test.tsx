@@ -5,6 +5,9 @@ import SettingsScreen from '../SettingsScreen';
 const mockDelete = jest.fn();
 const mockSignOut = jest.fn();
 const navigate = jest.fn();
+jest.mock('../../hooks/usePushNotifications', () => ({ usePushSettings: () => ({ supported: false }) }));
+jest.mock('../../lib/push/invitation', () => ({ PUSH_EXPLANATION: {} }));
+
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ signOut: mockSignOut }) }));
 jest.mock('../../hooks/useProfile', () => ({ useDeleteAccount: () => ({ mutateAsync: mockDelete }) }));
 
@@ -18,7 +21,7 @@ beforeEach(() => {
 });
 
 it('keeps the account and legal links reachable under section headings', () => {
-  expect(screen.getByRole('header', { name: 'ACCOUNT' })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Account' })).toBeOnTheScreen();
   for (const [label, page] of [
     ['Edit profile', 'EditProfile'], ['Change password', 'ForgotPassword'], ['Blocked users', 'BlockedUsers'],
     ['Privacy policy', 'PrivacyPolicy'], ['Terms of service', 'TermsOfService'],

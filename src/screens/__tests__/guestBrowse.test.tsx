@@ -251,6 +251,17 @@ describe('Listing details', () => {
     expect(screen.getByText('3 of 3')).toBeOnTheScreen();
   });
 
+  it('keeps the last full-screen photo selected when returning to the listing', () => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 });
+    renderDetail(listing({ imageUrls: ['first', 'second'] }));
+    fireEvent.press(screen.getByLabelText('View image 1 full screen'));
+    const viewerPager = screen.UNSAFE_getAllByType(ScrollView)
+      .find(node => node.props.pagingEnabled && node.props.contentOffset)!;
+    fireEvent(viewerPager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 390 } } });
+    fireEvent.press(screen.getByLabelText('Close image viewer'));
+    expect(screen.getByRole('adjustable')).toHaveAccessibilityValue({ now: 2, text: '2 of 2' });
+  });
+
   it('hides missing pickup and photos and shares a giveaway with its price label once', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction' });
     renderDetail(listing({ pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
@@ -333,7 +344,7 @@ describe('MainScreen for a guest', () => {
     renderWithInsets(<MainScreen navigation={navigation} route={{} as never} />);
 
   it.each([
-    ['Messages', 'Talk to sellers', 'signed-in inbox'],
+    ['Inbox', 'Talk to sellers', 'signed-in inbox'],
     ['Profile', "You're browsing as a guest", 'signed-in profile'],
   ])('replaces the %s tab with a way to sign in', (tab, heading, realTab) => {
     renderMain();
@@ -349,7 +360,7 @@ describe('MainScreen for a guest', () => {
   it('shows the four labelled tabs and opens Search for a guest', () => {
     renderMain();
     expect(screen.getAllByRole('tab').map(tab => tab.props.accessibilityLabel))
-      .toEqual(['Home', 'Search', 'Messages', 'Profile']);
+      .toEqual(['Home', 'Search', 'Inbox', 'Profile']);
     fireEvent.press(screen.getByText('Search'));
     expect(screen.getByRole('tab', { name: 'Search', selected: true })).toBeOnTheScreen();
     expect(screen.getByText('browse categories')).toBeOnTheScreen();
@@ -377,14 +388,14 @@ describe('MainScreen for a guest', () => {
     signInAs('u1');
     renderMain();
 
-    fireEvent.press(screen.getByLabelText('Messages'));
+    fireEvent.press(screen.getByLabelText('Inbox'));
 
     expect(screen.getByText('signed-in inbox')).toBeOnTheScreen();
     expect(screen.getByText('2')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Messages')).toHaveAccessibilityValue({ text: '2 unread' });
+    expect(screen.getByLabelText('Inbox')).toHaveAccessibilityValue({ text: '2 unread' });
     fireEvent.press(screen.getByLabelText('Create listing'));
     expect(navigate).toHaveBeenCalledWith('CreateListing');
-    expect(screen.getByRole('tab', { name: 'Messages', selected: true })).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'Inbox', selected: true })).toBeOnTheScreen();
   });
 });
 
@@ -395,7 +406,7 @@ describe('Welcome', () => {
     renderWithInsets(<WelcomeScreen navigation={navigation} route={{} as never} />);
     await act(async () => {});
 
-    expect(screen.getByRole('header', { name: 'Axis' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: /Good finds.*Right on campus/s })).toBeOnTheScreen();
     fireEvent.press(screen.getByText('Create account'));
     expect(navigate).toHaveBeenLastCalledWith('CreateAccount');
     fireEvent.press(screen.getByText('Sign in'));

@@ -113,10 +113,10 @@ export default function VerifyEmailScreen({ route }: Props) {
           <Text style={styles.stepLabel}>Step 2 of 3</Text>
 
           {confirmed ? (
-            <Text accessibilityRole="header" style={styles.title}>Finish setting up your account</Text>
+            <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Finish setting up your account</Text>
           ) : (
             <>
-              <Text accessibilityRole="header" style={styles.title}>Check your inbox</Text>
+              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Check your inbox</Text>
               <Text style={styles.subtitle}>
                 We sent a 6-digit code to{'\n'}
                 <Text style={styles.emailHighlight}>{email}</Text>

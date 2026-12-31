@@ -71,7 +71,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
             style={styles.backBtn}
           />
 
-          <Text accessibilityRole="header" style={styles.title}>Reset your password</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Reset your password</Text>
           <Text style={styles.subtitle}>
             {user
               ? "We'll send a 6-digit code to your Western email to change your password."

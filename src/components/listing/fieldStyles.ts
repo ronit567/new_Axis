@@ -2,10 +2,11 @@ import { StyleSheet } from 'react-native';
 import { COLORS, SIZES, FONTS } from '../../constants/theme';
 
 export const fieldStyles = StyleSheet.create({
-  label: { fontFamily: FONTS.semibold, fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
+  label: { fontFamily: FONTS.semibold, fontSize: SIZES.md, lineHeight: 20, color: COLORS.text },
   input: {
     backgroundColor: COLORS.surfaceAlt,
-    borderRadius: SIZES.borderRadius,
+    borderRadius: 15,
+    borderCurve: 'continuous',
     minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -13,7 +14,7 @@ export const fieldStyles = StyleSheet.create({
     color: COLORS.text,
   },
   footer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 12,
     backgroundColor: COLORS.white,
     borderTopWidth: StyleSheet.hairlineWidth,

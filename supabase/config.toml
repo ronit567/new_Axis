@@ -448,3 +448,7 @@ verify_jwt = false
 # Postgres authenticates with a dedicated webhook secret.
 [functions.photo-cleanup]
 verify_jwt = false
+
+# Postgres calls this worker through pg_net with a shared header secret.
+[functions.push-dispatch]
+verify_jwt = false

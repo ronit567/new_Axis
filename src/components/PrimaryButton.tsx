@@ -10,9 +10,10 @@ type Props = {
   style?: ViewStyle;
   textStyle?: TextStyle;
   disabled?: boolean;
+  inverted?: boolean;
 };
 
-export default function PrimaryButton({ title, onPress, loading = false, style, textStyle, disabled = false }: Props) {
+export default function PrimaryButton({ title, onPress, loading = false, style, textStyle, disabled = false, inverted = false }: Props) {
   const isInactive = disabled || loading;
 
   const handlePress = () => {
@@ -32,11 +33,11 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
       accessibilityLabel={title}
       accessibilityState={{ disabled: isInactive, busy: loading }}
     >
-      <View style={[styles.button, isInactive ? styles.disabled : null]}>
+      <View style={[styles.button, inverted && styles.invertedButton, disabled && !loading && styles.disabled]}>
         {loading ? (
-          <ActivityIndicator color={COLORS.white} />
+          <ActivityIndicator color={inverted ? COLORS.primary : COLORS.white} />
         ) : (
-          <Text style={[styles.text, textStyle]} maxFontSizeMultiplier={1.6}>{title}</Text>
+          <Text style={[styles.text, inverted && styles.invertedText, disabled && styles.disabledText, textStyle]} maxFontSizeMultiplier={1.6}>{title}</Text>
         )}
       </View>
     </PressableScale>
@@ -49,18 +50,22 @@ const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: COLORS.primary,
-    borderRadius: SIZES.borderRadius,
+    borderRadius: 18,
     borderCurve: 'continuous',
-    height: SIZES.buttonHeight,
+    minHeight: SIZES.buttonHeight,
+    paddingVertical: 11, paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  invertedButton: { backgroundColor: COLORS.white },
+  invertedText: { color: COLORS.primary },
   disabled: {
-    opacity: 0.55,
+    backgroundColor: COLORS.surfaceAlt,
   },
+  disabledText: { color: COLORS.textMuted },
   text: {
     color: COLORS.white,
     fontFamily: FONTS.semibold, fontSize: SIZES.base,
-    letterSpacing: 0.2,
+    textAlign: 'center', letterSpacing: 0.1,
   },
 });

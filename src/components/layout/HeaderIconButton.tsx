@@ -34,7 +34,7 @@ export default function HeaderIconButton({
     <PressableScale
       style={[styles.button, plain && styles.plain, style]}
       onPress={onPress}
-      scaleTo={0.9}
+      scaleTo={0.96}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

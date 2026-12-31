@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import { Alert } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -19,6 +19,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { NotificationBannerProvider } from './src/context/NotificationBannerContext';
 import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
+import { DURATION } from './src/constants/motion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
 import Screen from './src/components/layout/Screen';
@@ -26,11 +27,21 @@ import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import { initCrashReporting } from './src/lib/sentry';
+import { configureForegroundPresentation } from './src/lib/push/native';
+import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Before anything renders, so a throw during the first mount is still reported.
 initCrashReporting();
+
+// A push that arrives while Axis is open stays silent at the OS level: the
+// in-app realtime banner (NotificationBannerContext) already covers it.
+configureForegroundPresentation();
+
+// If the bundled fonts fail to load — or never report back — the app starts on
+// the system font instead of sitting on the splash screen forever.
+const FONT_LOAD_TIMEOUT_MS = 4000;
 
 // ── Signed-out: auth & onboarding ──
 import WelcomeScreen from './src/screens/WelcomeScreen';
@@ -126,15 +137,30 @@ function RootNavigator() {
   // reduce, and the two bottom-sheet routes fade rather than travel.
   const pushAnimation = reducedMotion ? 'fade' : 'slide_from_right';
   const sheetAnimation = reducedMotion ? 'fade' : 'slide_from_bottom';
+  // Let the photo lead the entrance and leave horizontal gallery swipes to
+  // the pager. The native edge-back gesture remains available.
+  const listingAnimation = {
+    animation: 'fade',
+    animationDuration: DURATION.base,
+    fullScreenGestureEnabled: false,
+  } as const;
+
+  // The white form rises into view from Welcome. Preserve the edge
+  // gesture for returning to the previous form or welcome screen.
+  const authAnimation = {
+    animation: reducedMotion ? 'fade' : 'fade_from_bottom',
+    animationDuration: reducedMotion ? DURATION.fast : DURATION.base,
+    fullScreenGestureEnabled: false,
+  } as const;
 
   // Sign-in and sign-up, for Welcome and for a guest who decides to join.
   // Finishing either starts a session, which swaps the group on its own.
   const authScreens = (
     <>
-      <Stack.Screen name="SignIn" component={SignInScreen} />
-      <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+      <Stack.Screen name="SignIn" component={SignInScreen} options={authAnimation} />
+      <Stack.Screen name="CreateAccount" component={CreateAccountScreen} options={authAnimation} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={authAnimation} />
+      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={authAnimation} />
     </>
   );
 
@@ -174,7 +200,7 @@ function RootNavigator() {
         <Stack.Group navigationKey="guest">
           <Stack.Screen name="Main" component={MainScreen} />
           <Stack.Screen name="Saved" component={SavedScreen} />
-          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
+          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={listingAnimation} />
           {authScreens}
           {legalScreens}
         </Stack.Group>
@@ -196,7 +222,7 @@ function RootNavigator() {
           <Stack.Screen name="ManageListings" component={ManageListingsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="Saved" component={SavedScreen} />
-          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
+          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={listingAnimation} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} />
           {/* 250ms (vs the platform default) keeps the compose slide snappy —
               CreateListing's is timed to play right after the circle-expand
@@ -212,7 +238,8 @@ function RootNavigator() {
             options={{ animation: sheetAnimation, animationDuration: 250 }}
           />
           <Stack.Screen name="Messages" component={MessagesScreen} />
-          <Stack.Screen name="Chat" component={ChatScreen} />
+          {/* Right swipes on chat rows belong to Reply. Keep the native edge gesture. */}
+          <Stack.Screen name="Chat" component={ChatScreen} options={{ fullScreenGestureEnabled: false }} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
           {/* Also registered in the signed-out group: Settings' "Change
@@ -228,22 +255,42 @@ function RootNavigator() {
   );
 }
 
+/**
+ * Push notifications' two root responsibilities, mounted once inside every
+ * provider they need: keeping this device's registration in step with the
+ * session (never prompting), and routing a tapped notification once auth, the
+ * profile and the signed-in navigator are all ready. Renders nothing.
+ */
+function PushNotificationsBridge() {
+  usePushRegistration();
+  usePushTapRouting();
+  return null;
+}
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
     DMSans_700Bold,
     DMSans_800ExtraBold,
   });
+  const [fontWaitOver, setFontWaitOver] = useState(false);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    const timer = setTimeout(() => setFontWaitOver(true), FONT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const ready = fontsLoaded || !!fontError || fontWaitOver;
+
+  useEffect(() => {
+    if (ready) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded]);
+  }, [ready]);
 
-  if (!fontsLoaded) {
+  if (!ready) {
     return null;
   }
 
@@ -258,6 +305,7 @@ export default function App() {
         <QueryProvider>
           <SafeAreaProvider>
             <NotificationBannerProvider>
+              <PushNotificationsBridge />
               <NavigationContainer ref={navigationRef}>
                 <RootNavigator />
               </NavigationContainer>
