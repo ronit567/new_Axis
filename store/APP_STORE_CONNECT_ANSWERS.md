@@ -1,99 +1,108 @@
-# App Store Connect: what to enter
+# App Store Connect worksheet for Axis 1.1
 
-For whoever has the App Store Connect login. Each answer below was derived from
-the code in this repo, and says where, so it can be re-checked if the app
-changes. The listing text itself is in `store/metadata/en-CA/` and the reviewer
-notes are in `store/REVIEW_NOTES.md`.
-
-App Store Connect rewords its questions from time to time. Where a question on
-screen does not match what is written here, answer from the facts in the right
-hand column, not from the wording.
+In **Apps**, open the existing Axis record and add iOS version `1.1.0`. Verify
+the Apple ID and bundle ID in App Information before selecting a build.
+This worksheet is proposed submission data. Record verification in the
+[release ledger](../docs/STORE_READINESS.md).
 
 ## App information
 
 | Field | Value |
 | --- | --- |
-| Name | `Axis: Campus Marketplace`. "Axis" alone is very likely taken; names are unique across the store. |
-| Subtitle | `Buy and sell with classmates` |
+| Existing app | Axis - Student Marketplace |
+| Apple ID (`ascAppId`) | `6814599468` |
 | Bundle ID | `org.dataaxis.axis` |
-| Primary language | English (Canada) |
-| Primary category | Shopping |
-| Secondary category | Lifestyle, or leave empty |
+| Category and price | Shopping, free, no in-app purchases |
+| Store copy | [Canadian English metadata](metadata/en-CA/), including What's New. Confirm the record's primary localization and review any other enabled localizations for stale copy. |
 | Privacy Policy URL | https://dataaxis.org/privacy |
 | Support URL | https://dataaxis.org/support |
 | Marketing URL | https://dataaxis.org |
-| Price | Free. No in-app purchases. |
-| Availability | **Canada only.** This is what keeps the export compliance answer below true; the reasoning is in `docs/STORE_READINESS.md` under "Export compliance". |
+| Availability and export | Verify actual storefront availability. Canada only is the release plan. Confirm the export declaration against the final binary and distribution before changing availability. |
+| App Store Version Release | Select and save **Manually release this version** before submitting to App Review. |
+
+[Existing Canadian listing](https://apps.apple.com/ca/app/axis-student-marketplace/id6814599468) ·
+[Apple's release options](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)
 
 ## App Privacy
 
-**Do you or your third-party partners collect data from this app?** Yes.
+Answer **Yes** to collection and **No** to tracking. These are the ten
+declarations in the candidate's first-party manifest. Compare them with the
+signed build, including SDK manifests and actual data handling, before
+publishing. The linked Device ID is the retained Expo push token used to reach
+an installation that opted into message notifications.
 
-**Is any data used to track users?** No. There is no advertising, analytics or
-attribution SDK in `package.json`, and `NSPrivacyTracking` is `false`.
+| App Store Connect data type | Manifest suffix | Linked | Tracking | Purpose | Source |
+| --- | --- | --- | --- | --- | --- |
+| Contact Info → Email Address | `EmailAddress` | Yes | No | App Functionality | Sign-up, sign-in and verification |
+| Contact Info → Name | `Name` | Yes | No | App Functionality | Profile name |
+| Identifiers → User ID | `UserID` | Yes | No | App Functionality | Supabase auth ID |
+| User Content → Photos or Videos | `PhotosorVideos` | Yes | No | App Functionality | Listing images and profile photo |
+| User Content → Emails or Text Messages | `EmailsOrTextMessages` | Yes | No | App Functionality | Buyer and seller messages |
+| User Content → Other User Content | `OtherUserContent` | Yes | No | App Functionality | Listing fields, bio, program, year, typed pickup spot and reports |
+| Usage Data → Product Interaction | `ProductInteraction` | Yes | No | App Functionality | Views, saves and read receipts |
+| Diagnostics → Crash Data | `CrashData` | No | No | App Functionality | Scrubbed Sentry crash events, with default PII and tracing disabled |
+| Diagnostics → Other Diagnostic Data | `OtherDiagnosticData` | No | No | App Functionality | Sentry’s failed-request events retain the operation name and error code plus event and build metadata. The scrubber drops the rest of the event for this path. |
+| Identifiers → Device ID | `DeviceID` | Yes | No | App Functionality | Push installation token tied to the signed-in recipient and relayed through Expo and APNs on iOS |
 
-Declare exactly these eight types and no others. They mirror
-`expo.ios.privacyManifests` in `app.json` one for one; a label that disagrees
-with the manifest is the most common privacy rejection.
+Pickup information is typed by users. IDFA, location sensor data, payment data
+and purchase history are outside the described flows. Check the signed build
+and current service configurations for additional data types before publishing.
 
-| App Store Connect data type | Linked to the user | Tracking | Purpose | Where it comes from |
-| --- | --- | --- | --- | --- |
-| Contact Info → Email Address | Yes | No | App Functionality | Sign-up, sign-in, verification code |
-| Contact Info → Name | Yes | No | App Functionality | `profiles.name` |
-| Identifiers → User ID | Yes | No | App Functionality | Supabase auth id |
-| User Content → Photos or Videos | Yes | No | App Functionality | Listing photos, avatar |
-| User Content → Emails or Text Messages | Yes | No | App Functionality | Buyer and seller messages |
-| User Content → Other User Content | Yes | No | App Functionality | Listing title and description, bio, program, year, pickup location as free text, report reasons |
-| Usage Data → Product Interaction | Yes | No | App Functionality | Listing views, saves, read receipts |
-| Diagnostics → Crash Data | **No** | No | App Functionality | Sentry, with `sendDefaultPii: false` and no `setUser()` call (`src/lib/sentry.ts`) |
-
-Deliberately **not** declared, because the app does not collect them: phone
-number, precise or coarse location (no location permission exists; pickup spots
-are typed text), search history (never stored server side), payment or purchase
-data (no payments), device or advertising identifiers, performance data
-(`tracesSampleRate: 0`). Over-declaring is its own rejection risk.
+[Apple's App Privacy definitions](https://developer.apple.com/app-store/app-privacy-details/)
 
 ## Age rating
 
-Axis is a marketplace built on user-generated content with private messaging.
-Answer the content questions "None" throughout, **except**:
+The minimum age for an Axis account is **16**. Complete the questionnaire from
+the signed build and use **Override to Higher Age Rating → 16+** if Apple
+calculates a lower rating on current OS versions. Verify and record the
+Canadian result and the separate rating Apple displays for older OS versions.
+Publish matching Terms and privacy language before submission.
 
-| Question | Answer | Why |
-| --- | --- | --- |
-| User-generated content | Yes | Listings, profiles and photos are all written by users |
-| Messaging or chat | Yes | Buyer and seller direct messages |
-| Does the app include social media capabilities? | **Yes** | Apple's definition is the ability to "interact with user-generated content through a social feed or similar discovery method that visibly spreads content to many users". The Home feed shows every user's listings to every other user, and users can save listings and message sellers from it. Answering yes sets a 13+ minimum, which costs nothing here. |
-| Social media disabled for users under 13? | **No** | The form takes only yes/no, so "not applicable" is not available. No mechanism disables these features by age -- sign-up asks people to confirm they are at least 16 but does not check it -- and claiming a control that does not exist is what 2.3.6 punishes. Under-13s cannot hold a university address, so answering no costs nothing. |
-| Unrestricted web access | No | Links out only to dataaxis.org and mailto |
-| Gambling, contests, alcohol, tobacco, drugs, violence, sexual content, horror, medical | None | No such content is built in. User content that contained it would breach the Community Guidelines and is handled by filtering, reporting and removal. |
-| In-app controls: parental controls, age assurance | No | None exist |
-
-Expect a result of at least 13+. The Terms set a minimum age of 16, so raise the
-rating to 16+. Do not try to steer it lower.
-
-## Export compliance
-
-| Question | Answer |
+| Question | Candidate answer and evidence |
 | --- | --- |
-| Does your app use encryption? | Yes |
-| Does it qualify for any exemption listed? / Which algorithms? | Standard encryption algorithms **in addition to** those in Apple's operating system. The app encrypts the stored session with AES-256 from a bundled library (`src/lib/supabase.ts`). Nothing proprietary. |
-| Will the app be available in France? | **No**, given Canada-only availability |
+| User-generated content | Yes. Members can post listings, write profiles and upload photos. |
+| Messaging or chat | Yes. Buyers and sellers can exchange private messages. |
+| Social media capabilities | Yes. Users interact with member-posted listings in a shared discovery feed. |
+| Social media disabled by an under-13 control, if prompted | No. Sign-up uses an age attestation. |
+| Parental controls or age assurance | No. An eligibility checkbox and email verification do not establish age. |
+| Unrestricted web access | No. The app opens designated support and policy links. |
+| Frequency and severity of sensitive content | Answer from the candidate and moderation policy. Axis has no built-in sensitive content. |
 
-With those answers no document upload is asked for, and
-`ITSAppUsesNonExemptEncryption: false` in `app.json` is accurate. If availability
-is ever widened to include France, stop and read "Export compliance" in
-`docs/STORE_READINESS.md` first.
+[Apple's age-rating instructions](https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating)
 
-## Content rights, advertising identifier, sign-in
+## Export compliance and review access
 
-| Question | Answer |
-| --- | --- |
-| Does your app contain, show or access third-party content? | No. The question targets bundled content the developer does not own -- licensed media, third-party data or logos. Axis bundles none; everything shown is supplied by its own users. **The Terms do not grant Axis a licence to that content** (see R31); that is a real gap, but it is not what this question asks. |
-| Does this app use the Advertising Identifier (IDFA)? | No |
-| Sign-in required | Yes. Put both demo accounts in Sign-In Information. |
+The app uses system encryption and a bundled standard AES implementation for
+stored sessions. Confirm the build's export answers and the applicable
+documentation with the account holder. The repo's existing declaration assumes
+France is excluded. Review [export compliance](../docs/STORE_READINESS.md#export-compliance)
+before widening distribution.
+
+Confirm the content-rights answer against the current Terms, user-content
+permissions and any third-party material in the submitted build. Axis does
+not use IDFA. Enable Sign-In Required for App Review so reviewers can test
+account-only flows, and use the two verified accounts described in
+[Review Notes](REVIEW_NOTES.md). Guests can still browse the marketplace.
 
 ## Screenshots
 
-6.9" and 6.5" iPhone. Show the app in use: the Home feed, a listing, a
-conversation, the create flow, a profile. Never the welcome, sign-in or splash
-screen. No iPad set is needed while `supportsTablet` is `false`.
+Capture from the signed 1.1.0 candidate with seeded listings, photos and demo
+accounts. Use Apple's current display slots and confirm how Media Manager
+marks each slot satisfied for this version. Capture enough coverage for both
+iPhone slot rules and the required iPad 13-inch display (`supportsTablet: true`).
+
+| Display slot | Accepted portrait sizes | Upload and scaling |
+| --- | --- | --- |
+| iPhone with Dynamic Island (large display) | 1260 × 2736, 1290 × 2796, 1320 × 2868 | Preferred large iPhone set. |
+| iPhone with Face ID (large display) | 1284 × 2778, 1242 × 2688 | Required if the Dynamic Island large set is absent. Apple can scale the Dynamic Island large set into this slot. |
+| iPhone with Dynamic Island (medium display) | 1179 × 2556, 1206 × 2622 | Apple's required-device-size summary lists this slot. Apple can scale the Face ID large set into it. Verify the inherited images or upload a dedicated set. |
+| iPad 13-inch display | 2064 × 2752, 2048 × 2732 | Required. Reverse dimensions for landscape captures. |
+
+Show Home, Search, listing detail, messaging and posting. Use the actual iPad
+layout. Use fictional content and omit personal data, credentials, Tickets
+and features outside the signed candidate. Record the build number, devices
+and uploaded slots. Publish accessibility labels only for the supported
+common tasks verified separately on each device family.
+
+[Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) ·
+[Apple accessibility label criteria](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/overview-of-accessibility-nutrition-labels/)

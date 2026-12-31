@@ -19,6 +19,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { NotificationBannerProvider } from './src/context/NotificationBannerContext';
 import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
+import { ListingNavigationProvider, useListingNavigation } from './src/hooks/useListingNavigation';
 import { DURATION } from './src/constants/motion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
@@ -84,7 +85,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading, signup, signupReturn, restoreFailed, retryRestore, continueSignedOut } = useAuth();
+  const { isSignedIn, isGuest, browseAsGuest, loading, signup, signupReturn, restoreFailed, retryRestore, continueSignedOut } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -92,6 +93,11 @@ function RootNavigator() {
     isError: profileError,
     refetch: refetchProfile,
   } = useCurrentProfile();
+
+  const browseState = loading || restoreFailed || signup || signupReturn || (isSignedIn && !profile)
+    ? 'loading'
+    : isSignedIn ? 'account' : isGuest ? 'guest' : 'welcome';
+  useListingNavigation(browseState, browseAsGuest);
 
   useEffect(() => {
     if (signupReturn && !signup && !isSignedIn) navigationRef.navigate(signupReturn.screen);
@@ -302,20 +308,22 @@ export default function App() {
     // catch. SafeAreaProvider is the one thing the fallback needs, so the
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
-      <AuthProvider>
-        <QueryProvider>
-          <SafeAreaProvider>
-            <NotificationBannerProvider>
-              <PushNotificationsBridge />
-              <NavigationContainer ref={navigationRef}>
-                <ReleaseControlsGate>
-                  <RootNavigator />
-                </ReleaseControlsGate>
-              </NavigationContainer>
-            </NotificationBannerProvider>
-          </SafeAreaProvider>
-        </QueryProvider>
-      </AuthProvider>
+      <ListingNavigationProvider>
+        <AuthProvider>
+          <QueryProvider>
+            <SafeAreaProvider>
+              <NotificationBannerProvider>
+                <PushNotificationsBridge />
+                <NavigationContainer ref={navigationRef}>
+                  <ReleaseControlsGate>
+                    <RootNavigator />
+                  </ReleaseControlsGate>
+                </NavigationContainer>
+              </NotificationBannerProvider>
+            </SafeAreaProvider>
+          </QueryProvider>
+        </AuthProvider>
+      </ListingNavigationProvider>
     </ErrorBoundary>
   );
 }

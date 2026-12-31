@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["2BTM73D29W.org.dataaxis.axis"],
+        "components": [{"/": "/listing/"}, {"/": "/listing"}]
+      }
+    ]
+  }
+}
