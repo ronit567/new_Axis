@@ -59,6 +59,7 @@ const connectLabels = new Map([
   ['CrashData', 'Diagnostics → Crash Data'],
   ['OtherDiagnosticData', 'Diagnostics → Other Diagnostic Data'],
   ['DeviceID', 'Identifiers → Device ID'],
+  ['SearchHistory', 'Search History'],
 ]);
 const expectedPurpose = 'App Functionality';
 const worksheet = read('APP_STORE_CONNECT_ANSWERS.md');
@@ -126,6 +127,9 @@ for (const type of connectLabels.keys()) {
 }
 if (declarations.get('DeviceID')?.linked !== true) {
   problems.push('Connect must disclose Device ID as linked to the user');
+}
+if (declarations.get('SearchHistory')?.linked !== true) {
+  problems.push('Connect must disclose Search History as linked to the user');
 }
 if (declarations.get('OtherDiagnosticData')?.linked !== false) {
   problems.push('Connect must disclose Other Diagnostic Data as unlinked');

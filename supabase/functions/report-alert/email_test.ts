@@ -8,6 +8,8 @@ import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
   buildAlertEmail,
   buildConfirmationEmail,
+  cleanText,
+  parseRecipients,
   reportReference,
   type QueueRow,
 } from './email.ts';
@@ -96,4 +98,48 @@ Deno.test('no confirmation without a reporter email', () => {
 
 Deno.test('reference is the first eight hex digits, uppercased', () => {
   assertEquals(reportReference(row.id), '3F2A9C1D');
+});
+
+Deno.test('the moderator email holds nothing about a person', () => {
+  const note = 'She lives in Saugeen';
+  const alert = buildAlertEmail({ ...row, note });
+  for (const text of [row.reporter_name!, row.reporter_email!, row.target_user_name!,
+    row.target_user_email!, row.target_listing_title!, note]) {
+    assert(!alert.subject.includes(text) && !alert.text.includes(text), `found ${text}`);
+  }
+  assertStringIncludes(alert.text, `Report id:   ${row.id}`);
+});
+
+Deno.test('user-written text is cleaned and shortened', () => {
+  assertEquals(cleanText('  a \u202e b\u0000 '), 'a b');
+  assertEquals(cleanText('a'.repeat(1_000_000)).length < 160, true);
+  assertEquals(cleanText(null), '');
+});
+
+Deno.test('the moderator email carries no command to paste', () => {
+  assert(!/\b(select|delete|update|insert)\b.*;/i.test(buildAlertEmail(row).text));
+});
+
+Deno.test('threats, explicit content and possible minors are marked urgent', () => {
+  for (const reason of ['threat', 'explicit', 'underage', 'harassment']) {
+    assert(buildAlertEmail({ ...row, reason }).subject.startsWith('[urgent] '), reason);
+  }
+  for (const reason of ['spam', 'scam', 'prohibited_item', 'other']) {
+    assert(!buildAlertEmail({ ...row, reason }).subject.includes('urgent'), reason);
+  }
+  assertStringIncludes(buildAlertEmail({ ...row, reason: 'underage' }).subject, 'Someone may be under 16');
+});
+
+Deno.test('the alert can go to several people', () => {
+  assertEquals(parseRecipients('a@uwo.ca, b@uwo.ca;c@uwo.ca a@uwo.ca', 'x@uwo.ca'), ['a@uwo.ca', 'b@uwo.ca', 'c@uwo.ca']);
+  assertEquals(parseRecipients(undefined, 'x@uwo.ca'), ['x@uwo.ca']);
+  assertEquals(parseRecipients(' , not-an-address', 'x@uwo.ca'), ['x@uwo.ca']);
+});
+
+Deno.test('the moderator is told when no copy was saved, and only then', () => {
+  assertStringIncludes(buildAlertEmail({ ...row, evidence_status: 'no copy' }).text, 'NO COPY WAS SAVED');
+  assertStringIncludes(buildAlertEmail({ ...row, evidence_status: 'photos not listed' }).text, 'photos are not set aside yet');
+  for (const evidence_status of ['complete', 'photos waiting', undefined]) {
+    assertEquals(buildAlertEmail({ ...row, evidence_status }).text, buildAlertEmail(row).text);
+  }
 });

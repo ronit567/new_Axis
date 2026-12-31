@@ -45,6 +45,7 @@ const listing: Listing = {
   description: 'Barely used.',
   views: 12,
   postedAgo: '2h ago',
+  isEdited: false,
   pickup: 'Campus',
   isFree: false,
   isTrade: false,

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { COLORS, SIZES } from '../../constants/theme';
 import { fieldStyles } from './fieldStyles';
 import { MAX_PHOTOS, type useListingForm } from './useListingForm';
 import PhotoPicker from './PhotoPicker';
@@ -13,13 +14,11 @@ type Props = {
   form: ReturnType<typeof useListingForm>;
   posting?: boolean;
   editing?: boolean;
-  locked?: boolean;
-  onLockedPress?: () => void;
 };
 
-type Field = 'title' | 'price' | 'description';
+type Field = 'title' | 'price' | 'description' | 'courseCode';
 
-export default function ListingFields({ form, posting = false, editing, locked, onLockedPress }: Props) {
+export default function ListingFields({ form, posting = false, editing }: Props) {
   const price = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
   const reduced = useReducedMotion();
@@ -79,9 +78,6 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           onCrop={editing ? undefined : form.handleCropPhoto}
           onReorder={editing ? undefined : form.setPhotos}
           maxPhotos={MAX_PHOTOS}
-          locked={locked}
-          onLockedPress={onLockedPress}
-          allowAdd={!editing}
           minPhotos={editing ? 1 : 0}
         />
       </View>
@@ -92,8 +88,6 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           onChange={form.setTitle}
           onNext={() => price.current?.focus()}
           editable={!posting}
-          locked={locked}
-          onLockedPress={onLockedPress}
           {...focusEvents('title')}
         />
       </View>
@@ -114,11 +108,32 @@ export default function ListingFields({ form, posting = false, editing, locked, 
       <View>
         <Text style={fieldStyles.label} accessibilityRole="header">Details</Text>
         <DetailPicker label="Category" value={form.category} onChange={form.setCategory}
-          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
+          editable={!posting} />
         <DetailPicker label="Condition" value={form.condition} onChange={form.setCondition}
-          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
+          editable={!posting} />
         <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} editable={!posting} />
       </View>
+      {form.showCourseCode && (
+        <View style={styles.field} onLayout={e => layout('courseCode', e.nativeEvent.layout)}>
+          <Text style={fieldStyles.label}>Course code (optional)</Text>
+          <TextInput
+            style={fieldStyles.input}
+            accessibilityLabel="Course code (optional)"
+            placeholder="CHEM 2213"
+            placeholderTextColor={COLORS.textMuted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={24}
+            editable={!posting}
+            value={form.courseCode}
+            onChangeText={form.setCourseCode}
+            {...focusEvents('courseCode')}
+          />
+          {!form.courseCodeValid && (
+            <Text style={styles.courseHint}>Enter a course code like CHEM 2213 or clear the field.</Text>
+          )}
+        </View>
+      )}
       <View style={styles.field} onLayout={e => layout('description', e.nativeEvent.layout)}>
         <Text style={fieldStyles.label}>Description</Text>
         <DescriptionField editable={!posting} value={form.description} onChange={form.setDescription}
@@ -129,6 +144,7 @@ export default function ListingFields({ form, posting = false, editing, locked, 
 }
 
 const styles = StyleSheet.create({
+  courseHint: { color: COLORS.textSecondary, fontSize: SIZES.sm },
   body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20, gap: 20 },
   photos: { marginHorizontal: -16 },
   field: { gap: 7 },

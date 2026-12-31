@@ -23,7 +23,7 @@ jest.mock('expo', () => ({ ...jest.requireActual('expo'), requireNativeModule: (
 }) }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
-jest.mock('../../repositories/ListingRepository', () => ({ ListingRepository: { create: jest.fn(), updateListing: jest.fn(), findOwned: jest.fn(async () => null) } }));
+jest.mock('../../repositories/ListingRepository', () => ({ ListingRepository: { create: jest.fn(), updateListing: jest.fn(), findOwned: jest.fn(async () => null), supportsCourseCode: jest.fn() } }));
 jest.mock('../../repositories/StorageRepository', () => ({ StorageRepository: {
   removeDraftImages: jest.fn(),
   uploadListingImageAdditions: jest.fn(async () => ({ urls: ['u'], thumbUrls: ['t'], paths: [] })) } }));
@@ -32,7 +32,7 @@ const Stack = createNativeStackNavigator<any>();
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 async function open(label = 'Post listing') {
   const nav = createNavigationContainerRef<any>();
-  const client = new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } });
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const view = render(<QueryClientProvider client={client}><SafeAreaProvider initialMetrics={metrics}>
     <NavigationContainer ref={nav}><Stack.Navigator>
       <Stack.Screen name="Home">{() => <Text>home</Text>}</Stack.Screen>
@@ -50,7 +50,11 @@ const choose = async (label: string) => act(async () => {
 const type = async (view: any, text: string) => act(async () => {
   fireEvent.changeText(view.getByPlaceholderText('What are you selling?'), text);
 });
-beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.clear(); });
+beforeEach(async () => {
+  jest.clearAllMocks();
+  (ListingRepository.supportsCourseCode as jest.Mock).mockResolvedValue(true);
+  await AsyncStorage.clear();
+});
 
 it('leaves freely when untouched, asks when changed, and brings a kept draft back', async () => {
   const one = await open();
@@ -94,6 +98,36 @@ it('posts once on a double tap, leaves without asking, and forgets the draft', a
   expect(alert).not.toHaveBeenCalled();
   expect(await AsyncStorage.getAllKeys()).toEqual([]);
   view.unmount();
+});
+
+it('restores a textbook course from draft and posts its canonical spelling', async () => {
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: {
+    title: 'Textbook', category: 'Textbooks', price: '45', courseCode: 'chem-2213a',
+    photos: [{ uri: 'file:///old/listing-d1/a.jpg', mimeType: null, isLocal: true }],
+  } }));
+  (ListingRepository.create as jest.Mock).mockResolvedValueOnce({ id: 'd1' });
+  const { nav, view } = await open();
+  const field = await view.findByLabelText('Course code (optional)');
+  expect(field.props.value).toBe('chem-2213a');
+  fireEvent.changeText(field, 'chem');
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  fireEvent.changeText(field, 'chem-2213a');
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect(ListingRepository.create).toHaveBeenCalledWith('me', 'd1', expect.objectContaining({ course_code: 'CHEM 2213A' }));
+  expect(where(nav)).toBe('Home');
+});
+
+it('can post a textbook before the course column is available', async () => {
+  (ListingRepository.supportsCourseCode as jest.Mock).mockResolvedValue(false);
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: {
+    title: 'Textbook', category: 'Textbooks', price: '45',
+    photos: [{ uri: 'file:///old/listing-d1/a.jpg', mimeType: null, isLocal: true }],
+  } }));
+  (ListingRepository.create as jest.Mock).mockResolvedValueOnce({ id: 'd1' });
+  const { view } = await open();
+  expect(view.queryByLabelText('Course code (optional)')).toBeNull();
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect((ListingRepository.create as jest.Mock).mock.calls[0][2]).not.toHaveProperty('course_code');
 });
 
 it('can close the screen if the draft cannot be loaded', async () => {

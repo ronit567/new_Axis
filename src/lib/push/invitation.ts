@@ -18,9 +18,8 @@ import { pushLifecycle } from './lifecycle'
 export const PUSH_EXPLANATION = {
   title: 'Turn on notifications?',
   body:
-    'Axis will let you know when someone sends you a message. A notification ' +
-    'only says you have a new message — never who sent it or what it says. You ' +
-    'can turn them off any time in Settings.',
+    'Axis can alert you to new messages. Previews keep names, message text and ' +
+    'listing details private. You can manage notifications any time in Settings.',
 } as const
 
 const INVITED_KEY = 'axis.push.invited.v1'

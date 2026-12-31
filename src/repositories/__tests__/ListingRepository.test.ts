@@ -88,6 +88,8 @@ function makeListingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     thumb_urls: [],
     status: 'active',
     views: 22,
+    removed_at: null,
+    edited_at: null,
     created_at: '2026-06-29T12:00:00.000Z',
     ...overrides,
   };
@@ -314,16 +316,16 @@ describe('ListingRepository.getById', () => {
   describe('as a guest (no user id, 0053)', () => {
     it('reads the listing alone, with no seller or saved lookup', async () => {
       const { listingBuilder, sellerBuilder, savedBuilder } = mockGetByIdQueries({
-        listing: { data: makeListingRow(), error: null },
+        listing: { data: makeListingRow({ course_code: 'CHEM 2213' }), error: null },
       });
 
       const result = await ListingRepository.getById('l1', null);
 
-      expectGuestSafeSelect(listingBuilder.select.mock.calls[0][0]);
+      expect(listingBuilder.select.mock.calls[0][0]).toBe(`${GUEST_LISTING_COLUMNS}, course_code`);
       expect(listingBuilder.eq).toHaveBeenCalledWith('id', 'l1');
       expect(sellerBuilder.select).not.toHaveBeenCalled();
       expect(savedBuilder.select).not.toHaveBeenCalled();
-      expect(result).toMatchObject({ id: 'l1', seller: null, saved: false });
+      expect(result).toMatchObject({ id: 'l1', seller: null, saved: false, courseCode: 'CHEM 2213' });
     });
 
     it('returns null when the listing is not visible to guests (sold or deleted)', async () => {
@@ -692,6 +694,7 @@ function makeSearchRow(overrides: Partial<Record<string, unknown>> = {}) {
 
 describe('ListingRepository.search', () => {
   beforeEach(() => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
     searchListingsResult = { data: [], error: null };
     searchSavedResult = { data: [], error: null };
     searchListingsBuilder = undefined;
@@ -709,10 +712,43 @@ describe('ListingRepository.search', () => {
     });
   });
 
+  it('hydrates guest-safe rows in RPC order and carries the course metadata', async () => {
+    searchListingsResult = {
+      error: null,
+      data: [makeSearchRow(), makeSearchRow({ id: 'l2' })],
+    };
+    mockRpc.mockResolvedValue({
+      error: null,
+      data: [
+        { listing_id: 'l2', course_code: 'CHEM 2213', fuzzy: false },
+        { listing_id: 'gone', course_code: null, fuzzy: false },
+        { listing_id: 'l1', course_code: null, fuzzy: false },
+      ],
+    });
+    const page = await ListingRepository.search('chem-2213', {
+      categories: ['Textbooks'], sort: 'price_asc', priceMin: 10, priceMax: 80, condition: 'Good',
+    }, undefined, { offset: 20 });
+    expect(mockRpc).toHaveBeenCalledWith('search_listings', {
+      p_query: 'chem-2213', p_categories: ['Textbooks'], p_price_min: 10, p_price_max: 80,
+      p_condition: 'Good', p_sort: 'price_asc', p_limit: SEARCH_PAGE_SIZE, p_offset: 20,
+    });
+    expectGuestSafeSelect(searchListingsBuilder.calls.select[0][0]);
+    expect(page.rawCount).toBe(3);
+    expect(page.items.map(({ id, courseCode, seller }) => [id, courseCode, seller])).toEqual([
+      ['l2', 'CHEM 2213', null], ['l1', undefined, null],
+    ]);
+  });
+
+  it('surfaces server errors without falling back to a different search', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: new Error('network down') });
+    await expect(ListingRepository.search('chem')).rejects.toThrow('network down');
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
   it('always scopes to active listings, newest first, with default pagination', async () => {
     await ListingRepository.search('', {});
     expect(searchListingsBuilder.calls.eq).toEqual([['status', 'active']]);
-    expect(searchListingsBuilder.calls.order).toEqual([['created_at', { ascending: false }]]);
+    expect(searchListingsBuilder.calls.order).toEqual([['created_at', { ascending: false }], ['id', { ascending: true }]]);
     expect(searchListingsBuilder.calls.range).toEqual([[0, SEARCH_PAGE_SIZE - 1]]);
     expect(searchListingsBuilder.calls.or).toBeUndefined();
     expect(searchListingsBuilder.calls.in).toBeUndefined();
@@ -775,7 +811,7 @@ describe('ListingRepository.search', () => {
     ]);
     expect(searchListingsBuilder.calls.in).toEqual([['category', ['Textbooks']]]);
     expect(searchListingsBuilder.calls.lte).toEqual([['price', 60]]);
-    expect(searchListingsBuilder.calls.eq).toEqual([['status', 'active'], ['condition', 'Good']]);
+    expect(searchListingsBuilder.calls.eq).toEqual([['status', 'active'], ['is_trade', false], ['condition', 'Good']]);
   });
 
   it('returns an accurate, empty result with no matches (and skips the saved-ids lookup)', async () => {
@@ -1000,7 +1036,7 @@ describe('ListingRepository.incrementViews', () => {
 
 describe('ListingRepository.markSold', () => {
   it('updates status to sold scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1026,7 +1062,7 @@ describe('ListingRepository.markSold', () => {
 
 describe('ListingRepository.relist', () => {
   it('updates status to active scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1052,7 +1088,7 @@ describe('ListingRepository.relist', () => {
 
 describe('ListingRepository.updateListing', () => {
   it('updates the given patch scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1073,10 +1109,10 @@ describe('ListingRepository.updateListing', () => {
     expect(listingsBuilder.eq).toHaveBeenCalledWith('seller_id', seller.id);
   });
 
-  it('throws when the update errors (e.g. the engaged-listing guard rejects it)', async () => {
+  it('throws when the update errors (e.g. a limit refuses it)', async () => {
     const listingsBuilder = makeQueryBuilder({
       data: null,
-      error: new Error('listing_edit_requires_review'),
+      error: new Error("That category isn't available."),
     });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
@@ -1085,24 +1121,20 @@ describe('ListingRepository.updateListing', () => {
 
     await expect(
       ListingRepository.updateListing('l1', seller.id, { title: 'New title' }),
-    ).rejects.toThrow('listing_edit_requires_review');
+    ).rejects.toThrow("That category isn't available.");
   });
 });
 
-describe('ListingRepository.isEngaged', () => {
-  it('calls the is_listing_engaged RPC with the listing id', async () => {
-    mockRpc.mockResolvedValue({ data: true, error: null });
-
-    const result = await ListingRepository.isEngaged('l1');
-
-    expect(mockRpc).toHaveBeenCalledWith('is_listing_engaged', { p_listing_id: 'l1' });
-    expect(result).toBe(true);
-  });
-
-  it('throws when the RPC errors', async () => {
-    mockRpc.mockResolvedValue({ data: null, error: new Error('network down') });
-
-    await expect(ListingRepository.isEngaged('l1')).rejects.toThrow('network down');
+describe('an update that matches no listing', () => {
+  const missing = { message: 'This listing is no longer available.', code: 'P0002' };
+  it.each([
+    ['a text edit', () => ListingRepository.updateListing('l1', seller.id, { price: 5 })],
+    ['a photo edit', () => ListingRepository.updateListing('l1', seller.id, { image_urls: [], thumb_urls: [] }, [])],
+    ['mark sold', () => ListingRepository.markSold('l1', seller.id)],
+    ['relist', () => ListingRepository.relist('l1', seller.id)],
+  ])('is reported for %s', async (_name, save) => {
+    mockFrom.mockReturnValue(makeQueryBuilder({ data: [], error: null }));
+    await expect(save()).rejects.toMatchObject(missing);
   });
 });
 
@@ -1136,7 +1168,7 @@ it('cleans up only removed photos after the saved row confirms the edit', async 
   const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
   const kept = base + '1.jpg';
   const updated = makeQueryBuilder({
-    data: { image_urls: [kept], thumb_urls: [kept] }, error: null,
+    data: [{ image_urls: [kept], thumb_urls: [kept] }], error: null,
   });
   const requests = makeQueryBuilder({ data: [], error: null });
   mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
@@ -1155,7 +1187,7 @@ it('keeps originals and thumbnails referenced by pending edits', async () => {
   const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
   const photos = [base + 'old.jpg', base + 'old_thumb.jpg', base + 'unused.jpg'];
   const patch = { image_urls: [base + 'new.jpg'], thumb_urls: [] };
-  const updated = makeQueryBuilder({ data: patch, error: null });
+  const updated = makeQueryBuilder({ data: [patch], error: null });
   const requests = makeQueryBuilder({ data: [{
     proposed_image_urls: [photos[0]], proposed_thumb_urls: [photos[1]],
   }], error: null });

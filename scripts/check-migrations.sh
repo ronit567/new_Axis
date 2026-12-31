@@ -112,7 +112,9 @@ for pair in \
   "0038:revoke PUBLIC execute on trigger fns (Guideline 2.3.1)" \
   "0039:private avatar bucket (Guideline 5.1 — profile photos)" \
   "0040:strip anon table privileges (Guideline 1.6 — data security)" \
-  "0054:account deletion and photo cleanup"
+  "0054:account deletion and photo cleanup" \
+  "0059:durable reports (Guideline 1.2 — report handling)" \
+  "0060:moderation commands (Guideline 1.2 — acting on reports)"
 do
   NUM=${pair%%:*}
   WHY=${pair#*:}

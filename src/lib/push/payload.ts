@@ -1,4 +1,4 @@
-// The data a message push carries, and the only shape the app will act on.
+// The identifiers a push carries. The app validates them before any lookup.
 //
 // The push-dispatch worker (supabase/functions/push-dispatch/dispatch.ts) is
 // the producer; keep the two in step. The visible copy is generic ("New
@@ -21,13 +21,21 @@ export type MessagePushPayload = {
   recipientId: string
 }
 
+export type ListingPushPayload = {
+  type: 'listing'
+  notificationId: string
+  recipientId: string
+}
+
+export type PushPayload = MessagePushPayload | ListingPushPayload
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value)
 }
 
-export function parsePushPayload(data: unknown): MessagePushPayload | null {
+export function parsePushPayload(data: unknown): PushPayload | null {
   let value = data
   // Some Android delivery paths hand the data over as a JSON string.
   if (typeof value === 'string') {
@@ -42,12 +50,13 @@ export function parsePushPayload(data: unknown): MessagePushPayload | null {
 
   const record = value as Record<string, unknown>
   if (record.v !== PUSH_PAYLOAD_VERSION) return null
-  if (record.type !== 'message') return null
-  if (!isUuid(record.message_id) || !isUuid(record.recipient_id)) return null
-
-  return {
-    type: 'message',
-    messageId: record.message_id.toLowerCase(),
-    recipientId: record.recipient_id.toLowerCase(),
+  if (!isUuid(record.recipient_id)) return null
+  const recipientId = record.recipient_id.toLowerCase()
+  if (record.type === 'message' && isUuid(record.message_id)) {
+    return { type: 'message', messageId: record.message_id.toLowerCase(), recipientId }
   }
+  if (record.type === 'listing' && isUuid(record.notification_id)) {
+    return { type: 'listing', notificationId: record.notification_id.toLowerCase(), recipientId }
+  }
+  return null
 }

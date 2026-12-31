@@ -7,12 +7,16 @@ import { RootStackParamList } from '../types'
 
 // The account-based things a guest can reach for. Each has its own reason, so
 // the prompt says why *this* needs an account instead of a generic "sign in".
-export type GatedAction = 'save' | 'message' | 'sell' | 'seller' | 'report'
+export type GatedAction = 'save' | 'search alert' | 'message' | 'sell' | 'seller' | 'report'
 
 export const ACCOUNT_PROMPTS: Record<GatedAction, { title: string; message: string }> = {
   save: {
     title: 'Sign in to save listings',
     message: 'Saved listings are kept on your account, so you can come back to them later.',
+  },
+  'search alert': {
+    title: 'Sign in to save a search',
+    message: 'Search alerts are kept on your account so Axis can notify you about new matches.',
   },
   message: {
     title: 'Sign in to message sellers',

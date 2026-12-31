@@ -34,6 +34,7 @@ const icons: Record<NotificationType, IoniconsName> = {
   message: 'chatbubble-outline',
   listing_saved: 'heart-outline',
   listing_edited: 'create-outline',
+  search_match: 'search-outline',
 };
 
 function isToday(iso: string): boolean {
@@ -121,7 +122,7 @@ export default function NotificationsScreen({ navigation }: Props) {
         listingIsFree: item.listingIsFree,
         listingIsTrade: item.listingIsTrade,
       });
-    } else if (item.type === 'listing_saved' && item.listingId) {
+    } else if (item.type !== 'message' && item.listingId) {
       navigation.navigate('ListingDetail', { listingId: item.listingId });
     }
   };

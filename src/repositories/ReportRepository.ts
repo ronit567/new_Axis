@@ -6,14 +6,14 @@ export type CreateReportInput = {
   reason: ReportReason
   targetUserId?: string
   targetListingId?: string
+  note?: string
 }
 
 export const ReportRepository = {
-  // Lands a row in the moderation queue (migration 0011). The
-  // reports_target_present constraint requires at least one of the two target
-  // columns — callers always have one, per ReportTarget. A 'listing' report
-  // sends the listing and its seller, so a moderator can act on either without
-  // a second lookup.
+  // Lands a row in the moderation queue (migration 0011). The server keeps a
+  // copy of what is reported and works out for itself who a listing belongs to
+  // (0059). A refusal it words for the person arrives as P0001; see
+  // reportErrorMessage.
   async create(reporterId: string, input: CreateReportInput): Promise<void> {
     const { error } = await supabase.from('reports').insert({
       reporter_id: reporterId,
@@ -21,6 +21,7 @@ export const ReportRepository = {
       target_user_id: input.targetUserId ?? null,
       target_listing_id: input.targetListingId ?? null,
       reason: input.reason,
+      ...(input.note?.trim() ? { note: input.note.trim() } : {}),
     })
     if (error) throw error
   },
