@@ -1,6 +1,6 @@
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 
-import { createTapCoordinator, PENDING_TAP_TTL_MS, type TapEnvironment } from '../tapCoordinator';
+import { createTapCoordinator, PENDING_TAP_TTL_MS, type TapEnvironment, type PushTarget } from '../tapCoordinator';
 import type { PushResponse } from '../native';
 import type { MessagePushTarget } from '../../../repositories/PushRepository';
 
@@ -34,18 +34,20 @@ async function settle() {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
-function setup(resolveResult: MessagePushTarget | null | Error = target) {
+function setup(resolveResult: PushTarget | null | Error = target) {
   let clock = 0;
   const resolve = jest.fn(async () => {
     if (resolveResult instanceof Error) throw resolveResult;
     return resolveResult;
   });
   const openChat = jest.fn();
+  const openListing = jest.fn();
   const openFallback = jest.fn();
   const consumed = jest.fn();
   const coordinator = createTapCoordinator({
     resolve,
     openChat,
+    openListing,
     openFallback,
     consumed,
     now: () => clock,
@@ -54,6 +56,7 @@ function setup(resolveResult: MessagePushTarget | null | Error = target) {
     coordinator,
     resolve,
     openChat,
+    openListing,
     openFallback,
     consumed,
     advance: (ms: number) => {
@@ -63,6 +66,16 @@ function setup(resolveResult: MessagePushTarget | null | Error = target) {
 }
 
 describe('push tap coordinator', () => {
+  it('resolves a saved listing update under the signed-in recipient', async () => {
+    const t = setup({ open: 'listing', listingId: OTHER, notificationId: MESSAGE });
+    t.coordinator.update(READY);
+    t.coordinator.receive(tap({ data: { v: 1, type: 'listing', notification_id: MESSAGE, recipient_id: ME } }));
+    await settle();
+    expect(t.resolve).toHaveBeenCalledWith({ type: 'listing', notificationId: MESSAGE, recipientId: ME }, ME);
+    expect(t.openListing).toHaveBeenCalledWith({ open: 'listing', listingId: OTHER, notificationId: MESSAGE }, ME);
+    expect(t.openChat).not.toHaveBeenCalled();
+  });
+
   it('cold start: holds the tap until auth, the profile and the signed-in navigator are all ready', async () => {
     const t = setup();
     t.coordinator.update(COLD);

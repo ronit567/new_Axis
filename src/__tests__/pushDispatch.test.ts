@@ -38,6 +38,14 @@ const receiptJob = (n: number): ReceiptJob => ({
 const ok = (body: unknown) => ({ kind: 'ok' as const, body });
 const half = () => 0.5; // jitter factor exactly 1.0
 
+it('keeps saved listing content out of an Expo notification', () => {
+  const message = buildMessage({ ...job(1), message_id: null, notification_id: 'listing-notification' });
+  expect(message.title).toBe('Listing update');
+  expect(message.data).toEqual({
+    v: 1, type: 'listing', notification_id: 'listing-notification', recipient_id: 'user-1',
+  });
+});
+
 describe('secretMatches', () => {
   it('accepts only the exact secret', () => {
     expect(secretMatches('s3cret-value', 's3cret-value')).toBe(true);
@@ -220,7 +228,7 @@ describe('runDispatch', () => {
     const queue = [...claims];
     const rpc = jest.fn(async (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
-      if (fn === 'push_claim_send_batch') return queue.shift() ?? [];
+      if (fn === 'push_claim_send_batch_v2') return queue.shift() ?? [];
       if (fn === 'push_claim_receipt_batch') return receipts;
       return 0;
     });
@@ -252,7 +260,7 @@ describe('runDispatch', () => {
       handedOff: 1,
     });
     expect(calls.map((c) => c.fn)).toEqual([
-      'push_claim_send_batch',
+      'push_claim_send_batch_v2',
       'push_finalize_send',
       'push_claim_receipt_batch',
       'push_finalize_receipts',
@@ -280,7 +288,7 @@ describe('runDispatch', () => {
     let queued = false;
     let receiptAvailable = true;
     const rpc = jest.fn(async (fn: string, args: Record<string, unknown>) => {
-      if (fn === 'push_claim_send_batch') {
+      if (fn === 'push_claim_send_batch_v2') {
         if (!queued) return [];
         queued = false;
         return [job(1, 2)];

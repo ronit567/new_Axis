@@ -103,6 +103,12 @@ function NotificationsSection() {
     });
   };
 
+  const toggleSavedListings = (enabled: boolean) => {
+    push.setSavedListingsEnabled(enabled).catch(() => {
+      Alert.alert('Notifications', "Couldn't save that change. Check your connection and try again.");
+    });
+  };
+
   let body: ReactNode;
   let footnote: string | null = null;
 
@@ -129,7 +135,7 @@ function NotificationsSection() {
     );
     footnote = push.preferenceError
       ? "Couldn't load your notification setting."
-      : 'Notifications only say you have a new message — never who sent it or what it says.';
+      : 'Notification previews keep messages and listings private.';
   } else if (push.permission.status === 'undetermined' || push.permission.canAskAgain) {
     body = (
       <RowItem icon="notifications-outline" label="Turn on notifications" onPress={startEnable} />
@@ -151,6 +157,25 @@ function NotificationsSection() {
     <>
       <Text accessibilityRole="header" style={styles.section}>Notifications</Text>
       {body}
+      {typeof push.savedListingsEnabled === 'boolean' && (
+        <View style={styles.row}>
+          <View style={styles.notificationLabel}>
+            <Ionicons name="heart-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.rowLabel}>Saved listing updates</Text>
+          </View>
+          <Switch
+            value={push.savedListingsEnabled}
+            onValueChange={toggleSavedListings}
+            disabled={push.savingSavedListingPreference}
+            trackColor={{ true: COLORS.primary, false: COLORS.divider }}
+            accessibilityLabel="Saved listing updates"
+          />
+        </View>
+      )}
+      {push.savedListingPreferenceError && (
+        <RowItem icon="refresh-outline" label="Retry loading saved listing settings"
+          onPress={() => void push.retrySavedListingPreference()} />
+      )}
       {footnote ? (
         <Text
           style={styles.footnote}

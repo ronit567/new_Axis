@@ -19,6 +19,7 @@ import {
 } from '../lib/push/native'
 import { createTapCoordinator, type TapCoordinator } from '../lib/push/tapCoordinator'
 import { navigationRef } from '../lib/navigation'
+import { isRetryableError, MAX_QUERY_RETRIES, retryDelayMs } from '../lib/retryPolicy'
 import type { RootStackParamList } from '../types'
 
 // What the push lifecycle should treat as "the account on this device". Only a
@@ -100,14 +101,38 @@ function openChat(target: MessagePushTarget): void {
  */
 export function usePushTapRouting(): void {
   const { loading, isSignedIn, user } = useAuth()
+  const queryClient = useQueryClient()
   const { data: profile } = useCurrentProfile()
   const readyUserId = !loading && isSignedIn && user && profile ? user.id : null
+
+  const { mutate: acknowledgeListingNotification } = useMutation({
+    mutationFn: ({ notificationId, userId }: { notificationId: string; userId: string }) =>
+      PushRepository.acknowledgeListingNotification(notificationId, userId),
+    retry: (failureCount, error) => failureCount < MAX_QUERY_RETRIES && isRetryableError(error),
+    retryDelay: attempt => retryDelayMs(attempt),
+    onSuccess: (_result, { userId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(userId) })
+    },
+  })
+  const acknowledgeRef = useRef(acknowledgeListingNotification)
+  acknowledgeRef.current = acknowledgeListingNotification
 
   const coordinatorRef = useRef<TapCoordinator | null>(null)
   if (!coordinatorRef.current) {
     coordinatorRef.current = createTapCoordinator({
-      resolve: (payload, userId) => PushRepository.resolveMessageTarget(payload.messageId, userId),
+      resolve: async (payload, userId) => {
+        if (payload.type === 'message') return PushRepository.resolveMessageTarget(payload.messageId, userId)
+        const listingId = await PushRepository.resolveListingTarget(payload.notificationId, userId)
+        return listingId ? { open: 'listing', listingId, notificationId: payload.notificationId } : null
+      },
       openChat,
+      openListing: ({ listingId, notificationId }, userId) => {
+        if (!signedInNavigatorReady()) return
+        void queryClient.invalidateQueries({ queryKey: queryKeys.listing(listingId), exact: true })
+        navigationRef.navigate('ListingDetail', { listingId })
+        acknowledgeRef.current({ notificationId, userId })
+      },
       openFallback: () => {
         if (navigationRef.isReady()) navigationRef.navigate('Notifications')
       },
@@ -182,6 +207,26 @@ export function usePushSettings() {
     enabled: !!user,
   })
 
+  const savedListingKey = queryKeys.savedListingPushPreference(userId)
+  const savedListingPreference = useQuery({
+    queryKey: savedListingKey,
+    queryFn: () => PushRepository.getSavedListingPushEnabled(userId),
+    enabled: !!user,
+  })
+  const setSavedListingPreference = useMutation({
+    mutationFn: (enabled: boolean) => PushRepository.setSavedListingPushEnabled(enabled),
+    onMutate: async enabled => {
+      await queryClient.cancelQueries({ queryKey: savedListingKey, exact: true })
+      const previous = queryClient.getQueryData<boolean | null>(savedListingKey)
+      queryClient.setQueryData(savedListingKey, enabled)
+      return { previous }
+    },
+    onError: (_error, _enabled, snapshot) => {
+      queryClient.setQueryData(savedListingKey, snapshot?.previous)
+    },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: savedListingKey, exact: true }) },
+  })
+
   const setPreference = useMutation({
     mutationFn: (enabled: boolean) => PushRepository.setMessagePushEnabled(enabled),
     onMutate: async (enabled) => {
@@ -211,6 +256,11 @@ export function usePushSettings() {
     supported,
     permission,
     messagesEnabled: preference.data,
+    savedListingsEnabled: savedListingPreference.data,
+    savedListingPreferenceError: savedListingPreference.isError,
+    retrySavedListingPreference: savedListingPreference.refetch,
+    setSavedListingsEnabled: setSavedListingPreference.mutateAsync,
+    savingSavedListingPreference: setSavedListingPreference.isPending,
     preferenceLoading: preference.isLoading,
     preferenceError: preference.isError,
     retryPreference: preference.refetch,

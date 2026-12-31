@@ -51,18 +51,19 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
       <Text style={styles.paragraph}>
         Axis only sends notifications if you allow them. When you do, your phone
         gives Axis a push token, an address that lets a notification reach that
-        device. We store the token with your account and use it only to tell you
-        about new messages. A notification only tells you that you have a new
-        message — never who sent it or what it says — and carries an internal
-        reference so the app can open the right conversation once you are signed
-        in.
+        device. We store that token with your account to send new-message
+        notifications and, if you turn them on, updates to listings you have
+        saved. Notification previews leave out names, listings and message text.
+        An internal reference lets the app open the relevant screen once you
+        are signed in.
       </Text>
       <Text style={styles.paragraph}>
         Notifications travel through Expo's push service and then Apple Push
         Notification service (on iPhone and iPad) or Firebase Cloud Messaging
         (on Android), which process the token and the notification to deliver
-        it. You can turn message notifications off in Settings, or turn off
-        notifications for Axis in your device settings, at any time. Signing out
+        it. You can change message and saved listing notifications separately
+        in Axis Settings, or turn off all Axis notifications in your device
+        settings. Signing out
         or deleting your account disconnects the device, and disconnected device
         records are deleted within 30 days.
       </Text>
