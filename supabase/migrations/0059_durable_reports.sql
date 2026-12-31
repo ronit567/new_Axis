@@ -31,8 +31,9 @@
 --
 -- WHEN A COPY FAILS the report is still filed, and reports_queue.evidence_status
 -- says what is missing. The list of photos can be rebuilt from the saved copy and
--- is retried, and until that works the photos named in the copy are held too. A copy that was never saved cannot be rebuilt: the listing and
--- messages may have changed since, so it stays marked as missing.
+-- is retried, and until that works the photos named in the copy are held too. A
+-- copy that was never saved cannot be rebuilt: the listing and messages may have
+-- changed since, so it stays marked as missing.
 --
 -- Every reason and column version 1.0 sends is still accepted.
 --
@@ -491,6 +492,15 @@ create or replace function private.as_uuid(p_text text)
   returns uuid language sql immutable set search_path = '' as $$
   select case when pg_input_is_valid(p_text, 'uuid') then p_text::uuid end
 $$;
+-- Version 1.0's edit requests can still name a photo the listing has dropped.
+create or replace function private.photo_is_proposed(p_name text)
+  returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.listing_edit_requests r,
+           unnest(coalesce(r.proposed_image_urls, '{}') || coalesce(r.proposed_thumb_urls, '{}')) url
+     where r.listing_id = private.as_uuid(split_part(p_name, '/', 2)) and r.status = 'pending'
+       and substring(url from '/listing-images/([^?#]+)') = p_name)
+$$;
 create or replace function private.photo_in_use(p_bucket text, p_name text)
   returns boolean language sql stable security definer set search_path = '' as $$
   select case p_bucket
@@ -501,9 +511,10 @@ create or replace function private.photo_in_use(p_bucket text, p_name text)
       select 1 from public.listings l, unnest(l.image_urls || l.thumb_urls) url
        where l.id = private.as_uuid(split_part(p_name, '/', 2))
          and substring(url from '/listing-images/([^?#]+)') = p_name)
+      or private.photo_is_proposed(p_name)
     else false end
 $$;
-revoke all on function private.as_uuid(text), private.photo_in_use(text, text)
+revoke all on function private.as_uuid(text), private.photo_is_proposed(text), private.photo_in_use(text, text)
   from public, anon, authenticated;
 grant execute on function private.photo_in_use(text, text) to service_role;
 
@@ -668,9 +679,11 @@ create trigger axis_retire_avatar after update of avatar_url on public.profiles
   for each row when (old.avatar_url is distinct from new.avatar_url)
   execute function private.retire_reported_avatar();
 
--- A seller can also retire an original by editing a listing. If the same photo is
--- added back first it stays queued but in use, which keeps it. One that has gone
--- in the meantime is refused, so a listing never shows a photo that is not there.
+-- Every original and thumbnail an edit takes off is queued with the edit itself.
+-- The app asks for them to be removed too, but that request can fail or never be
+-- sent. If the same photo is added back first it stays queued but in use, which
+-- keeps it. One that has gone in the meantime is refused, so a listing never
+-- shows a photo that is not there.
 create or replace function private.retire_reported_listing_photos()
   returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -699,9 +712,8 @@ begin
   insert into private.deferred_photo_deletes (object_id)
   select o.id from storage.objects o
    where o.bucket_id = 'listing-images' and o.name = any (before_edit)
-     and not o.name = any (after_edit) and private.photo_is_held(o.id)
+     and not o.name = any (after_edit)
   on conflict do nothing;
-  -- One of them may have been queued earlier, when it was still in use.
   if exists (select 1 from private.removable_photos r
               where r.bucket_id = 'listing-images' and r.name = any (before_edit)) then
     perform private.request_photo_cleanup();

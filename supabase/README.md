@@ -325,7 +325,9 @@ delete `storage.objects` rows, which left the files. They now fill
 `private.deferred_photo_deletes` or `private.account_photo_cleanup`, and
 `pending_account_photos` offers both to `photo-cleanup`. A photo that a report
 still needs is left off until `report-alert` has copied it, and so is one that a
-listing or profile shows. Deleting an account any other way, the dashboard
+listing or profile shows. An edit queues every original and thumbnail it takes
+off, in the same transaction, so nothing depends on the app's own request. Deleting
+an account any other way, the dashboard
 included, queues its photos too. A trigger on `storage.objects` checks every
 removal, whoever asked: a photo that is needed is kept, and queued for later.
 `docs/MODERATION.md` explains the status columns.

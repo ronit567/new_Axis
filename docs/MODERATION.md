@@ -127,7 +127,8 @@ A report is always filed, even when copying what was reported fails.
 | `photos unavailable` | Some photos were already gone, or were skipped. `photos_unavailable` says how many | Decide on what is there |
 | `no copy` | Nothing was copied. `evidence_error` says why | It is **not** retried: the listing and messages may have changed since. Look at them now. The `current_*` columns show today's values, not what was reported |
 
-Removing a listing, deleting one and deleting an account all queue the photos,
+Removing a listing, deleting one, deleting an account and taking a photo off a
+listing or profile all queue the photos, whether or not the app asks for it,
 and `photo-cleanup` removes the files within about a minute. **Until a file is
 removed, its own address still opens.** A photo a report needs waits for its copy
 first. A photo that its listing or profile shows is never removed: the request is
