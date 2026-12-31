@@ -48,23 +48,59 @@ if (manifest?.NSPrivacyTracking !== false || manifest?.NSPrivacyTrackingDomains?
   problems.push('The privacy manifest must declare no tracking or tracking domains');
 }
 
+const connectLabels = new Map([
+  ['EmailAddress', 'Contact Info → Email Address'],
+  ['Name', 'Contact Info → Name'],
+  ['UserID', 'Identifiers → User ID'],
+  ['PhotosorVideos', 'User Content → Photos or Videos'],
+  ['EmailsOrTextMessages', 'User Content → Emails or Text Messages'],
+  ['OtherUserContent', 'User Content → Other User Content'],
+  ['ProductInteraction', 'Usage Data → Product Interaction'],
+  ['CrashData', 'Diagnostics → Crash Data'],
+  ['OtherDiagnosticData', 'Diagnostics → Other Diagnostic Data'],
+  ['DeviceID', 'Identifiers → Device ID'],
+]);
+const expectedPurpose = 'App Functionality';
+const worksheet = read('APP_STORE_CONNECT_ANSWERS.md');
+const privacySections = worksheet.split(/^## App Privacy[ \t]*\r?$/m);
+if (privacySections.length !== 2) problems.push('Expected exactly one App Privacy section');
+
+const privacySection = privacySections[1]?.split(/^## /m)[0] ?? '';
+const privacyLines = privacySection.split(/\r?\n/).map((line) => line.trim());
+const tableStart = privacyLines.findIndex((line) => line.includes('|'));
+const header = '| App Store Connect data type | Manifest suffix | Linked | Tracking | Purpose | Source |';
+if (tableStart === -1 || privacyLines[tableStart] !== header ||
+    privacyLines[tableStart + 1] !== '| --- | --- | --- | --- | --- | --- |') {
+  problems.push('Malformed App Privacy table header or separator');
+}
+const table = [];
+let insideTable = true;
+for (const line of privacyLines.slice(tableStart + 2)) {
+  if (!line) insideTable = false;
+  else if (insideTable || line.includes('|')) table.push(line);
+}
 const declarations = new Map();
-for (const line of read('APP_STORE_CONNECT_ANSWERS.md').split('\n')) {
-  const row = line.match(/^\| (.+?) \| `(\w+)` \| (Yes|No) \| (Yes|No) \| (App Functionality) \|/);
-  if (!row) continue;
+for (const line of table) {
+  const row = line.match(/^\| ([^|]+) \| `(\w+)` \| (Yes|No) \| (Yes|No) \| ([^|]+) \| ([^|]+) \|$/);
+  if (!row || row.slice(1).some((value) => !value.trim())) {
+    problems.push(`Malformed App Privacy data row: ${line}`);
+    continue;
+  }
   const [, label, type, linked, tracking, purpose] = row;
   if (declarations.has(type)) problems.push(`Duplicate Connect privacy row for ${type}`);
-  declarations.set(type, { label, linked: linked === 'Yes', tracking: tracking === 'Yes', purpose });
-}
-
-const deviceId = declarations.get('DeviceID');
-if (deviceId?.label !== 'Identifiers → Device ID' || !deviceId.linked || deviceId.tracking) {
-  problems.push('Connect must disclose Device ID as linked to the user and unused for tracking');
+  if (connectLabels.get(type) !== label) problems.push(`Unexpected Connect label for ${type}: ${label}`);
+  if (purpose !== expectedPurpose) problems.push(`Unsupported Connect purpose for ${type}: ${purpose}`);
+  if (tracking !== 'No') problems.push(`Connect declares tracking for ${type}`);
+  declarations.set(type, { linked: linked === 'Yes', tracking: tracking === 'Yes' });
 }
 
 const manifestTypes = new Set();
 for (const entry of manifest?.NSPrivacyCollectedDataTypes ?? []) {
-  const type = entry.NSPrivacyCollectedDataType.replace(/^NSPrivacyCollectedDataType/, '');
+  const type = entry.NSPrivacyCollectedDataType?.match(/^NSPrivacyCollectedDataType(\w+)$/)?.[1];
+  if (!type || !connectLabels.has(type)) {
+    problems.push(`Unrecognized manifest privacy type: ${entry.NSPrivacyCollectedDataType}`);
+    continue;
+  }
   if (manifestTypes.has(type)) problems.push(`Duplicate manifest privacy type ${type}`);
   manifestTypes.add(type);
 
@@ -72,20 +108,30 @@ for (const entry of manifest?.NSPrivacyCollectedDataTypes ?? []) {
   if (!row ||
       row.linked !== entry.NSPrivacyCollectedDataTypeLinked ||
       row.tracking !== entry.NSPrivacyCollectedDataTypeTracking ||
-      row.purpose !== 'App Functionality' ||
-      entry.NSPrivacyCollectedDataTypePurposes.join(',') !== 'NSPrivacyCollectedDataTypePurposeAppFunctionality') {
+      entry.NSPrivacyCollectedDataTypePurposes?.length !== 1 ||
+      entry.NSPrivacyCollectedDataTypePurposes[0] !== 'NSPrivacyCollectedDataTypePurposeAppFunctionality') {
     problems.push(`Connect privacy row does not match the manifest for ${type}`);
   }
 }
-for (const type of declarations.keys()) {
-  if (!manifestTypes.has(type)) problems.push(`Connect lists ${type}, which is absent from the manifest`);
+for (const type of connectLabels.keys()) {
+  if (!manifestTypes.has(type)) problems.push(`Missing manifest privacy type ${type}`);
+}
+if (declarations.get('DeviceID')?.linked !== true) {
+  problems.push('Connect must disclose Device ID as linked to the user');
+}
+if (declarations.get('OtherDiagnosticData')?.linked !== false) {
+  problems.push('Connect must disclose Other Diagnostic Data as unlinked');
 }
 
-const reviewNotes = read('REVIEW_NOTES.md').split(/^---\r?$/m)[1]?.trim();
-if (!reviewNotes || /<[^>]+>|\b(?:TODO|REPLACE)\b/.test(reviewNotes)) {
+const appleNotesLimit = 4000;
+const privateLoginReserve = 200;
+const notes = read('REVIEW_NOTES.md');
+const divider = /^---[ \t]*\r?$/m.exec(notes);
+const reviewNotes = divider && notes.slice(divider.index + divider[0].length).trim();
+if (!reviewNotes || /<[^>]+>|\b(?:TODO|REPLACE)(?:_\w+)?\b/i.test(reviewNotes)) {
   problems.push('Review Notes need a paste-ready section without unresolved placeholders');
-} else if (Buffer.byteLength(reviewNotes) >= 4000) {
-  problems.push('Review Notes must leave room for the private second demo login within Apple’s 4000-byte limit');
+} else if (Buffer.byteLength(reviewNotes) > appleNotesLimit - privateLoginReserve) {
+  problems.push(`Review Notes must reserve ${privateLoginReserve} bytes for the private second demo login`);
 }
 
 if (problems.length) {

@@ -18,7 +18,8 @@ with any open verification, including TestFlight. Uploading the signed binary
 for TestFlight is an earlier step.
 
 Run `node store/check-submission.mjs` for the tracked metadata and manifest
-preflight alone. The full gate also requires the pinned compliance guard
+preflight, or `node store/check-ledger.mjs` to check ledger evidence on its own.
+The full gate also requires the pinned compliance guard
 (`APP_STORE_GUARD`, default `~/.claude/hooks/app-store-compliance-guard.sh`)
 and the metadata auditor (`APP_STORE_SKILL_DIR/scripts/metadata-audit.py`,
 default skill directory `~/.claude/skills/app-store-compliance`). Obtain
@@ -45,7 +46,7 @@ instructions. Keep the headings and table columns as written.
 | R03 | Review | you | open | Verify both private review logins against the signed build, with confirmed Auth users, profiles, sample listings with photos and a conversation. Recheck both logins after tests that delete an account. |
 | R04 | Auth | you | open | Verify signup hook, campus email restrictions and exceptions, confirmation, password reset, cooldown and production email delivery with test accounts. |
 | R13 | Export | you | open | Verify the signed build's export answers and Connect storefront settings against the Canada-only release plan. |
-| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID for App Functionality, with tracking disabled. |
+| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
 | R15 | Age rating | you | open | Record truthful Connect questionnaire answers and verify the Canadian 16+ rating on the current OS scale and the separate legacy result. |
 | R16 | Screenshots | you | open | Capture signed 1.1.0 screenshots for the accepted iPhone and 13-inch iPad slots. Upload and inspect each localized set in Connect. |
 | R17 | Devices | you | open | Complete the signed-device matrix below on a real iPhone and iPad, including accessibility and resizing. |
@@ -53,18 +54,21 @@ instructions. Keep the headings and table columns as written.
 | R19 | Staging | you | open | Rehearse the final migration sequence and worker deployment on staging. Pass the database suite and prove the installed 1.0 still works against the upgraded backend. |
 | R24 | UGC images | you | open | Confirm the photo moderation policy, queue coverage and response path. Verify any screening or reactive controls claimed in Review Notes. |
 | R25 | Policies | you | open | Read back the live Terms, privacy policy and guidelines. Check 16+, guest visibility, push and retention disclosures against the signed build and deployed services. |
+| R26 | University references | you | open | Verify the wording and use of Western University’s name and sign-up email domains. Keep the non-affiliation disclosure and supporting permission or policy evidence ready for App Review. |
 | R27 | Support | you | open | Verify mail to the published support address and the separate report-alert mailbox reaches the person responsible for each. |
-| R28 | Diagnostics | you | open | Confirm source-map upload and symbolication for the signed candidate with a privacy-safe test event. |
+| R28 | Diagnostics | you | open | Confirm source-map upload and crash symbolication for the signed candidate. Inspect a privacy-safe failed-request event and verify only the operation, code and permitted event/build metadata are attached. |
 | R31 | Content rights | you | open | Confirm the Terms cover displaying user submissions and verify the Connect answer for any third-party content. |
 | R34 | Server safety | agent | open | Verify the server-safety changes are integrated with unique migrations and Tickets are hidden in the 1.1 client. Review existing Tickets listing behavior on 1.0 and 1.1. |
 | R35 | Production | you | open | Verify production migration parity for the intended candidate, deploy the verified sequence through the release process, and check all workers, queues and old-client compatibility. Record the rollback or forward-fix plan. |
 | R36 | EAS / APNs | you | open | Confirm EAS access, signed profiles, bundle and team. Verify the APNs key and signed production entitlement, then demonstrate two-account push and tap routing on hardware. |
 | R37 | TestFlight | you | open | Upload the exact store build and run the Western pilot on TestFlight. Check tester installs, task results and triaged feedback before clearing App Review. |
-| R38 | Submission | you | open | Check Connect metadata, What's New, review contact, both demo accounts, build selection and accessibility declarations against the final candidate. Verify any work that landed after drafting these files. |
+| R38 | Submission | you | open | Check Connect metadata, What's New, review contact, both demo accounts, build selection and accessibility declarations against the final candidate. Save and verify Manually release this version in Connect. Verify any work that landed after drafting these files. |
 
 ## Evidence
 
-Record each verified row as `- Rnn YYYY-MM-DD — artifact or private evidence reference`.
+Record each verified row as `- Rnn YYYY-MM-DD | reference | verification summary`.
+Use a concrete HTTPS artifact URL or a private evidence identifier prefixed
+with `private:`. Summarize what passed and which candidate it covers.
 For build or environment-dependent checks, record the source SHA, EAS build ID
 and iOS version/build number, environment, tester or operator, and result in
 the referenced artifact. Use redacted summaries; keep personal data, accounts,
@@ -131,8 +135,9 @@ alerts, universal links and OTA update controls are outside the current copy.
    value for `ascAppId` if the authorized submit workflow needs it.
    Check Apple processing, then select the exact build in TestFlight. After
    the pilot and Connect checks, run `npm run check:store:submit` before
-   sending that build to App Review. Capture current listing screenshots from
-   the same signed candidate.
+   sending that build to App Review. Save **Manually release this version**
+   and record the setting before submission. Capture current listing screenshots
+   from the same signed candidate.
 
 [Push setup and smoke test](PUSH_NOTIFICATIONS.md) ·
 [Expo SDK compatibility](https://docs.expo.dev/versions/v57.0.0/) ·
@@ -196,7 +201,7 @@ by seeding keywords into source.
 | --- | --- | --- | --- |
 | APPLE-ACCOUNT-DELETION-WEAK | `supabase/migrations/0054_account_photo_cleanup.sql:85` | `delete from auth.users where id = uid` | Settings calls `delete_current_account()` through `src/repositories/ProfileRepository.ts`, which deletes the auth user. The `mailto:` links are legal and support contacts. |
 | WEB-TRACKING-TECHNOLOGIES | `package-lock.json:5216` | `es-set-tostringtag` | The `gtag` pattern matches the dependency name `es-set-tostringtag` in the lockfile. |
-| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Expo registers the bundle identifier as a URL scheme on every prebuild, so this fires for any Expo app. No handler exists for any scheme and no token, reset link or credential is ever passed through one; auth uses emailed codes. Revisit if deep links are ever wired. |
+| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. Before reusing the waiver on a candidate with listing links, verify that the app accepts only HTTPS URLs for the allowlisted host and listing path. Confirm it rejects arbitrary routes and custom-scheme input and never takes credentials or auth tokens from links. Reassess new scanner findings against the actual handler. |
 | BOTH-SUBSCRIPTION-HARD-CANCEL | `src/lib/fetchWithTimeout.ts:32` | `caller's signal (React Query cancelling` | Axis sells nothing: no subscriptions, no in-app purchases, no payments. The rule pairs the word "subscribe" with "call ... cancel" anywhere in the source. Here "subscribe" is realtime channel and AppState subscriptions, and the cited line is a comment about a caller's AbortSignal cancelling a request. |
 
 ## Reviewed dependencies
@@ -207,7 +212,7 @@ app and deployed services before closing R14 and R25.
 | Package | Off device | Note |
 | --- | --- | --- |
 | `@supabase/supabase-js` | yes | The backend. Hosts account and marketplace data, including signed-in push installations. |
-| `@sentry/react-native` | yes | Crash data only. `sendDefaultPii: false`, `setUser()` never called, `tracesSampleRate: 0`, query strings stripped. |
+| `@sentry/react-native` | yes | Crash diagnostics and sanitized failed requests. Crash events drop console breadcrumbs, URL queries and fragments, and recorded request cookies and headers. The failed-request scrubber rebuilds the payload from operation and error-code tags and event/build metadata. Default PII and tracing are off. |
 | `expo-image` | yes | Fetches listing and avatar images from Supabase Storage. Sends nothing of its own. |
 | `@expo-google-fonts/dm-sans` | no | Font files are bundled at build time; no runtime request to Google. |
 | `@expo/vector-icons` | no | Icon fonts, bundled at build time. Was a transitive dependency of `expo` before SDK 57 and is now declared directly; nothing about its behaviour changed. |

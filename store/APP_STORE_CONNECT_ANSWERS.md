@@ -18,12 +18,14 @@ This worksheet is proposed submission data. Record verification in the
 | Support URL | https://dataaxis.org/support |
 | Marketing URL | https://dataaxis.org |
 | Availability and export | Verify actual storefront availability. Canada only is the release plan. Confirm the export declaration against the final binary and distribution before changing availability. |
+| App Store Version Release | Select and save **Manually release this version** before submitting to App Review. |
 
-[Existing Canadian listing](https://apps.apple.com/ca/app/axis-student-marketplace/id6814599468)
+[Existing Canadian listing](https://apps.apple.com/ca/app/axis-student-marketplace/id6814599468) ·
+[Apple's release options](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)
 
 ## App Privacy
 
-Answer **Yes** to collection and **No** to tracking. These are the nine
+Answer **Yes** to collection and **No** to tracking. These are the ten
 declarations in the candidate's first-party manifest. Compare them with the
 signed build, including SDK manifests and actual data handling, before
 publishing. The linked Device ID is the retained Expo push token used to reach
@@ -39,6 +41,7 @@ an installation that opted into message notifications.
 | User Content → Other User Content | `OtherUserContent` | Yes | No | App Functionality | Listing fields, bio, program, year, typed pickup spot and reports |
 | Usage Data → Product Interaction | `ProductInteraction` | Yes | No | App Functionality | Views, saves and read receipts |
 | Diagnostics → Crash Data | `CrashData` | No | No | App Functionality | Scrubbed Sentry crash events, with default PII and tracing disabled |
+| Diagnostics → Other Diagnostic Data | `OtherDiagnosticData` | No | No | App Functionality | Sentry’s failed-request events retain the operation name and error code plus event and build metadata. The scrubber drops the rest of the event for this path. |
 | Identifiers → Device ID | `DeviceID` | Yes | No | App Functionality | Push installation token tied to the signed-in recipient and relayed through Expo and APNs on iOS |
 
 Pickup information is typed by users. IDFA, location sensor data, payment data
@@ -84,12 +87,16 @@ account-only flows, and use the two verified accounts described in
 ## Screenshots
 
 Capture from the signed 1.1.0 candidate with seeded listings, photos and demo
-accounts. Use an accepted iPhone set and the required 13-inch iPad set
-(`supportsTablet: true`). Capture the iPhone with Dynamic Island (medium
-display) set, Apple's current required-size listing. Check Media Manager for
-any additional required slots and allowed scaling. A 13-inch iPad accepts
-2048 × 2732 or 2064 × 2752 portrait captures, or the dimensions reversed for
-landscape.
+accounts. Use Apple's current display slots and confirm how Media Manager
+marks each slot satisfied for this version. Capture enough coverage for both
+iPhone slot rules and the required iPad 13-inch display (`supportsTablet: true`).
+
+| Display slot | Accepted portrait sizes | Upload and scaling |
+| --- | --- | --- |
+| iPhone with Dynamic Island (large display) | 1260 × 2736, 1290 × 2796, 1320 × 2868 | Preferred large iPhone set. |
+| iPhone with Face ID (large display) | 1284 × 2778, 1242 × 2688 | Required if the Dynamic Island large set is absent. Apple can scale the Dynamic Island large set into this slot. |
+| iPhone with Dynamic Island (medium display) | 1179 × 2556, 1206 × 2622 | Apple's required-device-size summary lists this slot. Apple can scale the Face ID large set into it. Verify the inherited images or upload a dedicated set. |
+| iPad 13-inch display | 2064 × 2752, 2048 × 2732 | Required. Reverse dimensions for landscape captures. |
 
 Show Home, Search, listing detail, messaging and posting. Use the actual iPad
 layout. Use fictional content and omit personal data, credentials, Tickets

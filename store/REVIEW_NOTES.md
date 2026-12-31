@@ -61,7 +61,7 @@ Reach support at axis.app@outlook.com or Settings → Help & support.
 SERVICES AND PRIVACY
 
 Supabase provides sign-in, data and storage. Resend sends report emails.
-Sentry receives scrubbed crash diagnostics. Expo and Apple Push Notification
-service deliver opted-in message notifications. Push previews omit names and
+Sentry receives scrubbed crash and failed-request diagnostics. Expo and Apple
+Push Notification service deliver opted-in message notifications. Push previews omit names and
 message text. The retained delivery token is disclosed as Device ID for app
 functionality. Axis does not use these services for advertising or tracking.

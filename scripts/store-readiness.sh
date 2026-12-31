@@ -29,12 +29,6 @@ trap 'rm -rf "$TMP"' EXIT
 
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
-# Something only a person with store access can close: a failure once we are
-# about to submit, a reminder before that.
-needs_you() {
-  if [ "$SUBMIT" -eq 1 ]; then fail "$1"; else echo "NEEDS YOU: $1"; fi
-}
-
 # Run a command quietly; on failure show the tail so the cause is in the log.
 run_check() {
   label=$1
@@ -254,61 +248,18 @@ fi
 # ── G7 Ledger ───────────────────────────────────────────────────────────────
 echo ""
 echo "--- G7 Ledger"
-ledger_rows "Items" >"$TMP/items"
-touch "$TMP/pending"
-awk -F'|' -v pending="$TMP/pending" '
-  function trim(value) {
-    sub(/^[[:space:]]+/, "", value)
-    sub(/[[:space:]]+$/, "", value)
-    return value
-  }
-  FILENAME == ARGV[1] {
-    if (/^## /) evidence = $0 == "## Evidence"
-    if (evidence && /^- R[0-9][0-9] [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] — .+/)
-      verified[substr($0, 3, 3)] = 1
-    next
-  }
-  {
-    id = trim($2); owner = trim($4); status = trim($5); detail = trim($6)
-    if (NF != 7 || id !~ /^R[0-9][0-9]$/ || seen[id]++ || trim($3) == "" ||
-        (owner != "agent" && owner != "you") || (status != "open" && status != "done") || detail == "") {
-      print "invalid or duplicate release row: " $0
-    } else if (status == "done" && !verified[id]) {
-      print id " is marked done without dated verification evidence"
-    }
-    if (status == "open") print owner "|" id " — " detail > pending
-    rows++
-  }
-  END { if (rows == 0) print "release verification table is missing or empty" }
-' "$LEDGER" "$TMP/items" >"$TMP/ledger-errors" || fail "could not validate the release ledger"
-if [ -s "$TMP/ledger-errors" ]; then
-  fail "invalid release ledger entries"
-  sed 's/^/      /' "$TMP/ledger-errors"
+if [ "$SUBMIT" -eq 1 ]; then
+  node store/check-ledger.mjs --submit || FAILS=$((FAILS + 1))
+else
+  node store/check-ledger.mjs || FAILS=$((FAILS + 1))
 fi
-
-OPEN_AGENT=0
-NEEDS=0
-while IFS='|' read -r owner description; do
-  case "$owner" in
-    agent)
-      fail "$description"
-      OPEN_AGENT=$((OPEN_AGENT + 1))
-      ;;
-    you)
-      needs_you "$description"
-      NEEDS=$((NEEDS + 1))
-      ;;
-  esac
-done <"$TMP/pending"
-[ "$OPEN_AGENT" -ne 0 ] || pass "no open candidate code items"
-[ "$NEEDS" -ne 0 ] || pass "no open operator verification items"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   if [ "$SUBMIT" -eq 1 ]; then
     echo "Repository checks passed and the release ledger has dated operator evidence."
   else
-    echo "Repository checks passed. Operator verification pending: $NEEDS."
+    echo "Repository checks passed. See the ledger output for operator verification."
     echo "Run check:store:submit before App Review."
   fi
   echo "STORE-READINESS: PASS"
