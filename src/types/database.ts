@@ -343,6 +343,21 @@ export type Database = {
           },
         ]
       }
+      saved_search_alerts: {
+        Row: {
+          categories: string[]
+          condition: string | null
+          created_at: string
+          id: string
+          price_max: number | null
+          price_min: number | null
+          query: string
+          user_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       notifications: {
         Row: {
           actor_id: string | null
@@ -632,6 +647,16 @@ export type Database = {
       }
     }
     Functions: {
+      subscribe_saved_search: {
+        Args: {
+          p_query: string
+          p_categories?: string[]
+          p_price_min?: number
+          p_price_max?: number
+          p_condition?: string
+        }
+        Returns: string
+      }
       search_listings: {
         Args: {
           p_query?: string
@@ -719,6 +744,10 @@ export type Database = {
         Returns: boolean
       }
       confirm_push_installation_v2: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      confirm_push_installation_v3: {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
         Returns: boolean
       }

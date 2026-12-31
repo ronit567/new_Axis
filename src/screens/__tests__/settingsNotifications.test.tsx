@@ -106,6 +106,13 @@ describe('Settings > Notifications', () => {
     expect(mockPush.setMessagesEnabled).toHaveBeenCalledWith(false);
   });
 
+  it('opens saved search alerts even when device push is unavailable', () => {
+    mockPush.supported = false;
+    renderSettings();
+    fireEvent.press(screen.getByText('Saved search alerts'));
+    expect(navigation['navigate']).toHaveBeenCalledWith('SavedSearchAlerts');
+  });
+
   it('says so on a device that cannot receive notifications', () => {
     mockPush.supported = false;
     renderSettings();

@@ -9,6 +9,7 @@ export const queryKeys = {
   // InfiniteData pages, this one is a flat Listing[] — sharing the prefix
   // would let broad setQueriesData calls assume the wrong shape.
   sellerListings: (sellerId: string) => ['sellerListings', sellerId] as const,
+  savedSearchAlerts: (userId: string) => ['savedSearchAlerts', userId] as const,
   savedListings: (userId: string) => ['savedListings', userId] as const,
   profile: (viewer: string, userId: string) => ['profile', viewer, userId] as const,
   currentProfile: (viewer: string) => ['profile', viewer, 'me'] as const,

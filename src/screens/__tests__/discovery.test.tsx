@@ -8,6 +8,7 @@ import ProfileScreen from '../ProfileScreen';
 import SellerProfileScreen from '../SellerProfileScreen';
 import SavedScreen from '../SavedScreen';
 import SearchScreen from '../SearchScreen';
+import { SavedSearchAlertRepository } from '../../repositories/SavedSearchAlertRepository';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -56,14 +57,16 @@ const item = { id: '1', title: 'Chair', price: 45, saved: false, thumbUrls: [], 
 const results = { data: { pages: [{ items: [item] }] } };
 
 function mount(ui: React.ReactElement) {
-  return render(
-    <SafeAreaProvider initialMetrics={{
-      frame: { width: 390, height: 844, x: 0, y: 0 },
-      insets: { top: 54, bottom: 34, left: 0, right: 0 },
-    }}>
-      {ui}
-    </SafeAreaProvider>,
-  );
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <SafeAreaProvider initialMetrics={{
+        frame: { width: 390, height: 844, x: 0, y: 0 },
+        insets: { top: 54, bottom: 34, left: 0, right: 0 },
+      }}>
+        {children}
+      </SafeAreaProvider>
+    ),
+  });
 }
 
 beforeEach(() => {
@@ -181,6 +184,38 @@ it('browses every category before searching and removes a category filter', () =
   expect(screen.getByText('Chair')).toBeOnTheScreen();
   fireEvent.press(screen.getByLabelText('Remove Sports filter'));
   expect(screen.getByText('Browse')).toBeOnTheScreen();
+});
+
+it('opts in with the query and filters only after those criteria finish searching', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const subscribe = jest.spyOn(SavedSearchAlertRepository, 'subscribe').mockResolvedValue();
+  const empty = { data: { pages: [{ items: [] }] }, isSuccess: true };
+  mockSearch.mockReturnValue({ ...empty, isDebouncing: true });
+  const view = mount(<SearchScreen navigation={navigation} />);
+  fireEvent.press(screen.getByText('Textbooks'));
+  fireEvent.changeText(screen.getByLabelText('Search items'), 'CHEM 2213');
+  expect(screen.queryByRole('button', { name: 'Notify me about new matches' })).toBeNull();
+  expect(subscribe).not.toHaveBeenCalled();
+
+  mockSearch.mockReturnValue({ ...empty, isDebouncing: false });
+  view.rerender(<SearchScreen navigation={navigation} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Notify me about new matches' }));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith('Search saved', expect.any(String), expect.any(Array)));
+  expect(subscribe).toHaveBeenCalledWith('CHEM 2213', { categories: ['Textbooks'] });
+  alert.mock.calls[0][2]?.[0].onPress?.();
+  expect(navigate).toHaveBeenCalledWith('SavedSearchAlerts');
+});
+
+it('asks guests to sign in before subscribing to a filtered search', () => {
+  mockAuth.isGuest = true;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const subscribe = jest.spyOn(SavedSearchAlertRepository, 'subscribe');
+  mockSearch.mockReturnValue({ data: { pages: [{ items: [] }] }, isSuccess: true, isDebouncing: false });
+  mount(<SearchScreen navigation={navigation} />);
+  fireEvent.press(screen.getByText('Textbooks'));
+  fireEvent.press(screen.getByRole('button', { name: 'Notify me about new matches' }));
+  expect(alert).toHaveBeenCalledWith('Sign in to save a search', expect.any(String), expect.any(Array));
+  expect(subscribe).not.toHaveBeenCalled();
 });
 
 it('folds the Search title while scrolling and keeps the input and filters available', () => {

@@ -58,9 +58,11 @@ export const PushRepository = {
       p_generation: input.generation,
       p_capability: input.capability,
     }
-    const result = await supabase.rpc('confirm_push_installation_v2', args)
-    if (!result.error) return result.data === true
-    if (!isMissingSchemaError(result.error)) throw result.error
+    for (const version of ['confirm_push_installation_v3', 'confirm_push_installation_v2'] as const) {
+      const result = await supabase.rpc(version, args)
+      if (!result.error) return result.data === true
+      if (!isMissingSchemaError(result.error)) throw result.error
+    }
 
     const legacy = await supabase.rpc('confirm_push_installation', args)
     if (legacy.error) throw legacy.error
@@ -121,7 +123,7 @@ export const PushRepository = {
       .select('listing_id')
       .eq('id', notificationId)
       .eq('user_id', userId)
-      .eq('type', 'listing_edited')
+      .in('type', ['listing_edited', 'search_match'])
       .maybeSingle()
     if (error) throw error
     if (!notification?.listing_id) return null
@@ -142,7 +144,7 @@ export const PushRepository = {
       .update({ read: true, read_at: new Date().toISOString() })
       .eq('id', notificationId)
       .eq('user_id', userId)
-      .eq('type', 'listing_edited')
+      .in('type', ['listing_edited', 'search_match'])
       .eq('read', false)
     if (error) throw error
   },

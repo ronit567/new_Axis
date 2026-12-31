@@ -336,8 +336,9 @@ export function toNotification(parts: NotificationParts): Notification {
   const actorName = actor?.name ?? 'Someone';
   const title = listing?.title ?? null;
   const changes = describeChanges(row.changes);
-  const message =
-    row.type === 'message'
+  const message = row.type === 'search_match'
+    ? 'A new listing matches one of your saved searches'
+    : row.type === 'message'
       ? title
         ? `${actorName} sent you a message about "${title}"`
         : `${actorName} sent you a message`

@@ -34,6 +34,12 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         personal information.
       </Text>
       <Text style={styles.paragraph}>
+        Recent searches are kept on this device and you can clear them in Search.
+        If you turn on an alert for a search, Axis stores its terms and filters
+        with your account to find new matches. Turning off the alert removes
+        that saved search from your account.
+      </Text>
+      <Text style={styles.paragraph}>
         We do not collect your location, your contacts, or any advertising
         identifier. Axis contains no advertising or analytics SDKs.
       </Text>
@@ -49,11 +55,13 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
 
       <Text style={styles.sectionTitle}>Notifications</Text>
       <Text style={styles.paragraph}>
-        Axis only sends notifications if you allow them. When you do, your phone
+        If you allow push notifications, your phone
         gives Axis a push token, an address that lets a notification reach that
         device. We store that token with your account to send new-message
         notifications and, if you turn them on, updates to listings you have
-        saved. Notification previews leave out names, listings and message text.
+        saved and new matches for searches you save. New matches also appear
+        in your in-app Notifications. Push previews leave out names, listings,
+        search terms and message text.
         An internal reference lets the app open the relevant screen once you
         are signed in.
       </Text>
@@ -61,9 +69,9 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         Notifications travel through Expo's push service and then Apple Push
         Notification service (on iPhone and iPad) or Firebase Cloud Messaging
         (on Android), which process the token and the notification to deliver
-        it. You can change message and saved listing notifications separately
-        in Axis Settings, or turn off all Axis notifications in your device
-        settings. Signing out
+        it. You can change message and saved listing notifications and turn off
+        individual saved search alerts in Axis Settings. Turn off all Axis
+        push notifications in your device settings. Signing out
         or deleting your account disconnects the device, and disconnected device
         records are deleted within 30 days.
       </Text>
