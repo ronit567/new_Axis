@@ -71,7 +71,7 @@ describe('Settings > Notifications', () => {
     expect(alert).toHaveBeenCalledTimes(1);
     const [title, body, buttons] = alert.mock.calls[0];
     expect(title).toBe('Turn on notifications?');
-    expect(body).toMatch(/never who sent it or what it says/);
+    expect(body).toMatch(/previews keep names, message text and listing details private/i);
 
     const continueButton = (buttons as { text: string; onPress?: () => void }[]).find(
       (b) => b.text === 'Continue',
