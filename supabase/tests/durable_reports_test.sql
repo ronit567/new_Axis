@@ -254,12 +254,39 @@ create function pg_temp.state() returns text
   select concat_ws('|', evidence_status, photos_expected, photos_pending, left(evidence_error, 5))
     from public.reports_queue where reporter_id = pg_temp.uid(4) and reason = 'threat'
 $$;
-select pg_temp.assert(pg_temp.state() = 'photos not listed|0|23514', 'the failure must show: ' || pg_temp.state());
+select pg_temp.assert(pg_temp.state() = 'photos not listed|1|23514', 'the failure must show: ' || pg_temp.state());
 select private.run_report_maintenance();
-select pg_temp.assert(pg_temp.state() = 'photos not listed|0|23514', 'a second failure must not stop the run: ' || pg_temp.state());
+select pg_temp.assert(pg_temp.state() = 'photos not listed|1|23514', 'a second failure must not stop the run: ' || pg_temp.state());
+-- Until then the photo named in the copy is held, though no job names it: through
+-- the profile letting go of it, a removal, and the person deleting their account.
+create function pg_temp.stored() returns boolean
+  language sql as $$ select exists (select 1 from storage.objects where bucket_id = 'avatars' and name = pg_temp.uid(3) || '/1735500000000.jpg') $$;
+create function pg_temp.offered() returns boolean
+  language sql as $$ select exists (select 1 from public.pending_account_photos where name = pg_temp.uid(3) || '/1735500000000.jpg') $$;
+create function pg_temp.try_remove() returns void
+  language plpgsql as $$
+begin
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.objects where bucket_id = 'avatars' and name = pg_temp.uid(3) || '/1735500000000.jpg';
+  perform set_config('storage.allow_delete_query', 'false', true);
+end;
+$$;
+update public.profiles set avatar_url = null where id = pg_temp.uid(3);
+select pg_temp.try_remove();
+select pg_temp.assert(pg_temp.stored() and not pg_temp.offered(), 'a photo named in the copy must be held before it is listed');
+select pg_temp.act_as(pg_temp.uid(3));
+select public.delete_own_account();
+reset role;
+select pg_temp.try_remove();
+select pg_temp.assert(pg_temp.stored() and not pg_temp.offered(), 'deleting the account must not end the hold');
 alter table private.report_photos drop constraint force_failure;
 select private.run_report_maintenance();
 select pg_temp.assert(pg_temp.state() = 'photos waiting|1|1', 'the next run must list the photo: ' || pg_temp.state());
+insert into storage.objects (bucket_id, name)
+select 'evidence', destination from public.next_report_photos((select id from public.reports where reporter_id = pg_temp.uid(4) and reason = 'threat'));
+select pg_temp.assert(pg_temp.state() = 'complete|1|0' and pg_temp.offered(), 'once copied, the original must be free to go: ' || pg_temp.state());
+select pg_temp.try_remove();
+select pg_temp.assert(not pg_temp.stored(), 'and the removal must then work');
 
 select 'ALL DURABLE REPORTS TESTS PASSED' as result;
 

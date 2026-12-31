@@ -122,6 +122,13 @@ select pg_temp.assert(cardinality(pg_temp.offered()) = 2
   'giving up on a copy must free the original and stay visible on the report');
 select pg_temp.assert(pg_temp.attempt($q$select mod.skip_photo_copies('56bbbbbb-0000-4000-8000-000000000001', 'Photos', 'again')$q$) like 'P0001%',
   'there must be nothing left to give up on');
+-- The same way out when the photos were never listed at all.
+update private.report_evidence set photos_listed_at = null where report_id = '56bbbbbb-0000-4000-8000-000000000001';
+select pg_temp.assert(pg_temp.offered() = array['56aaaaaa-0000-4000-8000-000000000002/1.jpg']
+  and (select held_for_copy = 1 and reports_not_listed = 1 from mod.photo_status()), 'an unlisted photo must count as held');
+select mod.skip_photo_copies('56bbbbbb-0000-4000-8000-000000000001', 'Photos', 'cannot be listed');
+select pg_temp.assert(cardinality(pg_temp.offered()) = 2 and (select reports_not_listed = 0 from mod.photo_status()),
+  'giving up must also free photos that were never listed');
 select pg_temp.act_as_guest();
 select pg_temp.assert(pg_temp.sees('56aaaaaa-0000-4000-8000-000000000001') and not pg_temp.sees('56aaaaaa-0000-4000-8000-000000000002'),
   'a guest must not see a removed listing');

@@ -25,12 +25,13 @@
 -- REMOVING A PHOTO always goes through the Storage API, because deleting the row
 -- in SQL leaves the stored file behind. private.deferred_photo_deletes is the
 -- queue. A photo leaves it once no report is waiting for a copy and nothing
--- shows it any more, and a trigger on storage.objects checks both again at the
--- moment of removal.
+-- shows it any more. A trigger on storage.objects checks both at the moment of
+-- every removal, whoever asked: a worker, the app or the dashboard. A photo that
+-- has to stay is kept and queued, and goes when it is free.
 --
 -- WHEN A COPY FAILS the report is still filed, and reports_queue.evidence_status
 -- says what is missing. The list of photos can be rebuilt from the saved copy and
--- is retried. A copy that was never saved cannot be rebuilt: the listing and
+-- is retried, and until that works the photos named in the copy are held too. A copy that was never saved cannot be rebuilt: the listing and
 -- messages may have changed since, so it stays marked as missing.
 --
 -- Every reason and column version 1.0 sends is still accepted.
@@ -374,12 +375,27 @@ create table if not exists private.report_photos (
 );
 alter table private.report_photos add column if not exists attempts integer not null default 0;
 create index if not exists report_photos_source on private.report_photos(object_id);
+create index if not exists report_evidence_unlisted on private.report_evidence(report_id)
+  where photos_listed_at is null;
+-- No foreign key to storage.objects: checking one locks the photo's row, which a
+-- removal already holds while it waits for lock_photos below.
 create table if not exists private.deferred_photo_deletes (
-  object_id uuid primary key references storage.objects(id) on delete cascade,
+  object_id uuid primary key,
   queued_at timestamptz not null default now()
 );
-alter table private.deferred_photo_deletes add column if not exists queued_at timestamptz not null default now();
+alter table private.deferred_photo_deletes
+  add column if not exists queued_at timestamptz not null default now(),
+  drop constraint if exists deferred_photo_deletes_object_id_fkey;
 revoke all on private.report_photos, private.deferred_photo_deletes from public, anon, authenticated, service_role;
+
+-- One owner's photos at a time. A removal takes this lock, and so does anything
+-- that starts to need a photo: a report, a new listing or profile, or an edit that
+-- adds one. Whoever comes second sees what the first one did.
+create or replace function private.lock_photos(p_owner text)
+  returns void language sql set search_path = '' as $$
+  select pg_advisory_xact_lock(hashtextextended('axis:photos:' || p_owner, 0))
+$$;
+revoke all on function private.lock_photos(text) from public, anon, authenticated;
 
 create or replace function private.queue_report_photos(p_report uuid)
   returns void language plpgsql security definer set search_path = '' as $$
@@ -390,7 +406,6 @@ begin
          split_part(p.path, '/', -1)
     from public.report_evidence_photos(p_report) p
     join storage.objects o on o.bucket_id = p.bucket and o.name = p.path
-   order by o.id for share of o
   on conflict do nothing;
   update private.report_evidence
      set photos_listed_at = now(), photos_error = null,
@@ -400,17 +415,28 @@ end;
 $$;
 revoke all on function private.queue_report_photos(uuid) from public, anon, authenticated;
 
--- The same, but a failure is noted on the copy and left for the next run.
+-- The same, but a failure is noted on the copy and left for the next run. The lock
+-- is taken outside the block that can fail, which would let go of it: a removal
+-- running at the same moment has to wait, and then find the photos held.
 create or replace function private.list_report_photos(p_report uuid)
   returns boolean language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.queue_report_photos(p_report);
-  return true;
-exception when others then
-  raise warning 'Report % saved, its photos are not listed yet (%)', p_report, sqlerrm;
-  update private.report_evidence set photos_error = left(sqlstate || ' ' || sqlerrm, 300)
-   where report_id = p_report;
-  return false;
+  begin
+    perform private.lock_photos(owner)
+      from (select distinct split_part(path, '/', 1) as owner
+              from public.report_evidence_photos(p_report) order by 1) owners;
+  exception when others then
+    raise warning 'Report %: photos not locked (%)', p_report, sqlerrm;
+  end;
+  begin
+    perform private.queue_report_photos(p_report);
+    return true;
+  exception when others then
+    raise warning 'Report % saved, its photos are not listed yet (%)', p_report, sqlerrm;
+    update private.report_evidence set photos_error = left(sqlstate || ' ' || sqlerrm, 300)
+     where report_id = p_report;
+    return false;
+  end;
 end;
 $$;
 revoke all on function private.list_report_photos(uuid) from public, anon, authenticated;
@@ -432,11 +458,21 @@ $$;
 revoke all on function private.retry_report_photo_lists() from public, anon, authenticated;
 
 -- Copies still to be made. A photo whose original is gone is not one of them.
+-- While a report's list has not been worked out, every photo its saved copy names
+-- counts, so an original cannot go before the retry gets to it.
 create or replace view private.pending_report_photos as
   select j.* from private.report_photos j
    where exists (select 1 from storage.objects source where source.id = j.object_id)
      and not exists (select 1 from storage.objects o
-                      where o.bucket_id = 'evidence' and o.name = j.destination);
+                      where o.bucket_id = 'evidence' and o.name = j.destination)
+  union all
+  select e.report_id, o.id, null, null, 0
+    from private.report_evidence e
+   cross join lateral public.report_evidence_photos(e.report_id) p
+    join storage.objects o on o.bucket_id = p.bucket and o.name = p.path
+   where e.photos_listed_at is null
+     and not exists (select 1 from private.report_photos j
+                      where j.report_id = e.report_id and j.object_id = o.id);
 revoke all on private.pending_report_photos from public, anon, authenticated, service_role;
 
 -- Storage requests leave a held file alone. Listing, profile and moderation
@@ -471,33 +507,24 @@ revoke all on function private.as_uuid(text), private.photo_in_use(text, text)
   from public, anon, authenticated;
 grant execute on function private.photo_in_use(text, text) to service_role;
 
--- One owner's photos at a time: putting a photo back waits for a removal in
--- progress, and a removal waits for an edit in progress.
-create or replace function private.lock_photos(p_owner text)
-  returns void language sql set search_path = '' as $$
-  select pg_advisory_xact_lock(hashtextextended('axis:photos:' || p_owner, 0))
-$$;
-revoke all on function private.lock_photos(text) from public, anon, authenticated;
-
 drop policy if exists report_photo_delete on storage.objects;
 create policy report_photo_delete on storage.objects as restrictive for delete to authenticated
   using (not private.photo_is_held(id));
 
---
--- This is the last word on every removal, whichever worker asked and however old
--- its list is. Storage deletes the row first and the file only if the row went,
--- in one transaction, so keeping the row keeps the file.
+-- This is the last word on every removal, whoever asked and however old their list
+-- is. Storage deletes the row first and the file only if the row went, in one
+-- transaction, so keeping the row keeps the file. Version 1.0 removes a profile
+-- photo before it clears the profile: that photo is queued here and goes when the
+-- profile lets go of it.
 create or replace function private.defer_photo_delete()
   returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  if private.photo_is_held(old.id) then
+  perform private.lock_photos(split_part(old.name, '/', 1));
+  if private.photo_is_held(old.id) or private.photo_in_use(old.bucket_id, old.name) then
     insert into private.deferred_photo_deletes (object_id) values (old.id) on conflict do nothing;
     return null;
   end if;
-  if exists (select 1 from private.deferred_photo_deletes where object_id = old.id) then
-    perform private.lock_photos(split_part(old.name, '/', 1));
-    if private.photo_in_use(old.bucket_id, old.name) then return null; end if;
-  end if;
+  delete from private.deferred_photo_deletes where object_id = old.id;
   return old;
 end;
 $$;
@@ -539,6 +566,8 @@ begin
   delete from private.account_photo_cleanup q
     where not exists (select from storage.objects o
       where o.path_tokens[1] = q.user_id::text and o.bucket_id in ('listing-images','avatars'));
+  delete from private.deferred_photo_deletes d
+    where not exists (select from storage.objects o where o.id = d.object_id);
   if not exists (select from public.pending_account_photos) then return; end if;
   select decrypted_secret into endpoint from vault.decrypted_secrets where name = 'photo_cleanup_url';
   select decrypted_secret into token from vault.decrypted_secrets where name = 'photo_cleanup_secret';
@@ -581,15 +610,55 @@ begin
 end;
 $$;
 
--- A replacement avatar may have been swept by 1.0 while the copy was pending.
+-- However an account is deleted, the dashboard included, everything in its photo
+-- folders is queued. Listings cascade on their own, but a profile photo or a
+-- leftover upload has nothing else pointing at it.
+create or replace function private.queue_deleted_account_photos()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into private.account_photo_cleanup (user_id)
+  select old.id where exists (
+    select from storage.objects o
+     where o.path_tokens[1] = old.id::text and o.bucket_id in ('listing-images', 'avatars'))
+  on conflict do nothing;
+  -- The app's own deletion calls have queued it already, and ask for themselves.
+  if found then perform private.request_photo_cleanup(); end if;
+  return null;
+end;
+$$;
+revoke all on function private.queue_deleted_account_photos() from public, anon, authenticated;
+drop trigger if exists axis_queue_account_photos on auth.users;
+create trigger axis_queue_account_photos after delete on auth.users
+  for each row execute function private.queue_deleted_account_photos();
+
+-- A new listing or profile that names photos: see lock_photos.
+create or replace function private.lock_new_photos()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.lock_photos(to_jsonb(new) ->> tg_argv[0]);
+  return null;
+end;
+$$;
+revoke all on function private.lock_new_photos() from public, anon, authenticated;
+drop trigger if exists axis_lock_listing_photos on public.listings;
+create trigger axis_lock_listing_photos after insert on public.listings
+  for each row when (cardinality(new.image_urls || new.thumb_urls) > 0)
+  execute function private.lock_new_photos('seller_id');
+drop trigger if exists axis_lock_profile_photo on public.profiles;
+create trigger axis_lock_profile_photo after insert on public.profiles
+  for each row when (new.avatar_url is not null)
+  execute function private.lock_new_photos('id');
+
+-- A profile photo that is replaced or cleared is queued, whoever did it.
 create or replace function private.retire_reported_avatar()
   returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if new.avatar_url is not null then perform private.lock_photos(new.id::text); end if;
   insert into private.deferred_photo_deletes (object_id)
   select o.id from storage.objects o where o.bucket_id = 'avatars' and o.name = old.avatar_url
-    and starts_with(o.name, old.id || '/') and private.photo_is_held(o.id)
+    and starts_with(o.name, old.id || '/')
   on conflict do nothing;
+  if old.avatar_url is not null then perform private.request_photo_cleanup(); end if;
   return null;
 end;
 $$;
@@ -632,6 +701,11 @@ begin
    where o.bucket_id = 'listing-images' and o.name = any (before_edit)
      and not o.name = any (after_edit) and private.photo_is_held(o.id)
   on conflict do nothing;
+  -- One of them may have been queued earlier, when it was still in use.
+  if exists (select 1 from private.removable_photos r
+              where r.bucket_id = 'listing-images' and r.name = any (before_edit)) then
+    perform private.request_photo_cleanup();
+  end if;
   return null;
 end;
 $$;

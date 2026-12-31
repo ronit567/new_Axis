@@ -601,6 +601,12 @@ begin
   delete from private.report_photos j using private.pending_report_photos p
    where p.report_id = p_report and j.report_id = p.report_id and j.object_id = p.object_id;
   get diagnostics v_skipped = row_count;
+  -- What is left is held only because the list was never worked out.
+  v_skipped := v_skipped + (select count(*) from private.pending_report_photos where report_id = p_report);
+  update private.report_evidence
+     set photos_listed_at = now(),
+         photos_expected = (select count(*) from public.report_evidence_photos(p_report))
+   where report_id = p_report and photos_listed_at is null;
   if v_skipped = 0 then
     raise exception 'no photo copies are waiting for report %', p_report;
   end if;

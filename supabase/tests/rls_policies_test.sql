@@ -451,7 +451,8 @@ begin
   end if;
 end $$;
 reset role;
--- owner delete of their own object → 1 row.
+-- owner delete of their own object → 1 row. Not the photo their profile shows:
+-- that one is kept until the profile lets go of it (0059).
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
@@ -460,7 +461,7 @@ declare n int;
 begin
   delete from storage.objects
     where bucket_id = 'avatars'
-      and name = '11111111-1111-1111-1111-111111111111/avatar.png';
+      and name = '11111111-1111-1111-1111-111111111111/unused.png';
   get diagnostics n = row_count;
   if n <> 1 then
     raise exception 'RLS TEST FAILED: owner DELETE of own avatar removed % row(s), expected 1', n;
