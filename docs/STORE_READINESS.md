@@ -208,7 +208,7 @@ by seeding keywords into source.
 | --- | --- | --- | --- |
 | APPLE-ACCOUNT-DELETION-WEAK | `supabase/migrations/0054_account_photo_cleanup.sql:85` | `delete from auth.users where id = uid` | Settings calls `delete_current_account()` through `src/repositories/ProfileRepository.ts`, which deletes the auth user. The `mailto:` links are legal and support contacts. |
 | WEB-TRACKING-TECHNOLOGIES | `package-lock.json:5253` | `es-set-tostringtag` | The `gtag` pattern matches the dependency name `es-set-tostringtag` in the lockfile. |
-| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. The listing handler accepts HTTPS on dataaxis.org only, at the allowlisted listing path with one UUID; it rejects arbitrary routes, custom schemes and URLs with credentials. Auth uses emailed codes. R17 verifies the signed association and routing. |
+| BOTH-UNSAFE-DEEPLINK | `app.json:18` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. The listing handler accepts HTTPS on dataaxis.org only, at the allowlisted listing path with one UUID; it rejects arbitrary routes, custom schemes and URLs with credentials. Auth uses emailed codes. R17 verifies the signed association and routing. |
 | BOTH-SUBSCRIPTION-HARD-CANCEL | `src/lib/fetchWithTimeout.ts:32` | `caller's signal (React Query cancelling` | Axis sells nothing: no subscriptions, no in-app purchases, no payments. The rule pairs the word "subscribe" with "call ... cancel" anywhere in the source. Here "subscribe" is realtime channel and AppState subscriptions, and the cited line is a comment about a caller's AbortSignal cancelling a request. |
 
 ## Reviewed dependencies

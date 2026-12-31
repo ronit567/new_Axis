@@ -61,7 +61,7 @@ async function main([target, mode, expectedOrigin, message, ...extra]) {
   }
   const origin = httpsOrigin(process.env.EXPO_PUBLIC_SUPABASE_URL);
   if (origin !== httpsOrigin(expectedOrigin)) throw new Error(`The Supabase URL does not match the approved ${target} project.`);
-  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!isPublicKey(key)) throw new Error('Use a Supabase anon or publishable key for Axis.');
 
   if (publish) {
@@ -81,7 +81,11 @@ async function main([target, mode, expectedOrigin, message, ...extra]) {
   try {
     // --skip-bundler below delegates Metro's usual EAS cache clearing to us.
     run('npx', ['--no-install', 'expo', 'export', '--platform', 'ios', '--platform', 'android',
-      '--clear', '--dump-assetmap', '--output-dir', bundle]);
+      '--clear', '--dump-assetmap', '--output-dir', bundle], {
+      ...process.env,
+      EXPO_PUBLIC_SUPABASE_URL: origin,
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: key,
+    });
     const metadata = JSON.parse(readFileSync(join(bundle, 'metadata.json'), 'utf8'));
     for (const platform of ['ios', 'android']) {
       const output = metadata.fileMetadata?.[platform]?.bundle;

@@ -5,8 +5,8 @@ const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const originalKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 beforeEach(() => {
-  process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://stage.invalid';
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_test';
+  process.env.EXPO_PUBLIC_SUPABASE_URL = ' https://stage.invalid/ ';
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = ' sb_publishable_test ';
 });
 
 afterEach(() => {

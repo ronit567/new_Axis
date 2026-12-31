@@ -3,8 +3,8 @@ import { releaseControlsFrom } from '../lib/releaseControls';
 export const RELEASE_CONTROLS_TIMEOUT_MS = 2_000;
 
 async function readPublicControls(signal: AbortSignal) {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !key) return null;
 
   const response = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/get_release_controls`, {
