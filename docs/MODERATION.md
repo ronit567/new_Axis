@@ -85,7 +85,7 @@ are and contact the police.
 | Command | Effect | Undo |
 | --- | --- | --- |
 | `mod.remove_listing` | Hides the listing from everyone, its seller included, and queues its photos for removal, after any report copies finish. The answer says how many are waiting | None. The seller can post again |
-| `mod.skip_photo_copies` | Gives up on a report's photo copies that keep failing, so the originals can be removed | None. Copies already made stay |
+| `mod.skip_photo_copies` | Gives up on a report's photo copies that keep failing, so the originals can be removed. The worker does not list them again | None. Copies already made stay |
 | `mod.suspend` | Until the end date the person cannot post, edit, message, react, save, follow, report or upload, and their listings are hidden and their phones get no alerts. They can still read and delete their account. It ends by itself | `mod.lift` |
 | `mod.ban` | The same with no end date, every session is ended, and their phones are disconnected | `mod.lift` |
 | `mod.lift` | Ends a suspension or ban. Listings come back, except removed ones | |
