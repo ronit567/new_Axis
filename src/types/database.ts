@@ -625,6 +625,16 @@ export type Database = {
       }
     }
     Functions: {
+      get_release_controls: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          minimum_version: string
+          signup_paused: boolean
+          posting_paused: boolean
+          messaging_paused: boolean
+          paused_categories: string[]
+        }[]
+      }
       set_message_reaction: {
         Args: { p_message_id: string; p_emoji: string | null }
         Returns: undefined

@@ -62,8 +62,8 @@ class LargeSecureStore {
   }
 }
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim()
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim()
 
 // EXPO_PUBLIC_* vars are inlined at bundle time, so a missing value would
 // otherwise surface as a cryptic "supabaseUrl is required" crash on the first
