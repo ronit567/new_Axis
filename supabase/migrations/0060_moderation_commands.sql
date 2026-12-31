@@ -493,9 +493,11 @@ create or replace function private.photo_in_use(p_bucket text, p_name text)
       select 1 from public.profiles p
        where p.id = private.as_uuid(split_part(p_name, '/', 1)) and p.avatar_url = p_name)
     when 'listing-images' then exists (
-      select 1 from public.listings l, unnest(l.image_urls || l.thumb_urls) url
+      select 1 from public.listings l
        where l.id = private.as_uuid(split_part(p_name, '/', 2)) and l.removed_at is null
-         and substring(url from '/listing-images/([^?#]+)') = p_name)
+         and (private.photo_is_proposed(p_name) or exists (
+           select 1 from unnest(l.image_urls || l.thumb_urls) url
+            where substring(url from '/listing-images/([^?#]+)') = p_name)))
     else false end
 $$;
 
