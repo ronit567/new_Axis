@@ -45,9 +45,9 @@ function Probe() {
   return null
 }
 
-function displayStack(name: string, routeNames: string[]) {
+function displayStack(name: string, routeNames: string[], stack: string[] = [name]) {
   jest.mocked(navigationRef.getCurrentRoute).mockReturnValue({ name } as never)
-  jest.mocked(navigationRef.getRootState).mockReturnValue({ routeNames } as never)
+  jest.mocked(navigationRef.getRootState).mockReturnValue({ routeNames, routes: stack.map(screen => ({ name: screen })) } as never)
 }
 
 async function launch() {
@@ -95,6 +95,7 @@ describe('listing links', () => {
 
     displayStack('SignIn', ['Main', 'ListingDetail', 'SignIn'])
     remember({ listingId, resumeMessage: 'offer' })
+    await act(async () => { receive({ url: listingUrl }) })
     displayStack('Main', ['Main', 'ListingDetail', 'Chat'])
     await act(async () => { mockAuthChange('SIGNED_IN', { access_token: 't', user: { id: 'u1' } }) })
     expect(navigationRef.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -108,7 +109,7 @@ describe('listing links', () => {
   })
 
   it('holds a warm link during sign-in and opens it after the account stack mounts', async () => {
-    displayStack('SignIn', ['Welcome', 'SignIn'])
+    displayStack('TermsOfService', ['Welcome', 'CreateAccount', 'TermsOfService'], ['Welcome', 'CreateAccount', 'TermsOfService'])
     await launch()
     await act(async () => { receive({ url: listingUrl }) })
     expect(navigationRef.dispatch).not.toHaveBeenCalled()

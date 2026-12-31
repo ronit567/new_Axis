@@ -217,7 +217,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     listingIsFree: listing.isFree,
     listingIsTrade: listing.isTrade,
     listingThumbUrl: listing.thumbUrls[0],
-  } : undefined, [isOwnListing, listing, seller]);
+  } : undefined, [listing, seller]);
 
   // Returning from auth without a session abandons the pending action.
   useEffect(() => {

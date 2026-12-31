@@ -35,7 +35,7 @@ export function ListingNavigationProvider({ children }: { children: ReactNode })
       if (!listingId) return
       receivedListing = true
       pending.link = listingId
-      pending.continuation = null
+      if (pending.continuation?.listingId !== listingId) pending.continuation = null
       setLinkRevision(revision => revision + 1)
     }
     const subscription = Linking.addEventListener('url', ({ url }) => receive(url))
@@ -69,7 +69,8 @@ export function useListingNavigation(state: BrowseState, browseAsGuest: () => vo
       const current = navigationRef.getCurrentRoute()
       // An incoming link must not take focus from an auth form. It is held
       // until the flow completes or the person backs out.
-      if (!current || AUTH_ROUTES.has(current.name)) return
+      const stack = navigationRef.getRootState()
+      if (!current || AUTH_ROUTES.has(current.name) || stack?.routes?.some(route => AUTH_ROUTES.has(route.name))) return
       if (state === 'welcome') {
         if (current.name === 'Welcome') {
           pending.continuation = null
@@ -81,12 +82,12 @@ export function useListingNavigation(state: BrowseState, browseAsGuest: () => vo
         return
       }
 
-      const routes = navigationRef.getRootState()?.routeNames ?? []
+      const routes = stack?.routeNames ?? []
       if (!routes.includes('ListingDetail') || routes.includes('Chat') !== (state === 'account')) return
       if (state === 'guest' && current.name === 'Main') pending.continuation = null
-      const target = pending.link
-        ? { listingId: pending.link }
-        : state === 'account' ? pending.continuation : null
+      const target = state === 'account' && pending.continuation
+        ? pending.continuation
+        : pending.link ? { listingId: pending.link } : null
       if (!target) return
 
       pending.link = null
