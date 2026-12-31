@@ -121,6 +121,8 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  jobs_queued boolean;
 begin
   with edited_listings as materialized (
     select n.id
@@ -128,20 +130,37 @@ begin
       join prior_listing_rows o on o.id = n.id
      where n.status = 'active' and n.removed_at is null
        and cardinality(private.listing_changes(o, n)) > 0
+  ),
+  targets as materialized (
+    select n.id as notification_id, i.id as installation_id,
+           i.generation as installation_generation, n.user_id as recipient_id
+      from edited_listings l
+      join public.notifications n on n.listing_id = l.id
+      join public.push_installations i on i.user_id = n.user_id
+     where n.type = 'listing_edited' and not n.read
+       and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
+       and private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
+  ),
+  -- Leave in-flight jobs unlocked so the worker can finalize the send while
+  -- another seller edit is committing.
+  requeued as (
+    update public.push_outbox o
+       set status = 'queued', next_attempt_at = now(), expires_at = now() + interval '1 hour',
+           last_error = null, updated_at = now()
+      from targets t
+     where o.notification_id = t.notification_id
+       and o.installation_id = t.installation_id and o.installation_generation = t.installation_generation
+       and o.status = 'cancelled' and o.attempts = 0 and o.last_error = 'preference_off'
+    returning 1
+  ),
+  inserted as (
+    insert into public.push_outbox (notification_id, installation_id, installation_generation, recipient_id)
+    select notification_id, installation_id, installation_generation, recipient_id from targets
+    on conflict on constraint push_outbox_notification_once do nothing
+    returning 1
   )
-  insert into public.push_outbox as queued (notification_id, installation_id, installation_generation, recipient_id)
-  select n.id, i.id, i.generation, n.user_id
-    from edited_listings l
-    join public.notifications n on n.listing_id = l.id
-    join public.push_installations i on i.user_id = n.user_id
-   where n.type = 'listing_edited' and not n.read
-     and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
-     and private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
-  on conflict on constraint push_outbox_notification_once do update
-    set status = 'queued', next_attempt_at = now(), expires_at = excluded.expires_at,
-        last_error = null, updated_at = now()
-  where queued.status = 'cancelled' and queued.attempts = 0 and queued.last_error = 'preference_off';
-  if found then
+  select exists (select 1 from requeued) or exists (select 1 from inserted) into jobs_queued;
+  if jobs_queued then
     perform public.push_kick_worker();
   end if;
   return null;
