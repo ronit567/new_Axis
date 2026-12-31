@@ -301,7 +301,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sold = listing.status === 'sold';
   const condition = listing.condition === 'Good' || listing.condition === 'Fair'
     ? `${listing.condition} condition` : listing.condition;
-  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`]
+  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`,
+    listing.isEdited && 'Edited']
     .filter(Boolean).join(' · ');
 
   // Cancel the scroll offset for the gallery until the sheet covers it.

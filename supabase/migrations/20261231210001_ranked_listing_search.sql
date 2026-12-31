@@ -9,18 +9,53 @@ grant select (course_code) on public.listings to anon, authenticated;
 -- Also support deployments that restrict authenticated writes by column.
 grant insert (course_code), update (course_code) on public.listings to authenticated;
 
-alter table public.listings add column search_document tsvector generated always as (
-  setweight(to_tsvector('simple'::regconfig, title), 'A') ||
-  setweight(to_tsvector('simple'::regconfig, case when category = 'Textbooks' then
-    coalesce(replace(course_code, ' ', '') || ' ' || split_part(course_code, ' ', 2), '')
-    else '' end), 'B') ||
-  setweight(to_tsvector('simple'::regconfig, coalesce(category, 'Other')), 'C') ||
-  setweight(to_tsvector('simple'::regconfig, coalesce(description, '')), 'D')
-) stored;
+-- Keep the vector in the index so normal listing reads carry no search data.
+create schema listing_search;
+revoke all on schema listing_search from public;
+grant usage on schema listing_search to anon, authenticated, service_role;
 
-grant select (search_document) on public.listings to anon;
+create function listing_search.course_tokens(value text)
+returns text language sql immutable parallel safe set search_path = '' as $$
+  select regexp_replace(coalesce(value, ''),
+    '\m([a-z]{2,12})[[:space:]-]*([0-9]{4}[a-z]{0,2})\M',
+    '\1 \2 \1\2', 'gi')
+$$;
+
+create function listing_search.document(title text, category text, code text, description text)
+returns tsvector language sql immutable parallel safe set search_path = '' as $$
+  select
+    setweight(to_tsvector('simple'::regconfig, listing_search.course_tokens(title)), 'A') ||
+    setweight(to_tsvector('simple'::regconfig,
+      case when category = 'Textbooks' then listing_search.course_tokens(code) else '' end), 'B') ||
+    setweight(to_tsvector('simple'::regconfig, coalesce(category, 'Other')), 'C') ||
+    setweight(to_tsvector('simple'::regconfig, listing_search.course_tokens(description)), 'D')
+$$;
+
+revoke all on function listing_search.course_tokens(text), listing_search.document(text, text, text, text) from public;
+grant execute on function listing_search.course_tokens(text), listing_search.document(text, text, text, text)
+  to anon, authenticated, service_role;
+
 create index listings_active_search_document_idx on public.listings
-  using gin (search_document) where status = 'active';
+  using gin (listing_search.document(title, category, course_code, description)) where status = 'active';
+
+-- Reuse the listing content blocklist on the new field. Clear the course on
+-- category changes in the same write, including changes from old app builds.
+create function listing_search.enforce_course_code()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.category is distinct from 'Textbooks' then
+    new.course_code := null;
+  elsif public.contains_banned_term(new.course_code) then
+    raise exception 'This listing contains language that isn''t allowed on Axis. Please reword it and try again.'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function listing_search.enforce_course_code() from public;
+create trigger trg_listings_course_code
+  before insert or update of course_code, category on public.listings
+  for each row execute function listing_search.enforce_course_code();
 
 -- Only IDs and public course metadata are returned. Clients can hydrate the
 -- IDs under their existing grants. Keep the ranking and filters here so a
@@ -67,7 +102,8 @@ begin
 
   return query
     with eligible as not materialized (
-      select l.id, l.title, l.description, l.search_document, l.created_at,
+      select l.id, l.title, l.description, l.created_at,
+        listing_search.document(l.title, l.category, l.course_code, l.description) as search_document,
         coalesce(l.category, 'Other') as category,
         case when l.category = 'Textbooks' then l.course_code end as code,
         case when l.is_trade then null when l.is_free then 0 else l.price end as price
@@ -96,13 +132,15 @@ begin
       select e.id, e.code, e.price, e.created_at, true, 0,
         greatest(extensions.word_similarity(query_text, e.title),
           extensions.word_similarity(query_text, e.category),
-          extensions.word_similarity(query_text, e.description))
+          extensions.word_similarity(query_text, e.description),
+          extensions.word_similarity(course_query, replace(e.code, ' ', '')))
       from eligible e
       where not exists (select 1 from exact)
         and char_length(query_text) >= 4 and query_text ~ '[[:alpha:]]'
         and (query_text operator(extensions.<%) e.title or
           query_text operator(extensions.<%) e.category or
-          query_text operator(extensions.<%) e.description)
+          query_text operator(extensions.<%) e.description or
+          course_query operator(extensions.<%) replace(e.code, ' ', ''))
     )
     select m.id, m.code, m.fuzzy
     from matches m

@@ -300,6 +300,7 @@ function SearchResults({
     data,
     isLoading,
     isPlaceholderData,
+    isDebouncing,
     isStale,
     isError,
     error: loadError,
@@ -314,15 +315,16 @@ function SearchResults({
     condition: condition === "Any" ? undefined : condition,
     sort: sort === "relevance" ? undefined : sort,
   });
+  const pendingCriteria = isDebouncing || isPlaceholderData;
   // `mutate` is stable across renders; the object useMutation returns is not.
   const { mutate: toggleSaved } = useToggleSaved();
   // Guests search the same listings; the heart asks them to sign in instead.
   const requireAccount = useAccountGate(navigation);
   const onSave = useCallback(
     (item: Listing) => {
-      if (!isPlaceholderData && requireAccount("save")) toggleSaved(item);
+      if (!pendingCriteria && requireAccount("save")) toggleSaved(item);
     },
-    [isPlaceholderData, requireAccount, toggleSaved],
+    [pendingCriteria, requireAccount, toggleSaved],
   );
   // Same array until the pages change: this screen re-renders on every
   // keystroke, and a fresh array each time makes FlatList redo its work.
@@ -360,7 +362,7 @@ function SearchResults({
   const matchingCategories = normalizedQuery
     ? LISTING_CATEGORIES.filter(category => category.toLowerCase().startsWith(normalizedQuery))
     : [];
-  const matchingCourses = !isPlaceholderData && compactQuery
+  const matchingCourses = !pendingCriteria && compactQuery
     ? [...new Set(results.flatMap(item => {
       const code = item.courseCode;
       return code?.toLowerCase().replace(" ", "").includes(compactQuery) ? [code] : [];
@@ -372,7 +374,7 @@ function SearchResults({
   const loadMore = () => {
     // Not while the previous query's results are standing in: the next page
     // would be the next page of the wrong search.
-    if (hasNextPage && !isFetchingNextPage && !isPlaceholderData) fetchNextPage();
+    if (hasNextPage && !isFetchingNextPage && !pendingCriteria) fetchNextPage();
   };
 
   // Search is offset-paginated (see useSearchListings), so hasNextPage means
@@ -384,6 +386,7 @@ function SearchResults({
   const atTop = useRef(true);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const refreshResults = async () => {
+    if (pendingCriteria) return;
     setPullRefreshing(true);
     try {
       await refetch({ cancelRefetch: false });
@@ -394,16 +397,16 @@ function SearchResults({
   useEffect(() => {
     // A retained tab does not remount. Refresh a stale first page on return
     // when doing so will not discard pages or move the reader's position.
-    if (visible && atTop.current && isStale && data?.pages.length === 1) void refetch({ cancelRefetch: false });
+    if (visible && !pendingCriteria && atTop.current && isStale && data?.pages.length === 1) void refetch({ cancelRefetch: false });
   }, [visible]);
 
   // Stable so the memoized ListingCard cells don't re-render on each keystroke.
   const keyExtractor = useCallback((item: Listing | GridSpacer) => item.id, []);
   const openListing = useCallback((item: Listing) => {
-    if (isPlaceholderData) return;
+    if (pendingCriteria) return;
     onRemember(query);
     navigation.navigate("ListingDetail", { listingId: item.id });
-  }, [navigation, onRemember, query, isPlaceholderData]);
+  }, [navigation, onRemember, query, pendingCriteria]);
   const openFreshListing = (item: Listing) => navigation.navigate("ListingDetail", { listingId: item.id });
   const renderItem = useCallback(
     ({ item }: { item: Listing | GridSpacer }) =>
@@ -420,7 +423,7 @@ function SearchResults({
     [openListing, onSave],
   );
 
-  const ListFooter = isError ? (
+  const ListFooter = isError && !pendingCriteria ? (
     <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
   ) : isFetchingNextPage ? (
     <View style={styles.footerLoading}>
@@ -444,7 +447,7 @@ function SearchResults({
       </View>
       <View style={styles.resultsRow}>
         <Text style={styles.resultsCount} maxFontSizeMultiplier={1.5}>
-          {isLoading || isPlaceholderData ? "Searching…" :
+          {isLoading || pendingCriteria ? "Searching…" :
             itemsLabel}
         </Text>
         <PressableScale style={styles.backToBrowse} onPress={onClear} accessibilityRole="button">
@@ -489,7 +492,7 @@ function SearchResults({
             </View>
           ))}
         </View>
-      ) : isError && results.length === 0 ? (
+      ) : isError && !pendingCriteria && results.length === 0 ? (
         <ErrorState
           message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
@@ -535,10 +538,10 @@ function SearchResults({
                   ))}
                 </View>
               )}
-              {data?.pages[0]?.fuzzy && !isPlaceholderData && <Text style={styles.categoryCount}>Showing close matches</Text>}
+              {data?.pages[0]?.fuzzy && !pendingCriteria && <Text style={styles.categoryCount}>Showing close matches</Text>}
             </View>
           ) : null}
-          ListEmptyComponent={!isPlaceholderData ? (
+          ListEmptyComponent={!pendingCriteria ? (
             <View>
               <EmptyState
                 icon="search-outline"
@@ -562,7 +565,7 @@ function SearchResults({
         toggleCategory={toggleCategory}
         onClosed={onClosed}
         onApply={onApply}
-        resultLabel={isLoading || isPlaceholderData ? "Searching…" : results.length ? `Show ${itemsLabel}` : "Show results"}
+        resultLabel={isLoading || pendingCriteria ? "Searching…" : results.length ? `Show ${itemsLabel}` : "Show results"}
       />
     </>
   );

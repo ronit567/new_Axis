@@ -4,6 +4,19 @@
 applied quickly once the Supabase project exists. Nothing here has been run
 against a live database yet — review before applying.
 
+## Ranked listing search rollout
+
+Apply the server-safety migrations from PR #129 (0058–0063) before the ranked
+search migrations (20261231210001 and 20261231210002). Search grants the new
+course column to the existing listing roles. The second migration extends the
+edit workflow introduced by 0062 so course changes join the existing unread
+notification. On a standalone local stack with the legacy edit workflow, that
+migration skips notification integration.
+
+Run `supabase/tests/ranked_listing_search_test.sql` against a local database
+with both sets of migrations to verify course posting, legacy writes, and
+course edits alongside other changes in the same notification.
+
 ## Files
 
 | File | Purpose |
