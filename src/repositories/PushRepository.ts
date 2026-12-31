@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { isMissingSchemaError } from '../lib/schemaLag'
 import { CONTACT_COLUMNS, LISTING_SUMMARY_COLUMNS, toContact, type ContactRow, type ListingSummaryRow } from './mappers'
 import type { Contact } from '../types'
 
@@ -90,6 +91,44 @@ export const PushRepository = {
     })
     if (error) throw error
     return data === true
+  },
+
+  async getSavedListingPushEnabled(userId: string): Promise<boolean | null> {
+    const { data, error } = await supabase
+      .from('push_preferences')
+      .select('saved_listing_push_enabled')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error && (isMissingSchemaError(error) || error.code === '42703' || error.code === 'PGRST204')) return null
+    if (error) throw error
+    return data?.saved_listing_push_enabled ?? false
+  },
+
+  async setSavedListingPushEnabled(enabled: boolean): Promise<boolean> {
+    const { data, error } = await supabase.rpc('set_saved_listing_push_enabled', { p_enabled: enabled })
+    if (error) throw error
+    return data === true
+  },
+
+  async resolveListingTarget(notificationId: string, userId: string): Promise<string | null> {
+    const { data: notification, error } = await supabase
+      .from('notifications')
+      .select('listing_id')
+      .eq('id', notificationId)
+      .eq('user_id', userId)
+      .eq('type', 'listing_edited')
+      .maybeSingle()
+    if (error) throw error
+    if (!notification?.listing_id) return null
+
+    const { data: listing, error: listingError } = await supabase
+      .from('listings')
+      .select('id')
+      .eq('id', notification.listing_id)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (listingError) throw listingError
+    return listing?.id ?? null
   },
 
   // Resolves a tapped push to its thread, under the reader's own RLS:

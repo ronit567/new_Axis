@@ -106,8 +106,15 @@ export function usePushTapRouting(): void {
   const coordinatorRef = useRef<TapCoordinator | null>(null)
   if (!coordinatorRef.current) {
     coordinatorRef.current = createTapCoordinator({
-      resolve: (payload, userId) => PushRepository.resolveMessageTarget(payload.messageId, userId),
+      resolve: async (payload, userId) => {
+        if (payload.type === 'message') return PushRepository.resolveMessageTarget(payload.messageId, userId)
+        const listingId = await PushRepository.resolveListingTarget(payload.notificationId, userId)
+        return listingId ? { open: 'listing', listingId } : null
+      },
       openChat,
+      openListing: listingId => {
+        if (signedInNavigatorReady()) navigationRef.navigate('ListingDetail', { listingId })
+      },
       openFallback: () => {
         if (navigationRef.isReady()) navigationRef.navigate('Notifications')
       },
@@ -182,6 +189,17 @@ export function usePushSettings() {
     enabled: !!user,
   })
 
+  const savedListingKey = queryKeys.savedListingPushPreference(userId)
+  const savedListingPreference = useQuery({
+    queryKey: savedListingKey,
+    queryFn: () => PushRepository.getSavedListingPushEnabled(userId),
+    enabled: supported && permission?.status === 'granted' && !!user,
+  })
+  const setSavedListingPreference = useMutation({
+    mutationFn: (enabled: boolean) => PushRepository.setSavedListingPushEnabled(enabled),
+    onSuccess: enabled => { queryClient.setQueryData(savedListingKey, enabled) },
+  })
+
   const setPreference = useMutation({
     mutationFn: (enabled: boolean) => PushRepository.setMessagePushEnabled(enabled),
     onMutate: async (enabled) => {
@@ -211,6 +229,11 @@ export function usePushSettings() {
     supported,
     permission,
     messagesEnabled: preference.data,
+    savedListingsEnabled: savedListingPreference.data,
+    savedListingPreferenceError: savedListingPreference.isError,
+    retrySavedListingPreference: savedListingPreference.refetch,
+    setSavedListingsEnabled: setSavedListingPreference.mutateAsync,
+    savingSavedListingPreference: setSavedListingPreference.isPending,
     preferenceLoading: preference.isLoading,
     preferenceError: preference.isError,
     retryPreference: preference.refetch,

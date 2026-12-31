@@ -10,9 +10,11 @@
 // Pure apart from the injected effects, so the rules are unit-tested without
 // React, native modules or a navigator.
 
-import { parsePushPayload, type MessagePushPayload } from './payload'
+import { parsePushPayload, type PushPayload } from './payload'
 import type { PushResponse } from './native'
 import type { MessagePushTarget } from '../../repositories/PushRepository'
+
+export type PushTarget = MessagePushTarget | { open: 'listing'; listingId: string }
 
 export type TapEnvironment = {
   // Auth has finished restoring (signed in or not).
@@ -26,8 +28,9 @@ export type TapEnvironment = {
 }
 
 export type TapCoordinatorDeps = {
-  resolve(payload: MessagePushPayload, userId: string): Promise<MessagePushTarget | null>
+  resolve(payload: PushPayload, userId: string): Promise<PushTarget | null>
   openChat(target: MessagePushTarget): void
+  openListing?(listingId: string): void
   openFallback(): void
   // Called once a response has been consumed, so a remount does not replay it.
   consumed(): void
@@ -39,7 +42,7 @@ export type TapCoordinatorDeps = {
 export const PENDING_TAP_TTL_MS = 10 * 60 * 1000
 const MAX_REMEMBERED_IDS = 50
 
-type Pending = { id: string; payload: MessagePushPayload; receivedAt: number }
+type Pending = { id: string; payload: PushPayload; receivedAt: number }
 
 export function createTapCoordinator(deps: TapCoordinatorDeps) {
   const now = deps.now ?? Date.now
@@ -79,7 +82,7 @@ export function createTapCoordinator(deps: TapCoordinatorDeps) {
     busy = true
     deps.consumed()
     try {
-      let target: MessagePushTarget | null = null
+      let target: PushTarget | null = null
       try {
         target = await deps.resolve(tap.payload, userId)
       } catch {
@@ -87,7 +90,8 @@ export function createTapCoordinator(deps: TapCoordinatorDeps) {
       }
       // The account changed while the lookup ran: drop the tap.
       if (env.readyUserId !== userId) return
-      if (target) deps.openChat(target)
+      if (target && 'open' in target && deps.openListing) deps.openListing(target.listingId)
+      else if (target && !('open' in target)) deps.openChat(target)
       else deps.openFallback()
     } finally {
       busy = false

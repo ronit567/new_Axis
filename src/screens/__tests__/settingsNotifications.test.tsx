@@ -23,6 +23,8 @@ const mockPush = {
   supported: true,
   permission: null as null | { status: string; canAskAgain: boolean },
   messagesEnabled: true as boolean | undefined,
+  savedListingsEnabled: false,
+  setSavedListingsEnabled: jest.fn(() => Promise.resolve(true)),
   preferenceLoading: false,
   preferenceError: false,
   retryPreference: jest.fn(),
@@ -86,6 +88,14 @@ describe('Settings > Notifications', () => {
     fireEvent.press(screen.getByText('Notifications are off'));
     expect(mockPush.openSystemSettings).toHaveBeenCalledTimes(1);
     expect(mockPush.requestEnable).not.toHaveBeenCalled();
+  });
+
+  it('allows separate opt-in for updates to saved listings', () => {
+    mockPush.permission = { status: 'granted', canAskAgain: true };
+    renderSettings();
+    fireEvent(screen.getByLabelText('Saved listing updates'), 'valueChange', true);
+    expect(mockPush.setSavedListingsEnabled).toHaveBeenCalledWith(true);
+    expect(mockPush.setMessagesEnabled).not.toHaveBeenCalled();
   });
 
   it('when allowed, the message switch saves the preference to the server', () => {

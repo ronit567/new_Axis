@@ -394,16 +394,19 @@ export type Database = {
       push_preferences: {
         Row: {
           message_push_enabled: boolean
+          saved_listing_push_enabled: boolean
           updated_at: string
           user_id: string
         }
         Insert: {
           message_push_enabled?: boolean
+          saved_listing_push_enabled?: boolean
           updated_at?: string
           user_id: string
         }
         Update: {
           message_push_enabled?: boolean
+          saved_listing_push_enabled?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -654,6 +657,10 @@ export type Database = {
       }
       revoke_push_installation: {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      set_saved_listing_push_enabled: {
+        Args: { p_enabled: boolean }
         Returns: boolean
       }
       set_message_push_enabled: {
