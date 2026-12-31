@@ -111,24 +111,24 @@ export default function SettingsScreen({ navigation }: Props) {
 
   return (
     <Screen background="surface">
-      <ScreenHeader title="Settings" onBack={() => navigation.goBack()} variant="large" />
+      <ScreenHeader title="Settings" onBack={() => navigation.goBack()} bordered />
 
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
       >
-        <Text accessibilityRole="header" style={styles.section}>ACCOUNT</Text>
+        <Text accessibilityRole="header" style={styles.section}>Account</Text>
         <RowItem icon="create-outline" label="Edit profile" onPress={() => navigation.navigate('EditProfile')} />
         <RowItem icon="key-outline" label="Change password" onPress={() => navigation.navigate('ForgotPassword')} />
 
-        <Text accessibilityRole="header" style={styles.section}>PRIVACY &amp; SAFETY</Text>
+        <Text accessibilityRole="header" style={styles.section}>Privacy &amp; safety</Text>
         <RowItem icon="ban-outline" label="Blocked users" onPress={() => navigation.navigate('BlockedUsers')} />
 
-        <Text accessibilityRole="header" style={styles.section}>SUPPORT</Text>
+        <Text accessibilityRole="header" style={styles.section}>Support</Text>
         <RowItem icon="help-circle-outline" label="Help & support" onPress={() => openSupportEmail('Axis help request')} />
         <RowItem icon="flag-outline" label="Report a problem" onPress={() => openSupportEmail('Axis problem report')} />
 
-        <Text accessibilityRole="header" style={styles.section}>LEGAL</Text>
+        <Text accessibilityRole="header" style={styles.section}>Legal</Text>
         <RowItem icon="document-text-outline" label="Privacy policy" onPress={() => navigation.navigate('PrivacyPolicy')} />
         <RowItem icon="reader-outline" label="Terms of service" onPress={() => navigation.navigate('TermsOfService')} />
         <RowItem icon="people-outline" label="Community guidelines" onPress={() => navigation.navigate('CommunityGuidelines')} />
@@ -151,7 +151,7 @@ export default function SettingsScreen({ navigation }: Props) {
           )}
         </PressableScale>
 
-        <Text accessibilityRole="header" style={styles.section}>DANGER ZONE</Text>
+        <Text accessibilityRole="header" style={styles.section}>Account deletion</Text>
         <RowItem danger icon="trash-outline" label="Delete account" onPress={() => setDeleteModalVisible(true)} />
       </ScrollView>
 
@@ -234,8 +234,8 @@ export default function SettingsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 20, paddingBottom: 40 },
-  section: { ...fieldStyles.label, marginTop: 22, marginBottom: 4 },
+  container: { paddingHorizontal: 16, paddingBottom: 40 },
+  section: { ...fieldStyles.label, fontSize: 15, color: COLORS.textSecondary, fontFamily: FONTS.semibold, marginTop: 24, marginBottom: 5 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.separator,

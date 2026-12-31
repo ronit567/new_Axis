@@ -112,7 +112,7 @@ export default function SetupProfileScreen(_props: Props) {
           <StepHeader currentStep={3} totalSteps={3} />
 
           <Text style={styles.stepLabel}>Step 3 of 3</Text>
-          <Text accessibilityRole="header" style={styles.title}>Set up your profile</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Set up your profile</Text>
           <Text style={styles.subtitle}>
             A real name and photo build trust with buyers and sellers.
           </Text>

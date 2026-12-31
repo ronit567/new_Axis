@@ -218,6 +218,7 @@ export function toMessage(row: MessageRow): Message {
     body: row.body,
     createdAt: row.created_at,
     readAt: row.read_at,
+    ...(row.reply_to_id !== undefined && { replyToId: row.reply_to_id }),
   };
 }
 

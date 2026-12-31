@@ -20,6 +20,7 @@ export type SendMessageInput = {
   listingId: string | null
   receiverId: string
   body: string
+  replyToId?: string | null
 }
 
 export type MessageEventHandlers = {
@@ -56,6 +57,28 @@ function assertUuid(value: string, label: string): void {
 // "cannot add postgres_changes callbacks … after subscribe()". A unique topic
 // per subscription guarantees a fresh channel every time and sidesteps the race.
 let channelSeq = 0
+
+type QuoteRow = Pick<MessageRow, 'body' | 'sender_id' | 'created_at'>
+
+type MessageWithInteractions = MessageRow & {
+  reply: QuoteRow | QuoteRow[] | null
+  message_reactions: { user_id: string; emoji: string | null }[]
+}
+const MESSAGE_INTERACTIONS =
+  '*,reply:reply_to_id(body,sender_id,created_at),message_reactions(user_id,emoji)' as const
+
+function withInteractions(row: MessageWithInteractions, hiddenAt: string | null): Message {
+  if (row.message_reactions === undefined) return toMessage(row)
+  const reply = Array.isArray(row.reply) ? row.reply[0] : row.reply
+  return {
+    ...toMessage(row),
+    replyPreview: reply && (!hiddenAt || Date.parse(reply.created_at) > Date.parse(hiddenAt))
+      ? { body: reply.body, senderId: reply.sender_id }
+      : null,
+    reactions: (row.message_reactions ?? []).flatMap(({ user_id, emoji }) =>
+      emoji === null ? [] : [{ userId: user_id, emoji }]),
+  }
+}
 
 export const MessageRepository = {
   // getConversations reads the conversation_list view (0009, regrouped per
@@ -165,37 +188,34 @@ export const MessageRepository = {
     assertUuid(partnerId, 'partnerId')
     // listingId needs no such check: it reaches PostgREST through `.eq()`,
     // which is parameterized, not through the `.or()` grammar above.
-    const query = supabase
-      .from('messages')
-      .select('*')
-      .or(
-        `and(sender_id.eq.${userId},receiver_id.eq.${partnerId}),` +
-          `and(sender_id.eq.${partnerId},receiver_id.eq.${userId})`,
-      )
-    const scoped =
-      listingId === null ? query.is('listing_id', null) : query.eq('listing_id', listingId)
-
-    // A thread the user deleted (0052) comes back when the other person
-    // replies, but it comes back as a new conversation — the messages they
-    // cleared stay cleared. Without this the reply would drag the whole
-    // history back onto the screen, which is not what "delete" means anywhere
-    // else. Return the cutoff so cached rows can be filtered too.
-    //
-    // This lookup cannot fail the screen: if 0052 has not reached the database
-    // this build is talking to, getConversationHiddenAt reports "not hidden"
-    // and the thread renders unfiltered. See its doc comment.
+    // A per-user hide applies to the message history and to the text inside a quote.
     const hiddenAt = await MessageRepository.getConversationHiddenAt(partnerId, listingId)
-    const visible = hiddenAt === null ? scoped : scoped.gt('created_at', hiddenAt)
+    const fetchPage = <Columns extends string>(columns: Columns) => {
+      const query = supabase
+        .from('messages')
+        .select(columns)
+        .or(
+          `and(sender_id.eq.${userId},receiver_id.eq.${partnerId}),` +
+            `and(sender_id.eq.${partnerId},receiver_id.eq.${userId})`,
+        )
+      const scoped = listingId === null ? query.is('listing_id', null) : query.eq('listing_id', listingId)
+      const visible = hiddenAt === null ? scoped : scoped.gt('created_at', hiddenAt)
+      return visible
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(MESSAGE_PAGE_LIMIT)
+    }
 
-    const { data, error } = await visible
-      // id tiebreak: rapid sends can share a created_at, and Postgres
-      // guarantees nothing within equal sort keys — without it both the
-      // cap boundary and the rendered order can shift between refetches.
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(MESSAGE_PAGE_LIMIT)
+    const { data, error } = await fetchPage(MESSAGE_INTERACTIONS)
+    // Older deployments can still load chat if the optional relationships have
+    // yet to reach the schema cache.
+    if (error?.code === 'PGRST200' || (error && isMissingSchemaError(error))) {
+      const legacy = await fetchPage('*')
+      if (legacy.error) throw legacy.error
+      return { messages: (legacy.data ?? []).map(toMessage).reverse(), hiddenAt }
+    }
     if (error) throw error
-    return { messages: ((data ?? []) as MessageRow[]).map(toMessage).reverse(), hiddenAt }
+    return { messages: ((data ?? []) as MessageWithInteractions[]).map(row => withInteractions(row, hiddenAt)).reverse(), hiddenAt }
   },
 
   /**
@@ -307,6 +327,7 @@ export const MessageRepository = {
         sender_id: senderId,
         receiver_id: data.receiverId,
         body: data.body,
+        ...(data.replyToId && { reply_to_id: data.replyToId }),
       })
       .select('*')
       .single()
@@ -328,6 +349,26 @@ export const MessageRepository = {
       throw error
     }
     return toMessage(row as MessageRow)
+  },
+
+  async setReaction(messageId: string, emoji: string | null): Promise<void> {
+    const { error } = await supabase.rpc('set_message_reaction', {
+      p_message_id: messageId,
+      p_emoji: emoji,
+    })
+    if (error) throw error
+  },
+
+  subscribeToReactions(onChange: (messageId: string) => void, onResubscribed: () => void): () => void {
+    const handleChange = ({ new: row }: { new: { message_id?: string } }) => {
+      if (row.message_id) onChange(row.message_id)
+    }
+    const channel = supabase
+      .channel(`message-reactions-${channelSeq++}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_reactions' }, handleChange)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'message_reactions' }, handleChange)
+      .subscribe(resubscribeDetector(onResubscribed))
+    return () => { supabase.removeChannel(channel) }
   },
 
   // Receiver-side read receipt: stamps the loaded unread messages in this

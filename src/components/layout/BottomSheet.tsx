@@ -13,12 +13,13 @@ type Props = {
   visible: boolean;
   title: string;
   onClose: () => void;
+  onClosed?: () => void;
   action?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 };
 
-export default function BottomSheet({ visible, title, onClose, action, children, footer }: Props) {
+export default function BottomSheet({ visible, title, onClose, onClosed, action, children, footer }: Props) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const progress = useRef(new Animated.Value(0)).current;
@@ -30,6 +31,7 @@ export default function BottomSheet({ visible, title, onClose, action, children,
     if (reduced) {
       progress.setValue(visible ? 1 : 0);
       setMounted(visible);
+      if (!visible) onClosed?.();
       return;
     }
     if (!mounted) {
@@ -43,10 +45,13 @@ export default function BottomSheet({ visible, title, onClose, action, children,
       useNativeDriver: true,
     });
     animation.start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
+      if (finished && !visible) {
+        setMounted(false);
+        onClosed?.();
+      }
     });
     return () => animation.stop();
-  }, [visible, mounted, reduced, progress]);
+  }, [visible, mounted, reduced, progress, onClosed]);
 
   if (!mounted) return null;
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [height || 600, 0] });

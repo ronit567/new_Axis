@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 
 it('keeps the account and legal links reachable under section headings', () => {
-  expect(screen.getByRole('header', { name: 'ACCOUNT' })).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Account' })).toBeOnTheScreen();
   for (const [label, page] of [
     ['Edit profile', 'EditProfile'], ['Change password', 'ForgotPassword'], ['Blocked users', 'BlockedUsers'],
     ['Privacy policy', 'PrivacyPolicy'], ['Terms of service', 'TermsOfService'],

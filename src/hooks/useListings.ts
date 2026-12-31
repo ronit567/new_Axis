@@ -33,7 +33,7 @@ const FEED_STALE_MS = 2 * 60 * 1000
 // key either way — AuthProvider clears the cache when a guest signs in.
 // Offset-paginated so pull-to-refresh/onEndReached hit real queries instead of
 // fetching everything at once (further FlatList/perf tuning is AX-905).
-export function useListings(category?: string) {
+export function useListings(category?: string, active = true, isNearTop?: () => boolean) {
   const { user, canBrowse } = useAuth()
   const queryClient = useQueryClient()
   const queryKey = queryKeys.listings(category)
@@ -74,22 +74,17 @@ export function useListings(category?: string) {
     return queryClient.refetchQueries({ queryKey, exact: true })
   }
 
-  // MainScreen unmounts a tab when you leave it, so coming back to Home is a
-  // remount, and the list is back at the top either way. Someone who scrolled
-  // eight pages, spent three minutes in Messages and returned used to trigger
-  // sixteen sequential requests to repaint a list showing page one. A stale
-  // return now costs what pull-to-refresh costs: the first page. A first load
-  // (no data yet) is untouched — the query fetches that itself.
+  // Retained tabs keep scroll offsets. Only refresh stale data on activation
+  // near the top; a reader further down can refresh without losing their place
+  // until they explicitly pull to refresh.
   const userId = user?.id
   useEffect(() => {
-    if (!canBrowse) return
+    if (!active || !canBrowse || isNearTop?.() === false) return
     const state = queryClient.getQueryState(queryKey)
-    if (!state?.data) return
+    if (!state?.data || state.fetchStatus !== 'idle') return
     const stale = state.isInvalidated || Date.now() - state.dataUpdatedAt > FEED_STALE_MS
     if (stale) void refreshFirstPage()
-    // Once per mount and per category; refreshFirstPage is a fresh closure each
-    // render and must not re-trigger this.
-  }, [userId, canBrowse, category])
+  }, [userId, canBrowse, category, active, isNearTop])
 
   return { ...query, refreshFirstPage }
 }

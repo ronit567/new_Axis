@@ -1,11 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { RootStackParamList } from '../../types';
+import type { Message, RootStackParamList } from '../../types';
 import ChatScreen from '../ChatScreen';
 
 const mockPartner = { id: 'p', name: 'Alex', initials: 'A', avatarColor: '' };
 const mockProfile = jest.fn();
 const navigate = jest.fn();
+const mockSend = jest.fn();
+const mockReact = jest.fn();
+const mockMessages: Message[] = [];
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'new-message' }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
@@ -13,9 +17,10 @@ jest.mock('../../hooks/useBlocks', () => ({ useBlockUser: jest.fn() }));
 jest.mock('../../hooks/useReports', () => ({ useCreateReport: jest.fn() }));
 jest.mock('../../hooks/useProfile', () => ({ useProfile: () => mockProfile() }));
 jest.mock('../../hooks/useMessages', () => ({
-  useMessages: () => ({ data: [] }),
+  useMessages: () => ({ data: mockMessages }),
   useComposer: () => ['Draft', jest.fn()],
-  useSendMessage: jest.fn(),
+  useSendMessage: () => ({ mutate: mockSend }),
+  useMessageReactions: () => ({ mutate: mockReact }),
   useReadReceipts: jest.fn(),
 }));
 
@@ -31,7 +36,8 @@ function show(listing: Partial<RootStackParamList['Chat']>) {
 }
 
 beforeEach(() => {
-  navigate.mockClear();
+  jest.clearAllMocks();
+  mockMessages.length = 0;
   mockProfile.mockReturnValue({ data: mockPartner });
 });
 
@@ -54,4 +60,30 @@ it('keeps a missing listing and a loading profile out of navigation', () => {
   fireEvent.press(screen.getByText('Oak desk'));
   fireEvent.press(screen.getByText('Alex'));
   expect(navigate).not.toHaveBeenCalled();
+});
+
+const message: Message = {
+  id: 'original', senderId: 'p', receiverId: 'me', listingId: null,
+  body: 'I can meet at Weldon.', createdAt: '2026-07-01T12:00:00Z', readAt: null,
+};
+
+it('quotes the selected message in the composer and sends its ID', () => {
+  mockMessages.push(message);
+  show({});
+  fireEvent(screen.getByLabelText(message.body), 'longPress');
+  fireEvent.press(screen.getByRole('button', { name: 'Reply' }));
+  expect(screen.getByText('Replying to Alex')).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole('button', { name: 'Send message' }));
+  expect(mockSend).toHaveBeenCalledWith({
+    id: 'new-message', receiverId: 'p', listingId: null, body: 'Draft', replyToId: 'original',
+  });
+  expect(screen.queryByText('Replying to Alex')).toBeNull();
+});
+
+it('removes the selected reaction without affecting the partner reaction', () => {
+  mockMessages.push({ ...message, reactions: [{ userId: 'p', emoji: '👍' }, { userId: 'me', emoji: '👍' }] });
+  show({});
+  fireEvent.press(screen.getByRole('button', { name: '2 Like' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Remove like reaction' }));
+  expect(mockReact).toHaveBeenCalledWith({ messageId: 'original', emoji: null });
 });

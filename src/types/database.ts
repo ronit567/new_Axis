@@ -251,6 +251,20 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: { id: string; message_id: string; user_id: string; emoji: string | null; updated_at: string }
+        Insert: { id?: string; message_id: string; user_id: string; emoji?: string | null; updated_at?: string }
+        Update: { message_id?: string; user_id?: string; emoji?: string | null; updated_at?: string }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           body: string
@@ -258,6 +272,7 @@ export type Database = {
           id: string
           listing_id: string | null
           read_at: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
         }
@@ -267,6 +282,7 @@ export type Database = {
           id?: string
           listing_id?: string | null
           read_at?: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
         }
@@ -276,6 +292,7 @@ export type Database = {
           id?: string
           listing_id?: string | null
           read_at?: string | null
+          reply_to_id?: string | null
           receiver_id?: string
           sender_id?: string
         }
@@ -291,6 +308,13 @@ export type Database = {
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
           {
@@ -510,6 +534,7 @@ export type Database = {
           listing_id: string | null
           partner_id: string
           read_at: string | null
+          reply_to_id?: string | null
           receiver_id: string
           sender_id: string
           unread_count: number
@@ -539,6 +564,10 @@ export type Database = {
       }
     }
     Functions: {
+      set_message_reaction: {
+        Args: { p_message_id: string; p_emoji: string | null }
+        Returns: undefined
+      }
       increment_listing_views: {
         Args: { listing_id: string }
         Returns: undefined

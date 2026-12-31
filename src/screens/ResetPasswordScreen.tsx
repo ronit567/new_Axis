@@ -138,7 +138,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
             style={styles.backBtn}
           />
 
-          <Text accessibilityRole="header" style={styles.title}>Set a new password</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Set a new password</Text>
           <Text style={styles.subtitle}>
             If an Axis account exists for{'\n'}
             <Text style={styles.emailHighlight}>{email}</Text>

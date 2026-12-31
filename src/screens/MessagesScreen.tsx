@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { NavigationProp } from '@react-navigation/native';
-import { COLORS, SIZES } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ErrorState from '../components/ErrorState';
@@ -182,6 +182,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
                 <RemoteImage uri={item.listingThumbUrl} style={StyleSheet.absoluteFill}
                   contentFit="cover" accessibilityIgnoresInvertColors />
               )}
+              {unread && <View style={styles.dot} />}
             </View>
             <View style={styles.rowContent}>
               <View style={styles.rowTop}>
@@ -197,11 +198,10 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
                   {listing}
                 </Text>
               )}
-              <Text style={[styles.secondary, unread && styles.unread]} numberOfLines={1} maxFontSizeMultiplier={1.6}>
+              <Text style={[styles.secondary, unread && styles.unread]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
                 {preview}
               </Text>
             </View>
-            {unread && <View style={styles.dot} />}
           </TouchableOpacity>
         </SwipeableRow>
       );
@@ -214,7 +214,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
       <View>
         <ScreenHeader
           variant="large"
-          title="Messages"
+          title="Inbox"
           trailing={conversations.length > 0 && (
             <PressableScale
               style={styles.filterButton}
@@ -273,6 +273,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
           data={filtered}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
+          ItemSeparatorComponent={InboxDivider}
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
           onScrollBeginDrag={closeOpenRow}
@@ -313,24 +314,32 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
   );
 }
 
+function InboxDivider() {
+  return <View style={styles.divider} />;
+}
+
 const styles = StyleSheet.create({
   filterButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, minHeight: 44 },
   filter: { fontSize: SIZES.base, color: COLORS.primary, fontWeight: '600' },
   listContent: { paddingTop: 4, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    paddingHorizontal: 20, paddingVertical: 11,
+    flexDirection: 'row', alignItems: 'flex-start', gap: 14,
+    paddingHorizontal: 16, paddingVertical: 12,
   },
   thumb: {
-    width: 54, height: 54, borderRadius: SIZES.borderRadius, borderCurve: 'continuous',
+    width: 58, height: 58, borderRadius: 15, borderCurve: 'continuous',
     backgroundColor: COLORS.surfaceAlt, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
   },
   rowContent: { flex: 1 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontSize: SIZES.base, lineHeight: 20, fontWeight: '600', color: COLORS.text },
+  name: { flex: 1, fontSize: SIZES.base, lineHeight: 20, fontFamily: FONTS.semibold, color: COLORS.text },
   secondary: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
   time: { fontSize: SIZES.sm, color: COLORS.textMuted },
   unread: { color: COLORS.text, fontWeight: '600' },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 88, marginRight: 16, backgroundColor: COLORS.separator },
+  dot: {
+    position: 'absolute', top: 3, right: 3, width: 11, height: 11, borderRadius: 6,
+    borderWidth: 1.5, borderColor: COLORS.white, backgroundColor: COLORS.primary,
+  },
   skeletonRowContent: { flex: 1, gap: 8 },
 });

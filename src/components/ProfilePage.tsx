@@ -69,8 +69,8 @@ export default function ProfilePage({
   const header = (
     <>
       <View style={styles.identity}>
-        <Avatar url={profile.avatarUrl} initials={profile.initials} color={COLORS.primarySoft}
-          size={72} textStyle={styles.initials} />
+        <Avatar url={profile.avatarUrl} initials={profile.initials} color={COLORS.primaryTint}
+          size={60} textStyle={styles.initials} />
         <View style={styles.spacer}>
           <View style={styles.nameRow}>
             <Text style={styles.name} maxFontSizeMultiplier={1.4}>{profile.name}</Text>
@@ -84,11 +84,11 @@ export default function ProfilePage({
       {action && (
         <PressableScale style={styles.action} onPress={action} accessibilityRole="button"
           accessibilityLabel={sellerActions ? 'Message seller' : 'Edit profile'}>
-          <Text style={styles.actionText}>{sellerActions ? 'Message' : 'Edit profile'}</Text>
+          <Text style={styles.actionText} maxFontSizeMultiplier={1.4}>{sellerActions ? 'Message' : 'Edit profile'}</Text>
         </PressableScale>
       )}
       <View style={styles.section}>
-        <Text style={styles.heading} accessibilityRole="header">
+        <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.4}>
           {sellerActions ? 'Listings' : 'My listings'}
         </Text>
         {!sellerActions && (
@@ -155,7 +155,7 @@ export default function ProfilePage({
 
 const styles = StyleSheet.create({
   spacer: { flex: 1 },
-  list: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
+  list: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40 },
   tab: { paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   initials: { fontSize: SIZES.xxl, fontFamily: FONTS.bold, color: COLORS.primary },
@@ -164,12 +164,13 @@ const styles = StyleSheet.create({
   detail: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
   bio: { marginTop: 16, fontSize: SIZES.base, lineHeight: 21, color: COLORS.textSecondary },
   action: {
-    marginTop: 16, minHeight: 44, paddingVertical: 10, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: COLORS.surfaceAlt, borderRadius: 14,
+    marginTop: 11, minHeight: 44, paddingVertical: 7, paddingHorizontal: 15,
+    alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.primaryTint, borderRadius: 14,
   },
-  actionText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, textAlign: 'center', color: COLORS.text },
-  section: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 26, marginBottom: 12 },
-  heading: { flex: 1, fontSize: SIZES.lg, lineHeight: 22, letterSpacing: -0.42, fontFamily: FONTS.bold, color: COLORS.text },
+  actionText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, textAlign: 'center', color: COLORS.primary },
+  section: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 18, marginBottom: 12 },
+  heading: { flex: 1, fontSize: 22, letterSpacing: -0.45, fontFamily: FONTS.bold, color: COLORS.text },
   link: { fontSize: SIZES.md, lineHeight: 18, fontWeight: '500', color: COLORS.primary },
   empty: { flex: 1, minHeight: 240 },
 });

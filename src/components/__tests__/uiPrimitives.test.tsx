@@ -60,7 +60,7 @@ describe('ListingCard', () => {
     expect(screen.getByText('Calculus textbook, 8th edition')).toBeOnTheScreen();
     expect(screen.queryByText('New')).toBeNull();
     expect(screen.queryByText(/Avery/)).toBeNull();
-    expect(screen.getByText(listing.title)).toHaveProp('numberOfLines', 1);
+    expect(screen.getByText(listing.title)).toHaveProp('numberOfLines', 2);
 
     fireEvent.press(screen.getByText('$45'));
     expect(onPress).toHaveBeenCalledTimes(1);

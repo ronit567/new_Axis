@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentProps } from 'react';
 import { Image, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../../constants/theme';
+import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
@@ -35,6 +35,34 @@ export default function PhotoPicker({
   const canAdd = allowAdd && !locked && photos.length < maxPhotos;
   const canRemove = photos.length > minPhotos;
 
+  const addPhoto = () => {
+    Keyboard.dismiss();
+    setSelected(null);
+    onAdd();
+  };
+
+  if (canAdd && !photos.length) {
+    return (
+      <PressableScale
+        style={styles.coverTarget}
+        disabled={!editable}
+        onPress={addPhoto}
+        accessibilityRole="button"
+        accessibilityLabel="Add photo"
+        accessibilityHint="Your first photo becomes the cover"
+      >
+        <View style={styles.coverIcon}>
+          <Ionicons name="camera-outline" size={25} color={COLORS.primary} accessible={false} />
+        </View>
+        <View style={styles.coverCopy}>
+          <Text style={styles.coverTitle} maxFontSizeMultiplier={1.5}>Add photos</Text>
+          <Text style={styles.coverHelp} maxFontSizeMultiplier={1.6}>Your first photo becomes the cover.</Text>
+        </View>
+        <Ionicons name="add" size={20} color={COLORS.primary} accessible={false} />
+      </PressableScale>
+    );
+  }
+
   const move = (from: number, to: number) => {
     const next = [...photos];
     [next[from], next[to]] = [next[to], next[from]];
@@ -57,11 +85,7 @@ export default function PhotoPicker({
           <PressableScale
             style={styles.tile}
             disabled={!editable}
-            onPress={() => {
-              Keyboard.dismiss();
-              setSelected(null);
-              onAdd();
-            }}
+            onPress={addPhoto}
             accessibilityLabel="Add photo"
             accessibilityHint={`${photos.length} of ${maxPhotos} photos. The first photo is the cover.`}
             accessibilityRole="button"
@@ -154,7 +178,19 @@ function PhotoAction({ icon, label, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  strip: { paddingHorizontal: 20, gap: GAP },
+  strip: { paddingHorizontal: 16, gap: GAP },
+  coverTarget: {
+    minHeight: 111, marginHorizontal: 16, paddingHorizontal: 17, paddingVertical: 16,
+    borderRadius: 21, borderCurve: 'continuous', backgroundColor: COLORS.primaryTint,
+    flexDirection: 'row', alignItems: 'center', gap: 13,
+  },
+  coverIcon: {
+    width: 48, height: 48, borderRadius: 16, backgroundColor: COLORS.white,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  coverCopy: { flex: 1 },
+  coverTitle: { color: COLORS.primary, fontFamily: FONTS.bold, fontSize: 18 },
+  coverHelp: { color: COLORS.textSecondary, fontSize: 13, marginTop: 3 },
   tile: {
     width: WIDTH, height: 100, borderRadius: 14, overflow: 'hidden', gap: 5,
     alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceAlt,

@@ -89,7 +89,7 @@ export default function InputField({
             onPress={() => setShowPassword(!showPassword)}
             style={styles.rightBtn}
             hitSlop={8}
-            scaleTo={0.85}
+            scaleTo={0.96}
             accessibilityRole="button"
             accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
           >
@@ -128,10 +128,10 @@ const styles = StyleSheet.create({
   label: { ...fieldStyles.label, marginBottom: 6 },
   inputWrapper: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.surfaceAlt,
-    borderRadius: SIZES.borderRadius, paddingRight: 14,
+    borderRadius: 15, borderCurve: 'continuous', paddingRight: 14,
   },
   focusRing: {
-    ...StyleSheet.absoluteFill, borderRadius: SIZES.borderRadius,
+    ...StyleSheet.absoluteFill, borderRadius: 15,
     borderWidth: 1.5, borderColor: COLORS.inputBorderFocused,
   },
   error: { borderColor: COLORS.error },

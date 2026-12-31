@@ -51,7 +51,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
         }}
       >
         <Text style={styles.label} maxFontSizeMultiplier={1.6}>{label}</Text>
-        <Text style={styles.value} maxFontSizeMultiplier={1.6} numberOfLines={1}>{display}</Text>
+        <Text style={[styles.value, !!value.trim() && !locked && { color: COLORS.text }]} maxFontSizeMultiplier={1.6} numberOfLines={1}>{display}</Text>
         <Ionicons name={locked ? 'lock-closed-outline' : 'chevron-forward'} size={16} color={COLORS.textSecondary} />
       </PressableScale>
       {locked && <LockedHint label={`${label} requires review to change`} />}
@@ -92,7 +92,7 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: COLORS.separator,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.separator,
   },
   label: { color: COLORS.text, fontSize: SIZES.base },
   value: { flex: 1, textAlign: 'right', fontSize: SIZES.base, color: COLORS.textSecondary },

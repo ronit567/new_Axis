@@ -80,7 +80,7 @@ export default function EmptyState({
           },
         ]}
       >
-        <Ionicons name={icon} size={40} color={iconColor} />
+        <Ionicons name={icon} size={30} color={iconColor} />
       </Animated.View>
       <Animated.View
         style={[
@@ -103,17 +103,17 @@ export default function EmptyState({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    paddingTop: 72,
+    paddingTop: 44,
     paddingHorizontal: 40,
     paddingBottom: 24,
   },
   iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: 64,
+    height: 64,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
     ...SHADOWS.card,
   },
   copy: {
@@ -123,11 +123,11 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   title: {
-    fontSize: SIZES.base,
+    fontSize: SIZES.lg,
     fontWeight: '600',
-    color: COLORS.textSecondary,
+    color: COLORS.text,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 18,
     lineHeight: 21,
   },
   button: {
