@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "requireFullScreen": false,
       "bundleIdentifier": "org.dataaxis.axis",
+      "associatedDomains": ["applinks:dataaxis.org"],
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
