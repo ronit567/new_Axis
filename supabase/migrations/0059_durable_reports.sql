@@ -31,8 +31,9 @@
 --
 -- WHEN A COPY FAILS the report is still filed, and reports_queue.evidence_status
 -- says what is missing. The list of photos can be rebuilt from the saved copy and
--- is retried, and until that works the photos named in the copy are held too. A copy that was never saved cannot be rebuilt: the listing and
--- messages may have changed since, so it stays marked as missing.
+-- is retried, and until that works the photos named in the copy are held too. A
+-- copy that was never saved cannot be rebuilt: the listing and messages may have
+-- changed since, so it stays marked as missing.
 --
 -- Every reason and column version 1.0 sends is still accepted.
 --
@@ -255,13 +256,39 @@ as $$
 $$;
 revoke all on function private.purge_closed_reports() from public, anon, authenticated;
 
+-- Whose photos a report needs: the reported person's, and the listing's seller's.
+-- They differ when a chat about the reporter's own listing is reported. In order,
+-- so that two reports take their locks the same way round.
+create or replace function private.report_photo_owners(p_person uuid, p_listing uuid)
+  returns text[] language sql volatile set search_path = '' as $$
+  select array(
+    select p_person::text where p_person is not null
+    union
+    select l.seller_id::text from public.listings l where l.id = p_listing
+    order by 1)
+$$;
+revoke all on function private.report_photo_owners(uuid, uuid) from public, anon, authenticated;
+
 create or replace function public.capture_report_evidence()
   returns trigger
   language plpgsql
   security definer
   set search_path = ''
 as $$
+declare
+  v_owners text[] := private.report_photo_owners(new.target_user_id, new.target_listing_id);
+  v_again  text[];
 begin
+  -- Before anything is read: otherwise a photo that the copy names can be taken
+  -- off and removed between the reading and the lock. The owners are looked up
+  -- again once their locks are held.
+  loop
+    perform private.lock_photos(o) from unnest(v_owners) o;
+    v_again := private.report_photo_owners(new.target_user_id, new.target_listing_id);
+    exit when v_again <@ v_owners;
+    v_owners := v_again;
+  end loop;
+
   insert into private.report_evidence (
     report_id, reporter_id, reporter_name, reporter_email,
     target_user_id, target_name, target_email, target_profile,
@@ -388,9 +415,14 @@ alter table private.deferred_photo_deletes
   drop constraint if exists deferred_photo_deletes_object_id_fkey;
 revoke all on private.report_photos, private.deferred_photo_deletes from public, anon, authenticated, service_role;
 
--- One owner's photos at a time. A removal takes this lock, and so does anything
--- that starts to need a photo: a report, a new listing or profile, or an edit that
--- adds one. Whoever comes second sees what the first one did.
+-- One owner's photos at a time. A removal takes this lock, and so do an upload, the
+-- deletion of the account, and anything that starts to need a photo: a report, a new
+-- listing or profile, or an edit that adds one. Whoever comes second sees what the
+-- first one did.
+--
+-- ORDER. Take row locks first and this lock after them. An edit has locked its
+-- listing or profile before any trigger can run, so the other way round would
+-- deadlock with it.
 create or replace function private.lock_photos(p_owner text)
   returns void language sql set search_path = '' as $$
   select pg_advisory_xact_lock(hashtextextended('axis:photos:' || p_owner, 0))
@@ -491,6 +523,15 @@ create or replace function private.as_uuid(p_text text)
   returns uuid language sql immutable set search_path = '' as $$
   select case when pg_input_is_valid(p_text, 'uuid') then p_text::uuid end
 $$;
+-- Version 1.0's edit requests can still name a photo the listing has dropped.
+create or replace function private.photo_is_proposed(p_name text)
+  returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.listing_edit_requests r,
+           unnest(coalesce(r.proposed_image_urls, '{}') || coalesce(r.proposed_thumb_urls, '{}')) url
+     where r.listing_id = private.as_uuid(split_part(p_name, '/', 2)) and r.status = 'pending'
+       and substring(url from '/listing-images/([^?#]+)') = p_name)
+$$;
 create or replace function private.photo_in_use(p_bucket text, p_name text)
   returns boolean language sql stable security definer set search_path = '' as $$
   select case p_bucket
@@ -501,9 +542,10 @@ create or replace function private.photo_in_use(p_bucket text, p_name text)
       select 1 from public.listings l, unnest(l.image_urls || l.thumb_urls) url
        where l.id = private.as_uuid(split_part(p_name, '/', 2))
          and substring(url from '/listing-images/([^?#]+)') = p_name)
+      or private.photo_is_proposed(p_name)
     else false end
 $$;
-revoke all on function private.as_uuid(text), private.photo_in_use(text, text)
+revoke all on function private.as_uuid(text), private.photo_is_proposed(text), private.photo_in_use(text, text)
   from public, anon, authenticated;
 grant execute on function private.photo_in_use(text, text) to service_role;
 
@@ -610,6 +652,48 @@ begin
 end;
 $$;
 
+-- An upload is registered here after its file is stored. If the account went in the
+-- meantime the registration is refused, and Storage removes the file it had stored.
+-- One that is registered first is seen by the deletion, which queues it.
+create or replace function private.check_photo_owner()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_owner uuid := private.as_uuid(split_part(new.name, '/', 1));
+begin
+  -- Not a person's folder, or not the caller's own: row level security decides.
+  if v_owner is null or auth.uid() <> v_owner then return new; end if;
+  perform private.lock_photos(v_owner::text);
+  if not exists (select 1 from auth.users u where u.id = v_owner) then
+    raise exception 'This account no longer exists.' using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.check_photo_owner() from public, anon, authenticated;
+drop trigger if exists axis_check_photo_owner on storage.objects;
+create trigger axis_check_photo_owner before insert on storage.objects
+  for each row when (new.bucket_id in ('listing-images', 'avatars'))
+  execute function private.check_photo_owner();
+
+-- The deletion's side of it, for the dashboard and both of the app's calls: they all
+-- end in this row being deleted. See lock_photos for the order.
+create or replace function private.lock_account_photos()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  -- Edits under way go first: one that notifies people needs the profile after its
+  -- listing. A report needs them in the other order, and this lock lets it through.
+  perform 1 from public.listings l where l.seller_id = old.id order by l.id for no key update;
+  perform 1 from public.profiles p where p.id = old.id for update;
+  perform 1 from public.listings l where l.seller_id = old.id order by l.id for update;
+  perform private.lock_photos(old.id::text);
+  return old;
+end;
+$$;
+revoke all on function private.lock_account_photos() from public, anon, authenticated;
+drop trigger if exists axis_lock_account_photos on auth.users;
+create trigger axis_lock_account_photos before delete on auth.users
+  for each row execute function private.lock_account_photos();
+
 -- However an account is deleted, the dashboard included, everything in its photo
 -- folders is queued. Listings cascade on their own, but a profile photo or a
 -- leftover upload has nothing else pointing at it.
@@ -668,9 +752,11 @@ create trigger axis_retire_avatar after update of avatar_url on public.profiles
   for each row when (old.avatar_url is distinct from new.avatar_url)
   execute function private.retire_reported_avatar();
 
--- A seller can also retire an original by editing a listing. If the same photo is
--- added back first it stays queued but in use, which keeps it. One that has gone
--- in the meantime is refused, so a listing never shows a photo that is not there.
+-- Every original and thumbnail an edit takes off is queued with the edit itself.
+-- The app asks for them to be removed too, but that request can fail or never be
+-- sent. If the same photo is added back first it stays queued but in use, which
+-- keeps it. One that has gone in the meantime is refused, so a listing never
+-- shows a photo that is not there.
 create or replace function private.retire_reported_listing_photos()
   returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -699,9 +785,8 @@ begin
   insert into private.deferred_photo_deletes (object_id)
   select o.id from storage.objects o
    where o.bucket_id = 'listing-images' and o.name = any (before_edit)
-     and not o.name = any (after_edit) and private.photo_is_held(o.id)
+     and not o.name = any (after_edit)
   on conflict do nothing;
-  -- One of them may have been queued earlier, when it was still in use.
   if exists (select 1 from private.removable_photos r
               where r.bucket_id = 'listing-images' and r.name = any (before_edit)) then
     perform private.request_photo_cleanup();
