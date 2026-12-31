@@ -53,13 +53,18 @@ export const PushRepository = {
   },
 
   async confirmInstallation(input: PushRegistration): Promise<boolean> {
-    const { data, error } = await supabase.rpc('confirm_push_installation', {
+    const args = {
       p_installation_id: input.installationId,
       p_generation: input.generation,
       p_capability: input.capability,
-    })
-    if (error) throw error
-    return data === true
+    }
+    const result = await supabase.rpc('confirm_push_installation_v2', args)
+    if (!result.error) return result.data === true
+    if (!isMissingSchemaError(result.error)) throw result.error
+
+    const legacy = await supabase.rpc('confirm_push_installation', args)
+    if (legacy.error) throw legacy.error
+    return legacy.data === true
   },
 
   // Works signed out (granted to anon): the capability is the authorisation.
@@ -129,6 +134,17 @@ export const PushRepository = {
       .maybeSingle()
     if (listingError) throw listingError
     return listing?.id ?? null
+  },
+
+  async acknowledgeListingNotification(notificationId: string, userId: string): Promise<void> {
+    const { error } = await supabase
+      .from('notifications')
+      .update({ read: true, read_at: new Date().toISOString() })
+      .eq('id', notificationId)
+      .eq('user_id', userId)
+      .eq('type', 'listing_edited')
+      .eq('read', false)
+    if (error) throw error
   },
 
   // Resolves a tapped push to its thread, under the reader's own RLS:

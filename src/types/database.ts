@@ -655,6 +655,10 @@ export type Database = {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
         Returns: boolean
       }
+      confirm_push_installation_v2: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
       revoke_push_installation: {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
         Returns: boolean

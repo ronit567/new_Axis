@@ -157,7 +157,7 @@ function NotificationsSection() {
     <>
       <Text accessibilityRole="header" style={styles.section}>Notifications</Text>
       {body}
-      {push.permission?.status === 'granted' && typeof push.savedListingsEnabled === 'boolean' && (
+      {typeof push.savedListingsEnabled === 'boolean' && (
         <View style={styles.row}>
           <View style={styles.notificationLabel}>
             <Ionicons name="heart-outline" size={16} color={COLORS.primary} />

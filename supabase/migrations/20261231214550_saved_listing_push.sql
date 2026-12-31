@@ -30,6 +30,58 @@ $$;
 revoke all on function public.set_saved_listing_push_enabled(boolean) from public, anon, authenticated, service_role;
 grant execute on function public.set_saved_listing_push_enabled(boolean) to authenticated;
 
+alter table public.push_installations
+  add column listing_payload_supported boolean not null default false;
+
+-- The old endpoint still confirms an installation for message push. A new
+-- binary opts this device generation into listing payloads when it confirms.
+alter function public.confirm_push_installation(uuid, bigint, text) rename to confirm_push_installation_core;
+alter function public.confirm_push_installation_core(uuid, bigint, text) set schema private;
+revoke all on function private.confirm_push_installation_core(uuid, bigint, text) from public, anon, authenticated, service_role;
+
+create function private.confirm_push_with_listing_capability(
+  p_installation_id uuid, p_generation bigint, p_capability text, p_supported boolean
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if not private.confirm_push_installation_core(p_installation_id, p_generation, p_capability) then
+    return false;
+  end if;
+  update public.push_installations
+     set listing_payload_supported = p_supported
+   where id = p_installation_id and generation = p_generation and user_id = auth.uid();
+  return found;
+end;
+$$;
+
+create function public.confirm_push_installation(p_installation_id uuid, p_generation bigint, p_capability text)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  select private.confirm_push_with_listing_capability(p_installation_id, p_generation, p_capability, false);
+$$;
+
+create function public.confirm_push_installation_v2(p_installation_id uuid, p_generation bigint, p_capability text)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  select private.confirm_push_with_listing_capability(p_installation_id, p_generation, p_capability, true);
+$$;
+
+revoke all on function private.confirm_push_with_listing_capability(uuid, bigint, text, boolean) from public, anon, authenticated, service_role;
+revoke all on function public.confirm_push_installation(uuid, bigint, text) from public, anon, authenticated, service_role;
+revoke all on function public.confirm_push_installation_v2(uuid, bigint, text) from public, anon, authenticated, service_role;
+grant execute on function public.confirm_push_installation(uuid, bigint, text) to authenticated;
+grant execute on function public.confirm_push_installation_v2(uuid, bigint, text) to authenticated;
+
 alter table public.push_outbox
   alter column message_id drop not null,
   add column notification_id uuid references public.notifications (id) on delete cascade,
@@ -52,7 +104,9 @@ as $$
       join public.saved_listings s on s.user_id = p.user_id and s.listing_id = p_listing
       join public.listings l on l.id = s.listing_id
      where p.user_id = p_recipient and p.saved_listing_push_enabled
-       and l.status = 'active' and l.seller_id = p_seller and p_seller <> p_recipient
+       and l.status = 'active' and l.removed_at is null
+       and l.seller_id = p_seller and p_seller <> p_recipient
+       and not (p_seller = any (private.sanctioned_users()))
        and not exists (
          select 1 from public.blocks b
           where (b.blocker_id = p_seller and b.blocked_id = p_recipient)
@@ -68,23 +122,22 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not private.saved_listing_push_allowed(new.user_id, new.listing_id, new.actor_id) then
-    return new;
-  end if;
-
   insert into public.push_outbox (notification_id, installation_id, installation_generation, recipient_id)
-  select new.id, i.id, i.generation, new.user_id
-    from public.push_installations i
-   where i.user_id = new.user_id and i.disabled_at is null and i.confirmed_at is not null
+  select n.id, i.id, i.generation, n.user_id
+    from listing_notice_rows n
+    join public.push_installations i on i.user_id = n.user_id
+   where n.type = 'listing_edited' and not n.read
+     and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
+     and private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
   on conflict on constraint push_outbox_notification_once do nothing;
   if found then
     perform public.push_kick_worker();
   end if;
-  return new;
+  return null;
 exception when others then
   -- An alert must never roll back the seller's edit.
   raise warning 'enqueue_listing_push: no push queued for listing update (%)', sqlstate;
-  return new;
+  return null;
 end;
 $$;
 
@@ -93,8 +146,15 @@ revoke all on function private.enqueue_listing_push() from public, anon, authent
 
 create trigger trg_enqueue_listing_push
   after insert on public.notifications
-  for each row when (new.type = 'listing_edited')
-  execute function private.enqueue_listing_push();
+  referencing new table as listing_notice_rows
+  for each statement execute function private.enqueue_listing_push();
+
+-- Server-safety coalesces an edit into any existing unread listing notice.
+-- If the saver opted in since that notice, the next edit can still enqueue it.
+create trigger trg_enqueue_updated_listing_push
+  after update on public.notifications
+  referencing new table as listing_notice_rows
+  for each statement execute function private.enqueue_listing_push();
 
 -- Keep the prior worker RPC for message-only deployments. Both versions
 -- lease work through one implementation so overlapping workers stay safe.
@@ -148,7 +208,10 @@ begin
                or i.disabled_at is not null
                or i.confirmed_at is null
                or i.user_id is distinct from o.recipient_id
-               or i.generation <> o.installation_generation      then 'installation_changed'
+               or i.generation <> o.installation_generation
+               or (o.notification_id is not null and not i.listing_payload_supported)
+                                                                   then 'installation_changed'
+             when o.recipient_id = any (private.sanctioned_users()) then 'recipient_sanctioned'
              when o.notification_id is not null
                and not private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
                                                                    then 'listing_unavailable'

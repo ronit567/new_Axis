@@ -336,14 +336,15 @@ kicks the worker), but retries and receipt checks wait for the next message.
 
 The notification setting is separate from message push and starts off. A new
 unread listing-edit notification queues a generic “Listing update” for each
-confirmed device belonging to an opted-in saver. While that update remains
+confirmed device supporting listing alerts and belonging to an opted-in saver. While that update remains
 unread, the existing notification feed coalesces further edits to the same item.
 At claim time the worker rechecks the recipient, installation generation,
-preference, active listing, save and blocks. A tap resolves only a listing
+preference, active listing, save, blocks and moderation status. A tap resolves only a listing
 notification belonging to the signed-in account, then reads the listing under
 that account's usual access rules.
 
-Apply `20261231214550_saved_listing_push` before deploying the refreshed
+Apply server-safety migrations 0058–0063, ranked search, and then
+`20261231214550_saved_listing_push` before deploying the refreshed
 `push-dispatch` worker. The previous worker's claim RPC still handles messages
 and leaves listing updates to the updated worker. Refresh the signed staging
 build and verify the new toggle, a saved listing edit with both apps closed,

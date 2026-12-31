@@ -14,7 +14,8 @@ import { parsePushPayload, type PushPayload } from './payload'
 import type { PushResponse } from './native'
 import type { MessagePushTarget } from '../../repositories/PushRepository'
 
-export type PushTarget = MessagePushTarget | { open: 'listing'; listingId: string }
+export type ListingPushTarget = { open: 'listing'; listingId: string; notificationId: string }
+export type PushTarget = MessagePushTarget | ListingPushTarget
 
 export type TapEnvironment = {
   // Auth has finished restoring (signed in or not).
@@ -30,7 +31,7 @@ export type TapEnvironment = {
 export type TapCoordinatorDeps = {
   resolve(payload: PushPayload, userId: string): Promise<PushTarget | null>
   openChat(target: MessagePushTarget): void
-  openListing?(listingId: string): void
+  openListing?(target: ListingPushTarget, userId: string): void
   openFallback(): void
   // Called once a response has been consumed, so a remount does not replay it.
   consumed(): void
@@ -90,7 +91,7 @@ export function createTapCoordinator(deps: TapCoordinatorDeps) {
       }
       // The account changed while the lookup ran: drop the tap.
       if (env.readyUserId !== userId) return
-      if (target && 'open' in target && deps.openListing) deps.openListing(target.listingId)
+      if (target && 'open' in target && deps.openListing) deps.openListing(target, userId)
       else if (target && !('open' in target)) deps.openChat(target)
       else deps.openFallback()
     } finally {

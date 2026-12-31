@@ -67,12 +67,12 @@ function setup(resolveResult: PushTarget | null | Error = target) {
 
 describe('push tap coordinator', () => {
   it('resolves a saved listing update under the signed-in recipient', async () => {
-    const t = setup({ open: 'listing', listingId: OTHER });
+    const t = setup({ open: 'listing', listingId: OTHER, notificationId: MESSAGE });
     t.coordinator.update(READY);
     t.coordinator.receive(tap({ data: { v: 1, type: 'listing', notification_id: MESSAGE, recipient_id: ME } }));
     await settle();
     expect(t.resolve).toHaveBeenCalledWith({ type: 'listing', notificationId: MESSAGE, recipientId: ME }, ME);
-    expect(t.openListing).toHaveBeenCalledWith(OTHER);
+    expect(t.openListing).toHaveBeenCalledWith({ open: 'listing', listingId: OTHER, notificationId: MESSAGE }, ME);
     expect(t.openChat).not.toHaveBeenCalled();
   });
 

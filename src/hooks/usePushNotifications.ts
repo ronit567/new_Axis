@@ -100,6 +100,7 @@ function openChat(target: MessagePushTarget): void {
  */
 export function usePushTapRouting(): void {
   const { loading, isSignedIn, user } = useAuth()
+  const queryClient = useQueryClient()
   const { data: profile } = useCurrentProfile()
   const readyUserId = !loading && isSignedIn && user && profile ? user.id : null
 
@@ -109,11 +110,17 @@ export function usePushTapRouting(): void {
       resolve: async (payload, userId) => {
         if (payload.type === 'message') return PushRepository.resolveMessageTarget(payload.messageId, userId)
         const listingId = await PushRepository.resolveListingTarget(payload.notificationId, userId)
-        return listingId ? { open: 'listing', listingId } : null
+        return listingId ? { open: 'listing', listingId, notificationId: payload.notificationId } : null
       },
       openChat,
-      openListing: listingId => {
-        if (signedInNavigatorReady()) navigationRef.navigate('ListingDetail', { listingId })
+      openListing: ({ listingId, notificationId }, userId) => {
+        if (!signedInNavigatorReady()) return
+        void queryClient.invalidateQueries({ queryKey: queryKeys.listing(listingId), exact: true })
+        navigationRef.navigate('ListingDetail', { listingId })
+        void PushRepository.acknowledgeListingNotification(notificationId, userId).then(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) })
+          void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(userId) })
+        }).catch(() => {})
       },
       openFallback: () => {
         if (navigationRef.isReady()) navigationRef.navigate('Notifications')
@@ -193,11 +200,20 @@ export function usePushSettings() {
   const savedListingPreference = useQuery({
     queryKey: savedListingKey,
     queryFn: () => PushRepository.getSavedListingPushEnabled(userId),
-    enabled: supported && permission?.status === 'granted' && !!user,
+    enabled: !!user,
   })
   const setSavedListingPreference = useMutation({
     mutationFn: (enabled: boolean) => PushRepository.setSavedListingPushEnabled(enabled),
-    onSuccess: enabled => { queryClient.setQueryData(savedListingKey, enabled) },
+    onMutate: async enabled => {
+      await queryClient.cancelQueries({ queryKey: savedListingKey, exact: true })
+      const previous = queryClient.getQueryData<boolean | null>(savedListingKey)
+      queryClient.setQueryData(savedListingKey, enabled)
+      return { previous }
+    },
+    onError: (_error, _enabled, snapshot) => {
+      queryClient.setQueryData(savedListingKey, snapshot?.previous)
+    },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: savedListingKey, exact: true }) },
   })
 
   const setPreference = useMutation({
