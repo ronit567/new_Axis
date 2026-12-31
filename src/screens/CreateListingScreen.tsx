@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { errorMessage } from '../lib/errors';
+import { DisplayError, errorMessage } from '../lib/errors';
+import { useReleaseControls } from '../components/ReleaseControlsGate';
+import { postingPauseReason } from '../lib/releaseControls';
 import {
   View,
   Text,
@@ -50,6 +52,7 @@ export default function CreateListingScreen({ navigation }: Props) {
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
   const { form, busy, done, fields, error, discarding } = useDraftForm(draft);
   const createListing = useCreateListing();
+  const controls = useReleaseControls();
   const [posting, setPosting] = useState(false);
 
   const handlePost = async () => {
@@ -69,6 +72,8 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         notifyPosted(keep);
         return;
       }
+      const pauseReason = postingPauseReason(controls, form.category);
+      if (pauseReason) throw new DisplayError(pauseReason);
       await createListing.mutateAsync({
         listingId: draft.id,
         title: form.title.trim(),

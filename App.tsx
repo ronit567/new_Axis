@@ -26,6 +26,7 @@ import Screen from './src/components/layout/Screen';
 import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import ReleaseControlsGate from './src/components/ReleaseControlsGate';
 import { initCrashReporting } from './src/lib/sentry';
 import { configureForegroundPresentation } from './src/lib/push/native';
 import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
@@ -307,7 +308,9 @@ export default function App() {
             <NotificationBannerProvider>
               <PushNotificationsBridge />
               <NavigationContainer ref={navigationRef}>
-                <RootNavigator />
+                <ReleaseControlsGate>
+                  <RootNavigator />
+                </ReleaseControlsGate>
               </NavigationContainer>
             </NotificationBannerProvider>
           </SafeAreaProvider>

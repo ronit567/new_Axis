@@ -1,8 +1,11 @@
 import { errorMessage } from '../lib/errors';
+import { useReleaseControls } from '../components/ReleaseControlsGate';
+import { MESSAGING_PAUSED_MESSAGE } from '../lib/releaseControls';
 import { useIsFocused } from '@react-navigation/native';
 import { LIMITS } from '../constants/limits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -179,9 +182,14 @@ function ChatThread({ navigation, route }: Props) {
     if (draftMessage) setInputText(draftMessage);
   }, [draftMessage, draftNonce]);
 
+  const controls = useReleaseControls();
   const handleSend = () => {
     const text = inputText.trim();
     if (!text) return;
+    if (controls?.messaging_paused) {
+      Alert.alert(MESSAGING_PAUSED_MESSAGE);
+      return;
+    }
     haptics.tap();
     setInputText('');
     setReplyId(undefined);
