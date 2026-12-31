@@ -3,8 +3,8 @@
 --
 -- Same harness as the other suites: BEGIN ... ROLLBACK, raises on the first
 -- failed assertion, prints ALL OVERLAPPING WORK TESTS PASSED on success. One
--- session cannot deadlock with itself, so lock_photos is made to answer the way
--- Postgres does, and the order of the locks is read from the locks themselves.
+-- session cannot deadlock with itself, so hold_photos is made to answer the way
+-- Postgres does. two_sessions_test.sql does the same with real sessions.
 
 begin;
 create extension if not exists pgrowlocks;
@@ -65,7 +65,7 @@ begin
 end;
 $$;
 
--- ── Scenario 1: ordinarily every owner is locked before anything is copied.
+-- ── Scenario 1: ordinarily every owner is held before anything is copied.
 create temp table seen (id int generated always as identity, what text, value int) on commit drop;
 grant all on seen to public;
 create function pg_temp.note_copy() returns trigger language plpgsql as $$
@@ -76,14 +76,18 @@ end;
 $$;
 create trigger note_copy before insert on private.report_evidence
   for each row execute function pg_temp.note_copy();
-alter function private.lock_photos(text) rename to lock_photos_real;
-create function private.lock_photos(p_owner text) returns void language plpgsql set search_path = '' as $$
+create temp sequence refusals;
+grant all on sequence refusals to public;
+select set_config('axis_test.times', '1000', true);
+alter function private.hold_photos(text) rename to hold_photos_real;
+create function private.hold_photos(p_owner text) returns void language plpgsql set search_path = '' as $$
 begin
-  if current_setting('axis_test.deadlock', true) = p_owner then
+  if current_setting('axis_test.deadlock', true) = p_owner
+     and nextval('pg_temp.refusals') <= current_setting('axis_test.times')::int then
     raise deadlock_detected using message = 'deadlock detected';
   end if;
-  insert into pg_temp.seen (what) values ('lock ' || right(p_owner, 1));
-  perform private.lock_photos_real(p_owner);
+  insert into pg_temp.seen (what) values ('hold ' || right(p_owner, 1));
+  perform private.hold_photos_real(p_owner);
 end;
 $$;
 
@@ -91,18 +95,28 @@ $$;
 -- photos of both people are needed.
 insert into public.reports (id, reporter_id, target_type, target_user_id, target_listing_id, reason)
 values (pg_temp.uid(30), pg_temp.uid(1), 'chat', pg_temp.uid(2), pg_temp.uid(10), 'other');
-select pg_temp.assert((select (array_agg(what order by id))[1:3] from seen) = array['lock 1', 'lock 2', 'copy'],
-  'both owners must be locked, in order, before the copy is made');
+select pg_temp.assert((select (array_agg(what order by id))[1:3] from seen) = array['hold 1', 'hold 2', 'copy'],
+  'both owners must be held, in order, before the copy is made');
 select pg_temp.assert(pg_temp.state(30) = 'photos waiting|2', 'and their photos listed with it: ' || pg_temp.state(30));
 delete from public.reports where id = pg_temp.uid(30);
 
--- ── Scenario 2: Postgres ends the wait for the second owner. The copy is kept and
---    says what is missing.
+-- Refused twice: it starts again with the first owner, still before anything is read.
+truncate seen;
+select set_config('axis_test.deadlock', pg_temp.uid(2)::text, true), set_config('axis_test.times', '2', true);
+insert into public.reports (id, reporter_id, target_type, target_user_id, target_listing_id, reason)
+values (pg_temp.uid(33), pg_temp.uid(1), 'chat', pg_temp.uid(2), pg_temp.uid(10), 'other');
+select pg_temp.assert((select (array_agg(what order by id))[1:3] from seen) = array['hold 1', 'hold 2', 'copy']
+  and pg_temp.state(33) = 'photos waiting|2', 'a third attempt must give the ordinary copy: ' || pg_temp.state(33));
+delete from public.reports where id = pg_temp.uid(33);
+select setval('refusals', 1, false), set_config('axis_test.times', '1000', true);
+
+-- ── Scenario 2: every attempt is refused. The copy is kept and says what is missing.
 select set_config('axis_test.deadlock', pg_temp.uid(2)::text, true);
 select pg_temp.act_as(1);
 insert into public.reports (id, reporter_id, target_type, target_user_id, target_listing_id, reason)
 values (pg_temp.uid(31), pg_temp.uid(1), 'chat', pg_temp.uid(2), pg_temp.uid(10), 'threat');
 reset role;
+select pg_temp.assert((select last_value = 3 from refusals), 'the number of attempts must be limited');
 select pg_temp.assert(
   (select e.target_name = 'Buyer' and e.reporter_name = 'Seller' and e.listing ->> 'title' = 'Lamp'
           and e.messages -> 0 ->> 'body' = 'About the lamp' and r.capture_error is null
@@ -112,9 +126,9 @@ select pg_temp.assert(
 select pg_temp.assert(pg_temp.state(31) = 'photos not listed|2|40P01', 'the photos must show as still to be listed: ' || pg_temp.state(31));
 
 -- The alert asks for photos while it still cannot have them, and so does the
--- hourly run. Neither makes a list without the locks.
+-- hourly run. Neither makes a list without the hold.
 set local role service_role;
-select pg_temp.assert((select count(*) = 0 from public.next_report_photos(pg_temp.uid(31))), 'nothing may be handed out without the locks');
+select pg_temp.assert((select count(*) = 0 from public.next_report_photos(pg_temp.uid(31))), 'nothing may be handed out without the hold');
 reset role;
 select private.run_report_maintenance();
 select pg_temp.assert(pg_temp.state(31) = 'photos not listed|2|40P01'

@@ -1,42 +1,109 @@
--- Axis — keep a report's copy, and a 1.0 edit, when two people's work overlaps.
+-- Axis — keep a report's copy and photos, and a 1.0 edit, when people's work overlaps.
 --
--- REPORTS. 0059 takes the photo locks before it reads what was reported. If
--- Postgres ended that wait to resolve a deadlock, the whole copy was given up and
--- the report was marked 'no copy', which is permanent. Now:
---   * with the locks, nothing changes: the copy and its photo list are made
---     together, and no photo can go in between.
---   * without them the people, listing and messages are saved anyway, and the photo
---     list is left for later. Until it is made, every original the copy names that
---     is still stored is held (0059's pending_report_photos), and reports_queue
---     says 'photos not listed' with the reason.
---   * a list is only ever made under the locks. The alert's own request for photos
+-- REPORTS. 0059 used one lock per owner for everything that touches photos. A report
+-- about two people needs two of them, and a worker removing many people's photos
+-- takes them in any order. If Postgres ended the report's wait to resolve a
+-- deadlock, the whole copy was given up and the report marked 'no copy', which is
+-- permanent. Now:
+--   * a report only shuts out removals. It takes a hold on each owner, in order, and
+--     keeps it until it commits. From then on its rows hold the photos (0059's
+--     pending_report_photos), so there is no moment at which a photo that the copy
+--     names can go. It no longer waits for edits, uploads or account deletions.
+--   * a worker never waits. An owner who is busy keeps the photo, which is queued and
+--     goes with a later run, a minute apart. The app only ever removes its own
+--     user's photos, and waits its turn as before.
+--   * if the hold is refused all the same, it is asked for again before anything is
+--     read, three times in all. After that the people, listing and messages are saved
+--     without it, and the photo list is left to the worker: reports_queue says
+--     'photos not listed' with the reason. Only then can an original go before the
+--     report commits, and it shows as unavailable.
+--   * a list is only ever made under the hold. The alert's own request for photos
 --     tries again as soon as the report is in, and so does the hourly run.
+--
+-- GIVING UP ON COPIES. mod.skip_photo_copies and those retries now take turns on the
+-- report's copy, and the retry looks again once it is its turn. What a moderator gave
+-- up on is not listed again.
 --
 -- EDIT REQUESTS from version 1.0 apply to the listing as they are filed. Filing one
 -- first locked the seller's profile and then the listing, while deleting the
 -- account does it the other way round (0059). The listing now comes first in both.
 --
--- Functions and one trigger only: no table, row, grant or signature changes, so the
--- deployed report-alert and photo-cleanup functions work before and after it.
+-- Functions and one trigger only: no table, row or grant changes and no signature
+-- changes, so the deployed report-alert and photo-cleanup functions work before and
+-- after it. supabase/README.md says how to undo it and apply it again.
 --
 -- Idempotent. Apply after 0062.
 
 -- ---------------------------------------------------------------------------
+-- Removals and what holds them off
+-- ---------------------------------------------------------------------------
+-- Shared, so reports about the same person do not wait for each other. Only
+-- defer_photo_delete takes it exclusively. Several owners: in order of their id.
+create or replace function private.hold_photos(p_owner text)
+  returns void language sql set search_path = '' as $$
+  select pg_advisory_xact_lock_shared(hashtextextended('axis:photo-removal:' || p_owner, 0))
+$$;
+revoke all on function private.hold_photos(text) from public, anon, authenticated;
+
+-- 0059's body, with the second lock, and without waiting when it is not a person
+-- asking. The checks come after the locks, in a statement of their own, so that they
+-- see what the last holder did.
+create or replace function private.defer_photo_delete()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_owner text := split_part(old.name, '/', 1);
+  v_photos bigint := hashtextextended('axis:photos:' || v_owner, 0);
+  v_removal bigint := hashtextextended('axis:photo-removal:' || v_owner, 0);
+  v_busy boolean := false;
+begin
+  if auth.uid() is not null then
+    perform pg_advisory_xact_lock(v_photos);
+    perform pg_advisory_xact_lock(v_removal);
+  elsif not pg_try_advisory_xact_lock(v_photos) then
+    v_busy := true;
+  elsif not pg_try_advisory_xact_lock(v_removal) then
+    v_busy := true;
+  end if;
+  if v_busy or private.photo_is_held(old.id) or private.photo_in_use(old.bucket_id, old.name) then
+    insert into private.deferred_photo_deletes (object_id) values (old.id) on conflict do nothing;
+    return null;
+  end if;
+  delete from private.deferred_photo_deletes where object_id = old.id;
+  return old;
+end;
+$$;
+revoke all on function private.defer_photo_delete() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- Reports
 -- ---------------------------------------------------------------------------
--- True once the list is made. Anything that fails is noted on the copy and left for
--- the next run. The locks have a block of their own: a failure while listing must
--- not let go of them, because a removal running at the same moment has to wait and
--- then find the photos held.
+-- True once the list is settled. Anything that fails is noted on the copy and left
+-- for the next run. The hold has a block of its own: a failure while listing must not
+-- let go of it.
 create or replace function private.list_report_photos(p_report uuid)
   returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  v_listed_at timestamptz;
 begin
+  -- One at a time for each report, with mod.skip_photo_copies. Whoever waited here
+  -- sees what the other one decided. A refusal costs this report its turn and not the
+  -- rest of the hourly run.
   begin
-    perform private.lock_photos(owner)
+    select photos_listed_at into v_listed_at from private.report_evidence
+     where report_id = p_report for update;
+    if not found then return false; end if;
+    if v_listed_at is not null then return true; end if;
+  exception when others then
+    raise warning 'Report %: its copy is in use (%)', p_report, sqlerrm;
+    return false;
+  end;
+
+  begin
+    perform private.hold_photos(owner)
       from (select distinct split_part(path, '/', 1) as owner
               from public.report_evidence_photos(p_report) order by 1) owners;
   exception when others then
-    raise warning 'Report % saved, its photos are not locked yet (%)', p_report, sqlerrm;
+    raise warning 'Report % saved, its photos are not held yet (%)', p_report, sqlerrm;
     update private.report_evidence set photos_error = left(sqlstate || ' ' || sqlerrm, 300)
      where report_id = p_report;
     return false;
@@ -63,25 +130,35 @@ as $$
 declare
   v_owners     text[];
   v_again      text[];
-  v_lock_error text;
+  v_hold_error text;
 begin
-  -- Before anything is read: otherwise a photo that the copy names can be taken
-  -- off and removed between the reading and the lock. The owners are looked up
-  -- again once their locks are held.
-  begin
-    v_owners := private.report_photo_owners(new.target_user_id, new.target_listing_id);
-    loop
-      perform private.lock_photos(o) from unnest(v_owners) o;
-      v_again := private.report_photo_owners(new.target_user_id, new.target_listing_id);
-      exit when v_again <@ v_owners;
-      v_owners := v_again;
-    end loop;
-  exception when others then
-    -- Leaving this block lets go of any lock it did get, so whoever was waiting
-    -- goes on. Not tried again here: the person filing the report is waiting too.
-    v_lock_error := left(sqlstate || ' ' || sqlerrm, 300);
-    raise warning 'Report %: photos not locked, copying the rest (%)', new.id, sqlerrm;
-  end;
+  -- Before anything is read, and until the report commits: otherwise a photo that the
+  -- copy names can be taken off and removed in between. The owners are looked up again
+  -- once they are held.
+  for attempt in 1..3 loop
+    begin
+      v_hold_error := null;
+      v_owners := private.report_photo_owners(new.target_user_id, new.target_listing_id);
+      loop
+        perform private.hold_photos(o) from unnest(v_owners) o;
+        v_again := private.report_photo_owners(new.target_user_id, new.target_listing_id);
+        exit when v_again <@ v_owners;
+        v_owners := v_again;
+      end loop;
+      exit;
+    exception
+      -- Leaving this block lets go of any hold it did get, so whoever was waiting goes
+      -- on. The next attempt starts with the first owner again.
+      when deadlock_detected then
+        v_hold_error := left(sqlstate || ' ' || sqlerrm, 300);
+      when others then
+        v_hold_error := left(sqlstate || ' ' || sqlerrm, 300);
+        exit;
+    end;
+  end loop;
+  if v_hold_error is not null then
+    raise warning 'Report %: photos not held, copying the rest (%)', new.id, v_hold_error;
+  end if;
 
   insert into private.report_evidence (
     report_id, reporter_id, reporter_name, reporter_email,
@@ -99,7 +176,7 @@ begin
                    order by (new.target_type = 'chat' and m.listing_id is not distinct from new.target_listing_id) desc,
                             m.created_at desc, m.id desc
                    limit 100) recent),
-         v_lock_error
+         v_hold_error
     from (select 1) one
     left join public.profiles rp on rp.id = new.reporter_id
     left join auth.users      ru on ru.id = new.reporter_id
@@ -107,7 +184,7 @@ begin
     left join auth.users      tu on tu.id = new.target_user_id
     left join public.listings l  on l.id = new.target_listing_id;
 
-  if v_lock_error is null then
+  if v_hold_error is null then
     perform private.list_report_photos(new.id);
   end if;
   begin
@@ -131,7 +208,7 @@ $$;
 revoke all on function public.capture_report_evidence() from public, anon, authenticated;
 
 -- Request this report's batch first, or rotate through outstanding work. A report
--- whose list is still to be made gets it here first, if the locks can be had.
+-- whose list is still to be made gets it here first, if the hold can be had.
 create or replace function public.next_report_photos(p_report_id uuid default null)
   returns table (bucket text, path text, destination text)
   language sql security definer set search_path = '' as $$
@@ -153,6 +230,37 @@ create or replace function public.next_report_photos(p_report_id uuid default nu
 $$;
 revoke all on function public.next_report_photos(uuid) from public, anon, authenticated;
 grant execute on function public.next_report_photos(uuid) to service_role;
+
+-- 0060's body, taking its turn with list_report_photos first.
+create or replace function mod.skip_photo_copies(p_report uuid, p_by text, p_note text)
+  returns text
+  language plpgsql
+  set search_path = ''
+as $$
+declare
+  v_skipped integer;
+begin
+  perform mod.assert_report(p_report);
+  perform 1 from private.report_evidence where report_id = p_report for update;
+  delete from private.report_photos j using private.pending_report_photos p
+   where p.report_id = p_report and j.report_id = p.report_id and j.object_id = p.object_id;
+  get diagnostics v_skipped = row_count;
+  -- What is left is held only because the list was never worked out.
+  v_skipped := v_skipped + (select count(*) from private.pending_report_photos where report_id = p_report);
+  update private.report_evidence
+     set photos_listed_at = now(),
+         photos_expected = (select count(*) from public.report_evidence_photos(p_report))
+   where report_id = p_report and photos_listed_at is null;
+  if v_skipped = 0 then
+    raise exception 'no photo copies are waiting for report %', p_report;
+  end if;
+  insert into mod.actions (by_whom, action, report_id, note, details)
+  values (p_by, 'skip_photo_copies', p_report, p_note, jsonb_build_object('photos', v_skipped));
+  perform private.request_photo_cleanup();
+  return format('Gave up on %s photo copy(ies).', v_skipped);
+end;
+$$;
+revoke all on function mod.skip_photo_copies(uuid, text, text) from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- Edit requests from version 1.0

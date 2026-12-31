@@ -15,6 +15,8 @@
 #   npx supabase db reset    # re-apply them to a stack that is already running
 #
 # Every suite runs in a transaction that rolls back, so nothing is left behind.
+# two_sessions_test.sql is the exception: its sessions have to see each other's
+# work, so it commits a few rows of its own and deletes them again.
 # The run stops at the first assertion that fails.
 
 set -eu
