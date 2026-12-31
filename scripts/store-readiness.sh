@@ -1,46 +1,30 @@
 #!/bin/sh
-# store-readiness.sh — one deterministic answer to "is everything a machine can
-# check about the iOS App Store submission green?"
-#
-# Why this exists: readiness was spread over a compliance guard, a docket, two
-# planning documents and App Store Connect, and "ready" was an opinion. This
-# script is the single thing that gets to print PASS, and it only does so from
-# evidence it gathered itself on this run.
-#
-# It does NOT mean "clear to submit". Privacy labels, screenshots, the demo
-# accounts and a walkthrough on a real iPhone cannot be seen from here; they
-# live in the "NEEDS YOU" section of docs/STORE_READINESS.md.
-#
-# This script only READS. It never builds, submits, pushes or touches the
-# production database.
-#
-# Two modes, and the flag only ever makes it stricter — there is deliberately
-# no way to skip a gate:
-#   npm run check:store          repo readiness. Work that needs App Store
-#                                Connect access is listed as NEEDS YOU, because
-#                                no amount of work in this repo can close it.
-#   npm run check:store:submit   the last check before `eas submit`. The Apple
-#                                identifiers must be filled in and every row
-#                                owned by `you` in the ledger must be closed.
-#
-# The last line is always one of:
-#   STORE-READINESS: PASS
-#   STORE-READINESS: FAIL <number of failed checks>
+# Read-only iOS submission checks. Repo mode reports pending operator evidence.
+# Submit mode requires it before App Review, after TestFlight.
 
 set -u
+export LC_ALL=C
+
+cd "$(dirname "$0")/.." || exit 1
 
 LEDGER="docs/STORE_READINESS.md"
 METADATA_DIR="store/metadata"
-REVIEW_NOTES="store/REVIEW_NOTES.md"
 GUARD="${APP_STORE_GUARD:-$HOME/.claude/hooks/app-store-compliance-guard.sh}"
 SKILL_DIR="${APP_STORE_SKILL_DIR:-$HOME/.claude/skills/app-store-compliance}"
-LEGAL_URLS="https://dataaxis.org/privacy https://dataaxis.org/terms https://dataaxis.org/guidelines https://dataaxis.org/support"
+LEGAL_URLS="https://dataaxis.org https://dataaxis.org/privacy https://dataaxis.org/terms https://dataaxis.org/guidelines https://dataaxis.org/support"
 
-SUBMIT=0
-[ "${1:-}" = "--submit" ] && SUBMIT=1
+case "$#:${1:-}" in
+  0:) SUBMIT=0 ;;
+  1:--submit) SUBMIT=1 ;;
+  *)
+    echo "Usage: $0 [--submit]" >&2
+    echo "STORE-READINESS: FAIL 1"
+    exit 1
+    ;;
+esac
 
 FAILS=0
-TMP=$(mktemp -d)
+TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 pass() { echo "PASS: $1"; }
@@ -88,8 +72,8 @@ fi
 # ── G1 Code health ──────────────────────────────────────────────────────────
 echo ""
 echo "--- G1 Code health"
-run_check "typecheck (tsc --noEmit)" npx tsc --noEmit
-run_check "tests (jest)" npx jest --ci --silent
+run_check "typecheck (tsc --noEmit)" npx --no-install tsc --noEmit
+run_check "tests (jest)" npx --no-install jest --ci --silent --runInBand
 run_check "architecture guard" sh scripts/check-architecture.sh
 
 # ── G2 Compliance guard ─────────────────────────────────────────────────────
@@ -109,22 +93,32 @@ else
     fail "guard checksum differs from the ledger (have $HAVE_SHA)"
   fi
 
-  bash "$GUARD" "$PWD" >"$TMP/guard" 2>&1
-  SUMMARY=$(grep -E '^Summary\. critical=' "$TMP/guard" | tail -n 1)
+  GUARD_STATUS=0
+  bash "$GUARD" "$PWD" >"$TMP/guard" 2>&1 || GUARD_STATUS=$?
+  SUMMARY=$(grep -E '^Summary\. critical=[0-9]+ high=[0-9]+([[:space:]]|$)' "$TMP/guard" | tail -n 1)
   if [ -z "$SUMMARY" ]; then
-    fail "guard printed no summary line"
+    fail "guard printed no valid summary line"
+    tail -n 15 "$TMP/guard" | sed 's/^/      /'
   else
     echo "    $SUMMARY"
     CRIT=$(echo "$SUMMARY" | sed 's/.*critical=\([0-9]*\).*/\1/')
+    HIGH=$(echo "$SUMMARY" | sed 's/.* high=\([0-9]*\).*/\1/')
+    if [ "$GUARD_STATUS" -ne 0 ] && { [ "$GUARD_STATUS" -ne 1 ] || { [ "$CRIT" = "0" ] && [ "$HIGH" = "0" ]; }; }; then
+      fail "guard exited unexpectedly (status $GUARD_STATUS)"
+    fi
     if [ "$CRIT" = "0" ]; then
       pass "no critical findings"
     else
       fail "$CRIT critical finding(s) — release blocker"
-      grep -E '^\s*\[CRITICAL\]\s+[A-Z]+-' "$TMP/guard" | sed 's/^/      /'
+      grep -E '^[[:space:]]*\[CRITICAL\][[:space:]]+[A-Z]+-' "$TMP/guard" | sed 's/^/      /'
     fi
 
     ledger_rows "Guard waivers" >"$TMP/waivers"
-    grep -E '^\s*\[HIGH\]\s+[A-Z]+-' "$TMP/guard" | awk '{print $2}' | sort -u >"$TMP/highs"
+    grep -E '^[[:space:]]*\[HIGH\][[:space:]]+' "$TMP/guard" >"$TMP/high-lines"
+    if [ "$HIGH" -ne "$(awk 'END {print NR}' "$TMP/high-lines")"; then
+      fail "guard HIGH summary does not match its finding lines"
+    fi
+    awk '{print $2}' "$TMP/high-lines" | sort -u >"$TMP/highs"
     while read -r ID; do
       [ -n "$ID" ] || continue
       ROW=$(grep -F "| $ID |" "$TMP/waivers" | head -n 1)
@@ -154,22 +148,30 @@ fi
 # ── G3 Build configuration ──────────────────────────────────────────────────
 echo ""
 echo "--- G3 Build configuration"
-# The three identifiers come out of App Store Connect, so they are not
-# something this repo can produce on its own.
-if grep -q 'REPLACE_WITH_' eas.json; then
-  needs_you "eas.json still has placeholder Apple identifiers:"
-  grep -n 'REPLACE_WITH_' eas.json | sed 's/^/      /'
-else
-  pass "eas.json has no placeholder identifiers"
-fi
-run_check "expo config resolves" npx expo config --type public --json
+run_check "EAS uses store distribution and targets the existing iOS app" node -e '
+  const { build, submit, cli } = require("./eas.json");
+  const ios = submit?.production?.ios;
+  const production = build?.production;
+  if (cli?.appVersionSource !== "remote" || production?.environment !== "production" ||
+      production.distribution !== "store" || production.ios?.simulator === true ||
+      !production.autoIncrement || ios?.appleTeamId !== "2BTM73D29W" ||
+      (ios.ascAppId != null && String(ios.ascAppId) !== "6814599468") ||
+      JSON.stringify(ios).includes("REPLACE_WITH_")) {
+    throw new Error("Verify the production iOS build and submit profiles against the release ledger.");
+  }
+'
+run_check "expo config resolves" npx --no-install expo config --type public --json
 run_check "expo-doctor" npx --yes expo-doctor
 run_check "app.json carries the submission fields" node -e '
   const ios = require("./app.json").expo.ios || {};
   const plugins = require("./app.json").expo.plugins || [];
   const picker = (plugins.find((p) => Array.isArray(p) && p[0] === "expo-image-picker") || [])[1] || {};
   const missing = [];
-  if (!ios.bundleIdentifier) missing.push("ios.bundleIdentifier");
+  if (ios.bundleIdentifier !== "org.dataaxis.axis") missing.push("ios.bundleIdentifier");
+  if (ios.supportsTablet !== true) missing.push("ios.supportsTablet");
+  if (!plugins.some((p) => p === "expo-notifications" || p?.[0] === "expo-notifications"))
+    missing.push("expo-notifications config plugin");
+  if (!require("./app.json").expo.extra?.eas?.projectId) missing.push("extra.eas.projectId");
   if (!ios.buildNumber) missing.push("ios.buildNumber");
   if (typeof (ios.infoPlist || {}).ITSAppUsesNonExemptEncryption !== "boolean")
     missing.push("ios.infoPlist.ITSAppUsesNonExemptEncryption");
@@ -188,20 +190,24 @@ run_check "app.json carries the submission fields" node -e '
 echo ""
 echo "--- G4 Privacy consistency"
 ledger_rows "Reviewed dependencies" | awk -F'|' '{print $2}' | tr -d ' `' | sort -u >"$TMP/reviewed"
-node -e 'Object.keys(require("./package.json").dependencies).forEach((d) => console.log(d))' | sort -u >"$TMP/deps"
-UNREVIEWED=$(comm -23 "$TMP/deps" "$TMP/reviewed")
-if [ -z "$UNREVIEWED" ]; then
-  pass "every runtime dependency has a privacy review row"
+if node -e 'Object.keys(require("./package.json").dependencies).sort().forEach(d => console.log(d))' >"$TMP/deps" &&
+    [ -s "$TMP/deps" ]; then
+  UNREVIEWED=$(comm -23 "$TMP/deps" "$TMP/reviewed")
+  if [ -z "$UNREVIEWED" ]; then
+    pass "every runtime dependency has a privacy review row"
+  else
+    fail "dependencies with no privacy review row in the ledger:"
+    echo "$UNREVIEWED" | sed 's/^/      /'
+  fi
 else
-  fail "dependencies with no privacy review row in the ledger:"
-  echo "$UNREVIEWED" | sed 's/^/      /'
+  fail "could not read runtime dependencies from package.json"
 fi
 
 # ── G5 Legal URLs ───────────────────────────────────────────────────────────
 echo ""
 echo "--- G5 Legal URLs"
 for URL in $LEGAL_URLS; do
-  CODE=$(curl -sS -L -o /dev/null --max-time 20 -w '%{http_code}' "$URL" 2>/dev/null || echo 000)
+  CODE=$(curl -sS -L -o /dev/null --max-time 20 -w '%{http_code}' "$URL" 2>/dev/null) || CODE=000
   if [ "$CODE" = "200" ]; then
     pass "$URL"
   else
@@ -214,6 +220,7 @@ done
 # only HIGH findings, so its exit code is not used here. The summary line is.
 echo ""
 echo "--- G6 Listing and review notes"
+run_check "tracked metadata, review notes and privacy worksheet" node store/check-submission.mjs
 AUDIT="$SKILL_DIR/scripts/metadata-audit.py"
 if [ ! -d "$METADATA_DIR" ]; then
   fail "$METADATA_DIR does not exist — the listing has not been drafted"
@@ -239,56 +246,70 @@ else
     "") fail "metadata audit found nothing to audit" ;;
     *)
       fail "metadata audit: $MSUM"
-      grep -A2 -E '^\s*\[(CRITICAL|HIGH)\]' "$TMP/meta" | sed 's/^/      /'
+      grep -A2 -E '^[[:space:]]*\[(CRITICAL|HIGH)\]' "$TMP/meta" | sed 's/^/      /'
       ;;
   esac
-fi
-
-if [ ! -f "$REVIEW_NOTES" ]; then
-  fail "$REVIEW_NOTES does not exist"
-else
-  # Credentials never belong in the repo, so an unfilled template slot is the
-  # only thing looked for here: <like this>, TODO or REPLACE.
-  LEFT=$(grep -nE '<[^>]+>|TODO|REPLACE' "$REVIEW_NOTES" || true)
-  if [ -z "$LEFT" ]; then
-    pass "review notes have no unfilled placeholders"
-  else
-    fail "review notes still have placeholders:"
-    echo "$LEFT" | sed 's/^/      /'
-  fi
 fi
 
 # ── G7 Ledger ───────────────────────────────────────────────────────────────
 echo ""
 echo "--- G7 Ledger"
-OPEN=$(ledger_rows "Items" | awk -F'|' '
-  { o = $4; s = $5; gsub(/ /, "", o); gsub(/ /, "", s) }
-  o == "agent" && s == "open" { print }
-')
-if [ -z "$OPEN" ]; then
-  pass "no open items owned by the agent"
-else
-  fail "open items owned by the agent:"
-  echo "$OPEN" | awk -F'|' '{print "      " $2 "—" $6}'
+ledger_rows "Items" >"$TMP/items"
+touch "$TMP/pending"
+awk -F'|' -v pending="$TMP/pending" '
+  function trim(value) {
+    sub(/^[[:space:]]+/, "", value)
+    sub(/[[:space:]]+$/, "", value)
+    return value
+  }
+  FILENAME == ARGV[1] {
+    if (/^## /) evidence = $0 == "## Evidence"
+    if (evidence && /^- R[0-9][0-9] [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] — .+/)
+      verified[substr($0, 3, 3)] = 1
+    next
+  }
+  {
+    id = trim($2); owner = trim($4); status = trim($5); detail = trim($6)
+    if (NF != 7 || id !~ /^R[0-9][0-9]$/ || seen[id]++ || trim($3) == "" ||
+        (owner != "agent" && owner != "you") || (status != "open" && status != "done") || detail == "") {
+      print "invalid or duplicate release row: " $0
+    } else if (status == "done" && !verified[id]) {
+      print id " is marked done without dated verification evidence"
+    }
+    if (status == "open") print owner "|" id " — " detail > pending
+    rows++
+  }
+  END { if (rows == 0) print "release verification table is missing or empty" }
+' "$LEDGER" "$TMP/items" >"$TMP/ledger-errors" || fail "could not validate the release ledger"
+if [ -s "$TMP/ledger-errors" ]; then
+  fail "invalid release ledger entries"
+  sed 's/^/      /' "$TMP/ledger-errors"
 fi
-NEEDS=$(ledger_rows "Items" | awk -F'|' '
-  { o = $4; s = $5; gsub(/ /, "", o); gsub(/ /, "", s) }
-  o == "you" && s == "open" { n++ }
-  END { print n + 0 }
-')
-if [ "$NEEDS" -eq 0 ]; then
-  pass "no open items owned by you"
-else
-  needs_you "$NEEDS open item(s) owned by you — see the NEEDS YOU section of $LEDGER"
-fi
+
+OPEN_AGENT=0
+NEEDS=0
+while IFS='|' read -r owner description; do
+  case "$owner" in
+    agent)
+      fail "$description"
+      OPEN_AGENT=$((OPEN_AGENT + 1))
+      ;;
+    you)
+      needs_you "$description"
+      NEEDS=$((NEEDS + 1))
+      ;;
+  esac
+done <"$TMP/pending"
+[ "$OPEN_AGENT" -ne 0 ] || pass "no open candidate code items"
+[ "$NEEDS" -ne 0 ] || pass "no open operator verification items"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   if [ "$SUBMIT" -eq 1 ]; then
-    echo "Every gate is green and every item in $LEDGER is closed."
+    echo "Repository checks passed and the release ledger has dated operator evidence."
   else
-    echo "The repo is ready. This is not a clearance to submit: $NEEDS item(s) in"
-    echo "$LEDGER can only be done by a person. Run check:store:submit before eas submit."
+    echo "Repository checks passed. Operator verification pending: $NEEDS."
+    echo "Run check:store:submit before App Review."
   fi
   echo "STORE-READINESS: PASS"
   exit 0
