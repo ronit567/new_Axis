@@ -17,8 +17,9 @@ London, Ontario. Buyers and sellers arrange in-person exchanges. Axis does
 not process payments or offer in-app purchases.
 
 This update refreshes Home, Search, Listings, Messages and Profile. Chat
-supports quoted replies and reactions. New messages can send an optional
-push notification with a generic preview. The Tickets category is hidden.
+supports quoted replies and reactions. Search supports textbook course codes.
+Optional alerts cover new messages, changes to saved listings and new matches
+for saved searches. The Tickets category is hidden.
 
 BROWSE WITHOUT AN ACCOUNT (GUIDELINE 5.1.1(v))
 
@@ -32,21 +33,29 @@ DEMO ACCESS AND TEST STEPS
 Sign-up uses a verification code sent to a Western-issued @uwo.ca or
 @alumni.uwo.ca address and requires users to confirm they are at least 16.
 Use the first demo login in Sign-In Information and the second at the end
-of these notes. The two accounts have sample listings and a conversation.
+of these notes. Both accounts have sample listings and a conversation.
 
-1. Use Home or Search to open a listing. Use the centre "+" tab to post a
-   listing with a photo. Camera or photo library access is requested when
-   you choose that source.
-2. Open a listing from the other account and choose "Message seller." In
-   the conversation, press a message to reply or react.
+1. Open a listing from Home or Search. Tap the centre "+" tab to post with
+   a photo. Axis requests camera or library access when you choose a source.
+2. Open a listing from the other account and choose "Message." In
+   a fresh conversation, check the "Meet safely" card. After sending a
+   message, press it to reply or react.
 3. On the receiving device, open Profile → Settings → Notifications, choose
    "Turn on notifications" and allow notifications in iOS. Background Axis,
    then send a message from the other account. Tap "New message" to open
    the conversation as its recipient.
-4. In Profile → Settings → Account deletion, choose "Delete account" and
-   type DELETE. Try this after the other signed-in flows. Deletion removes
-   account data subject to the safety retention described in the Privacy
-   Policy. Use the other account to continue testing.
+4. On the receiving device, enable "Saved listing updates" under Notifications
+   in Settings and save the other account's listing. Search for a distinctive
+   term with no results, then choose "Notify me about new matches." Background
+   Axis. On the other account, edit the saved listing's price and post a listing
+   that matches the term. Allow up to two minutes for matching. Both pushes
+   say "Listing update" and "Open Axis for details." Find both in Home →
+   Notifications, and manage the search in Settings → Saved search alerts.
+5. Share an active listing from its detail page. Sign out, then open the
+   shared link on the same iPhone and verify the listing opens as a guest.
+6. After the other signed-in flows, go to Profile → Settings → Account
+   deletion. Tap "Delete account" and type DELETE. The Privacy Policy explains
+   safety retention. Continue testing with the other account.
 
 USER-GENERATED CONTENT (GUIDELINE 1.2)
 
@@ -62,6 +71,8 @@ SERVICES AND PRIVACY
 
 Supabase provides sign-in, data and storage. Resend sends report emails.
 Sentry receives scrubbed crash and failed-request diagnostics. Expo and Apple
-Push Notification service deliver opted-in message notifications. Push previews omit names and
-message text. The retained delivery token is disclosed as Device ID for app
-functionality. Axis does not use these services for advertising or tracking.
+Push Notification service deliver optional alerts. Previews omit names,
+listing titles, saved search terms and message text. The delivery token is
+disclosed as Device ID. Saved search terms and filters are disclosed as Search
+History and are used to find matching listings. Axis does not use these
+services for advertising or tracking.
