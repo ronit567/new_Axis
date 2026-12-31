@@ -20,6 +20,8 @@ function invalidateBlockSensitiveCaches(
   // which are cached, so the prefix is the correct granularity.
   queryClient.invalidateQueries({ queryKey: ['listing'] })
   queryClient.invalidateQueries({ queryKey: ['search'] })
+  queryClient.invalidateQueries({ queryKey: ['listingCategoryCounts'] })
+  queryClient.invalidateQueries({ queryKey: ['discoveryListings'] })
   queryClient.invalidateQueries({ queryKey: ['sellerListings'] })
   queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId, otherId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.conversations(userId) })

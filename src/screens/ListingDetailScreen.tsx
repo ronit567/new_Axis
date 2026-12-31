@@ -1,5 +1,5 @@
 import { errorMessage } from '../lib/errors';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -41,14 +41,16 @@ import {
   shareMessage,
 } from '../lib/formatPrice';
 import { useAuth } from '../context/AuthContext';
+import DiscoveryListings from '../components/DiscoveryListings';
 import { useListing, useMarkListingSold, useRelistListing, useDeleteListing } from '../hooks/useListings';
 import { useToggleSaved } from '../hooks/useSavedListings';
-import { usePendingEditRequest } from '../hooks/useListingEdits';
 import { useProfile } from '../hooks/useProfile';
 import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAccountGate } from '../hooks/useAccountGate';
+import { ListingContinuation } from '../hooks/useListingNavigation';
+import { listingShareUrl } from '../lib/listingLinks';
 import { deriveInitials, sellerToContact } from '../repositories/mappers';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ListingDetail'>;
@@ -104,7 +106,7 @@ function useListingEntrance(listingId: string | undefined, reducedMotion: boolea
 }
 
 export default function ListingDetailScreen({ navigation, route }: Props) {
-  const { listingId } = route.params;
+  const { listingId, resumeMessage } = route.params;
   const { data: listing, isLoading, isError, error: loadError, refetch } = useListing(listingId);
   // Fetched alongside the listing so tapping through to the seller card has
   // real data ready; the nested `listing.seller` is a lightweight summary,
@@ -123,7 +125,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const [reportVisible, setReportVisible] = useState(false);
   const [viewer, setViewer] = useState({ index: 0, visible: false });
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
+  const rememberListing = useContext(ListingContinuation);
   // Saving, messaging, the seller and reporting all need an account; a guest
   // gets a sign-in prompt instead. Share works for everyone.
   const requireAccount = useAccountGate(navigation);
@@ -178,11 +181,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   // Requires a seller: a guest's listing has none and a guest has no id, and
   // `undefined === undefined` would otherwise hand them the owner controls.
   const isOwnListing = !!listing?.seller && user?.id === listing.seller.id;
-  // Owner-guarded: a viewer browsing someone else's listing has no edit
-  // requests of their own to see for it (listing_edit_requests_select_own
-  // scopes rows to the requester, always the seller), so skip the query
-  // entirely rather than fire a request that would just resolve to null.
-  const { data: pendingEditRequest } = usePendingEditRequest(isOwnListing ? listingId : '');
 
   // `saved` is optimistic local state: flip immediately, roll back on failure.
   // The mutation takes the full listing with the pre-tap saved flag — local
@@ -203,6 +201,32 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   useEffect(() => {
     if (listing) setSaved(listing.saved);
   }, [listing]);
+
+  const seller = listing?.seller;
+  const chat = useMemo(() => listing && seller ? {
+    listingId: listing.id,
+    partnerId: seller.id,
+    partner: sellerToContact(seller),
+    listingTitle: listing.title,
+    listingPrice: listing.price,
+    listingIsFree: listing.isFree,
+    listingIsTrade: listing.isTrade,
+    listingThumbUrl: listing.thumbUrls[0],
+  } : undefined, [listing, seller]);
+
+  // Returning from auth without a session abandons the pending action.
+  useEffect(() => {
+    if (isGuest) return navigation.addListener?.('focus', () => rememberListing(null));
+  }, [isGuest, navigation, rememberListing]);
+
+  useEffect(() => {
+    if (!user || !resumeMessage || isLoading || isError || !navigation.isFocused?.()) return;
+    navigation.setParams({ resumeMessage: undefined });
+    if (chat && listing?.status === 'active' && !isOwnListing) {
+      const draftMessage = resumeMessage === 'offer' ? enquiryMessage(listing) : undefined;
+      navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
+    }
+  }, [chat, isError, isLoading, isOwnListing, listing, navigation, resumeMessage, user]);
 
   if (isLoading) {
     return (
@@ -235,8 +259,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     );
   }
 
-  // Null for a guest. Held in a const so the closures below keep the narrowing.
-  const seller = listing.seller;
   const sellerInitials = seller ? deriveInitials(seller.name) : '';
 
   const surface = (title: string) => (e: unknown) =>
@@ -266,20 +288,12 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     ]);
   };
 
-  const chat = seller ? {
-    listingId: listing.id,
-    partnerId: seller.id,
-    partner: sellerToContact(seller),
-    listingTitle: listing.title,
-    listingPrice: listing.price,
-    listingIsFree: listing.isFree,
-    listingIsTrade: listing.isTrade,
-    listingThumbUrl: listing.thumbUrls[0],
-  } : undefined;
-
   const openChat = (draftMessage?: string) => {
     haptics.impact();
-    if (!requireAccount('message') || !chat) return;
+    if (!requireAccount('message', () => rememberListing({
+      listingId,
+      resumeMessage: draftMessage ? 'offer' : 'message',
+    })) || !chat) return;
     navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
   };
 
@@ -287,7 +301,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sold = listing.status === 'sold';
   const condition = listing.condition === 'Good' || listing.condition === 'Fair'
     ? `${listing.condition} condition` : listing.condition;
-  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`]
+  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`,
+    listing.isEdited && 'Edited']
     .filter(Boolean).join(' · ');
 
   // Cancel the scroll offset for the gallery until the sheet covers it.
@@ -405,13 +420,12 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             {isOwnListing && (
               <View style={styles.ownerBanner}>
                 <Text style={styles.rowTitle}>This is your listing</Text>
-                {pendingEditRequest && <Text style={styles.rowDetail}>Edits pending review</Text>}
               </View>
             )}
             <Animated.View style={!reducedMotion && entrance.summary}>
               <Text style={styles.price} maxFontSizeMultiplier={1.5}>{formatPrice(listing)}</Text>
               <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{listing.title}</Text>
-              <Text style={styles.meta}>{meta}</Text>
+              <Text style={styles.meta}>{meta}{listing.courseCode ? ` · ${listing.courseCode}` : ""}</Text>
             </Animated.View>
             {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 
@@ -476,6 +490,17 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                 </View>
               </View>
             )}
+            {listing.category && (
+              <DiscoveryListings
+                title={`More in ${listing.category}`}
+                category={listing.category}
+                excludeId={listing.id}
+                onOpen={item => navigation.push('ListingDetail', { listingId: item.id })}
+                onSave={item => {
+                  if (requireAccount('save')) toggleSavedMutation.mutate(item);
+                }}
+              />
+            )}
           </View>
         </Animated.ScrollView>
       </BlurTargetView>
@@ -505,7 +530,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             onPress={async () => {
               haptics.tap();
               try {
-                await Share.share({ message: shareMessage(listing) });
+                await Share.share({ message: `${shareMessage(listing)}\n${listingShareUrl(listing.id)}` });
               } catch {
                 // The system share sheet can be dismissed without sharing.
               }
@@ -617,12 +642,13 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
           target="listing"
           targetName={listing.title}
           onClose={() => setReportVisible(false)}
-          onSubmit={(reason) =>
+          onSubmit={(reason, note) =>
             createReport.mutateAsync({
               targetType: 'listing',
               targetListingId: listing.id,
               targetUserId: seller.id,
               reason,
+              note,
             })
           }
           // A listing is the most likely place to meet a bad actor, so the block

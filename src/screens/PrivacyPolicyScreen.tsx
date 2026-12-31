@@ -82,10 +82,15 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         required to protect it: Supabase hosts our database, file storage, and
         sign-in; Resend delivers our emails, including report alerts to our team and
         the confirmation sent to you when you file a report; and Sentry receives
-        crash reports when the app fails. Expo relays notifications you enable to Apple's or Google's delivery service. These services may process data outside
-        Canada. Crash reports contain the technical details of the failure and your device model — never
-        your name, email, messages, listings, or push token. We share data otherwise only when
-        required by law or to protect the safety of our community.
+        technical reports about crashes and failed requests. Expo relays notifications
+        you enable to Apple's or Google's delivery service. These services may process
+        data outside Canada. Crash reports can include a stack trace, device model
+        and recent app activity. We drop console log entries and strip search
+        parameters and fragments from recorded links, along with recorded request
+        headers and cookies. Failed-request reports contain the operation name,
+        error code and app and event details such as the release, platform and time.
+        We do not attach your account to these reports. We share data otherwise
+        only when required by law or to protect the safety of our community.
       </Text>
 
       <Text style={styles.sectionTitle}>How we protect it</Text>

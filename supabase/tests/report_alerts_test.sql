@@ -55,7 +55,8 @@ insert into public.reports (reporter_id, target_type, target_listing_id, target_
 reset role;
 
 select pg_temp.assert(
-  (select count(*) from public.reports) = 1,
+  (select count(*) from public.reports
+    where reporter_id = 'aaaa1111-1111-4111-8111-111111111111') = 1,
   'a report must still be filed when alerting is unconfigured');
 
 -- ── Scenario 2: the trigger is actually attached to reports, AFTER INSERT,

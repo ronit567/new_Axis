@@ -28,15 +28,13 @@ const mockToggleSaved = jest.fn();
 const mockIdleMutation = { mutate: jest.fn(), mutateAsync: jest.fn() };
 jest.mock('../../hooks/useListings', () => ({
   useListing: () => mockUseListing(),
+  useDiscoveryListings: () => ({}),
   useMarkListingSold: () => mockIdleMutation,
   useRelistListing: () => mockIdleMutation,
   useDeleteListing: () => mockIdleMutation,
 }));
 jest.mock('../../hooks/useSavedListings', () => ({
   useToggleSaved: () => ({ mutate: mockToggleSaved }),
-}));
-jest.mock('../../hooks/useListingEdits', () => ({
-  usePendingEditRequest: () => ({ data: null }),
 }));
 const mockProfile = jest.fn();
 jest.mock('../../hooks/useProfile', () => ({ useProfile: () => mockProfile() }));
@@ -98,6 +96,7 @@ function listing(over: Partial<Listing> = {}): Listing {
     description: 'Great condition.',
     views: 3,
     postedAgo: '2d ago',
+    isEdited: false,
     pickup: 'UCC',
     isFree: false,
     isTrade: false,
@@ -176,6 +175,15 @@ describe('ListingDetail for a guest', () => {
     expect(screen.queryByText('This is your listing')).toBeNull();
     expect(screen.queryByLabelText('Edit listing')).toBeNull();
     expect(screen.queryByLabelText('Delete listing')).toBeNull();
+  });
+
+  it('says next to the posted time that a listing was edited, and only then', () => {
+    const { unmount } = renderDetail(listing({ isEdited: true }));
+    expect(screen.getByText(/Edited/)).toBeOnTheScreen();
+    unmount();
+
+    renderDetail(listing());
+    expect(screen.queryByText(/Edited/)).toBeNull();
   });
 
   it('asks the guest to sign in instead of opening a chat', () => {
@@ -264,7 +272,7 @@ describe('Listing details', () => {
 
   it('hides missing pickup and photos and shares a giveaway with its price label once', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction' });
-    renderDetail(listing({ pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
+    renderDetail(listing({ id: 'f7cf6841-7da4-4d7f-a98e-a43475b0e3e5', pickup: ' ', isFree: true, price: 0, condition: 'Like new' }));
     expect(screen.getByText('Free')).toBeOnTheScreen();
     expect(screen.getByText('Like new · Posted 2d ago')).toBeOnTheScreen();
     expect(screen.queryByText('Make offer')).toBeNull();
@@ -272,7 +280,7 @@ describe('Listing details', () => {
     expect(screen.queryByRole('adjustable')).toBeNull();
     expect(screen.queryByLabelText(/full screen/)).toBeNull();
     await act(async () => { fireEvent.press(screen.getByLabelText('Share listing')); });
-    expect(share).toHaveBeenCalledWith({ message: 'Organic Chem 2 textbook — Free on Axis' });
+    expect(share).toHaveBeenCalledWith({ message: 'Organic Chem 2 textbook — Free on Axis\nhttps://dataaxis.org/listing/?id=f7cf6841-7da4-4d7f-a98e-a43475b0e3e5' });
   });
 
   it('keeps a trade offer and a seller profile message in the same listing thread', async () => {

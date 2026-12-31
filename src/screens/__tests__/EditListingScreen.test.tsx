@@ -11,7 +11,6 @@ import EditListingScreen from '../../screens/EditListingScreen';
 const mockError = { isError: true, error: { message: 'Network request failed' }, isLoading: false, isPending: false, refetch: jest.fn() };
 const mockMine = { id: 'l', title: 'Oak desk', price: 40, status: 'active', category: 'Furniture', views: 0, saves: 0,
   postedAgo: '1d', imageColor: '#eee', imageUrls: [], thumbUrls: [], isFree: false, isTrade: false };
-let mockEngaged = false;
 let mockEditState: object = {};
 const mockListing = { ...mockMine, condition: 'Good', description: 'old', pickup: '', seller: null, saved: false, badge: null };
 const mockIdle = { mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false };
@@ -22,13 +21,12 @@ jest.mock('../../hooks/useListings', () => ({
 }));
 jest.mock('../../hooks/useListingEdits', () => ({
   photosChanged: () => false,
-  useListingEngagement: () => ({ data: mockEngaged }), usePendingEditRequest: () => ({ data: null }),
-  useUpdateListing: () => mockIdle, useCreateEditRequest: () => mockIdle,
+  useUpdateListing: () => mockIdle,
 }));
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 const Stack = createNativeStackNavigator<any>();
-function open() {
-  mockEditState = { isError: false };
+function open(listing = mockListing as typeof mockListing & { courseCode?: string }) {
+  mockEditState = { isError: false, data: listing };
   const nav = createNavigationContainerRef<any>();
   const node = () => (
     <SafeAreaProvider initialMetrics={metrics}>
@@ -82,14 +80,10 @@ it('holds the fields still while a save is running', async () => {
   await act(async () => finish());
 });
 
-it.each([false, true])('shows a friendly edit error (partial save %p)', async partial => {
+it('shows a friendly edit error', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   alert.mockClear();
   const { view } = open();
-  if (partial) {
-    fireEvent.changeText(view.getByDisplayValue('Oak desk'), 'Desk');
-    mockIdle.mutateAsync.mockResolvedValueOnce(undefined);
-  }
   mockIdle.mutateAsync.mockRejectedValueOnce(new Error('internal storage details'));
   await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
   expect(alert.mock.calls[0][1]).not.toContain('internal storage details');
@@ -97,22 +91,23 @@ it.each([false, true])('shows a friendly edit error (partial save %p)', async pa
   alert.mockRestore();
 });
 
-it('keeps the review prompt on locked details and leaves pickup editable', () => {
-  mockEngaged = true;
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  try {
-    const { view } = open();
-    for (const row of ['Category, Furniture', 'Condition, Good']) {
-      fireEvent.press(view.getByLabelText(row));
-      expect(alert).toHaveBeenLastCalledWith('Requires review', expect.any(String));
-      expect(view.queryByText('Fair')).toBeNull();
-      alert.mockClear();
-    }
-    fireEvent.press(view.getByLabelText('Pickup, Choose'));
-    expect(view.getByLabelText('Pickup spot')).toBeEnabled();
-    expect(alert).not.toHaveBeenCalled();
-  } finally {
-    mockEngaged = false;
-    alert.mockRestore();
-  }
+it('saves a course code and other textbook changes in one update', async () => {
+  mockIdle.mutateAsync.mockClear();
+  const { view } = open({ ...mockListing, category: 'Textbooks', courseCode: 'CHEM 2213' });
+  fireEvent.changeText(view.getByLabelText('Course code (optional)'), 'chem-2214');
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(mockIdle.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(mockIdle.mutateAsync).toHaveBeenCalledWith({
+    listingId: 'l', patch: { description: 'changed', course_code: 'CHEM 2214' },
+  });
+});
+
+it('can edit a legacy textbook row before the course column is available', async () => {
+  mockIdle.mutateAsync.mockClear();
+  const { view } = open({ ...mockListing, category: 'Textbooks' });
+  expect(view.queryByLabelText('Course code (optional)')).toBeNull();
+  await act(async () => { fireEvent.press(view.getByLabelText('Save changes')); });
+  expect(mockIdle.mutateAsync).toHaveBeenCalledWith({
+    listingId: 'l', patch: { description: 'changed' },
+  });
 });
