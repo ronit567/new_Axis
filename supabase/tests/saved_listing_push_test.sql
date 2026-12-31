@@ -91,10 +91,11 @@ select pg_temp.assert(
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated"}';
 select public.set_saved_listing_push_enabled(true);
+update public.notifications set read_at = null where type = 'listing_edited' and not read;
 reset role;
 set local request.jwt.claims = '';
 select pg_temp.assert(not exists(select 1 from public.push_outbox where status = 'queued'),
-  'opt-in does not replay earlier edits');
+  'opt-in and read-state updates do not replay earlier edits');
 update public.listings set price = 15.50 where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 set local role service_role;
 select pg_temp.assert(

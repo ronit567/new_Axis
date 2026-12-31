@@ -109,7 +109,7 @@ export function usePushTapRouting(): void {
     mutationFn: ({ notificationId, userId }: { notificationId: string; userId: string }) =>
       PushRepository.acknowledgeListingNotification(notificationId, userId),
     retry: (failureCount, error) => failureCount < MAX_QUERY_RETRIES && isRetryableError(error),
-    retryDelay: retryDelayMs,
+    retryDelay: attempt => retryDelayMs(attempt),
     onSuccess: (_result, { userId }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(userId) })

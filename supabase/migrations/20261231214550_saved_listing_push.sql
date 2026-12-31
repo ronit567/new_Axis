@@ -122,9 +122,17 @@ security definer
 set search_path = ''
 as $$
 begin
+  with edited_listings as materialized (
+    select n.id
+      from edited_listing_rows n
+      join prior_listing_rows o on o.id = n.id
+     where n.status = 'active' and n.removed_at is null
+       and cardinality(private.listing_changes(o, n)) > 0
+  )
   insert into public.push_outbox as queued (notification_id, installation_id, installation_generation, recipient_id)
   select n.id, i.id, i.generation, n.user_id
-    from listing_notice_rows n
+    from edited_listings l
+    join public.notifications n on n.listing_id = l.id
     join public.push_installations i on i.user_id = n.user_id
    where n.type = 'listing_edited' and not n.read
      and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
@@ -147,16 +155,11 @@ $$;
 revoke all on function private.saved_listing_push_allowed(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.enqueue_listing_push() from public, anon, authenticated, service_role;
 
+-- The row-level listing trigger has already written or coalesced the in-app
+-- notice. Listening on listings keeps notification read-state writes separate.
 create trigger trg_enqueue_listing_push
-  after insert on public.notifications
-  referencing new table as listing_notice_rows
-  for each statement execute function private.enqueue_listing_push();
-
--- Server-safety coalesces an edit into any existing unread listing notice.
--- If the saver opted in since that notice, the next edit can still enqueue it.
-create trigger trg_enqueue_updated_listing_push
-  after update on public.notifications
-  referencing new table as listing_notice_rows
+  after update on public.listings
+  referencing old table as prior_listing_rows new table as edited_listing_rows
   for each statement execute function private.enqueue_listing_push();
 
 -- Keep the prior worker RPC for message-only deployments. Both versions
