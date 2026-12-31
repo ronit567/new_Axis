@@ -66,6 +66,15 @@ export default function TermsOfServiceScreen({ navigation }: Props) {
         Always confirm details and meet safely before exchanging money.
       </Text>
 
+      <Text style={styles.sectionTitle}>Content you submit</Text>
+      <Text style={styles.paragraph}>
+        You keep ownership of the content you submit. Only share content you have
+        permission to use. By submitting content, you give Axis a non-exclusive,
+        worldwide, royalty-free licence to store, copy, and display it as needed
+        to operate and protect the marketplace. This licence ends when the content
+        is deleted, except for copies retained as described in the Privacy Policy.
+      </Text>
+
       <Text style={styles.sectionTitle}>Disclaimer of liability</Text>
       <Text style={styles.paragraph}>
         Axis is provided "as is" without warranties of any kind. We are not
