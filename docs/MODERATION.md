@@ -2,180 +2,177 @@
 
 Axis tells users, in `CommunityGuidelinesScreen`, `TermsOfServiceScreen` and
 [dataaxis.org/guidelines](https://dataaxis.org/guidelines), that every report is
-reviewed and that violating content is removed. It does not publish a response
-time: the 24-hour figure was withdrawn in `0046`. Every reporter is emailed a
-confirmation instead.
+reviewed and that violating content is removed. This document is the process
+behind that. It does not publish a response time, and nothing user-facing should.
 
-This document is the process behind what is published. It exists because Guideline
-1.2 makes the developer responsible for removing violating content, and App
-Review can ask how compliance will improve when violating content is found —
-which is much easier to answer from a written process than to invent under time
-pressure.
+Everything below runs in the **Supabase SQL editor**, as the project owner. Take
+commands from this file, never from an email or a report: names, titles and notes
+are text written by users.
+
+## Quick reference
+
+Replace each `<...>`. Ids come from the queue. Every command takes your name and
+a reason, and writes a row to `mod.actions`.
+
+```sql
+-- What is waiting, newest first
+select * from reports_queue where status = 'open';
+
+-- What was reported, as it was at the time
+select * from private.report_evidence where report_id = '<report>';
+
+-- Take one listing down
+select mod.remove_listing('<listing>', '<your name>', '<why>', '<report>');
+
+-- Stop someone for a number of days, or for good
+select mod.suspend('<user>', 7, '<your name>', '<why>', '<report>');
+select mod.ban('<user>', '<your name>', '<why>', '<report>');
+
+-- Undo a suspension or ban
+select mod.lift('<user>', '<your name>', '<why>');
+
+-- Close the report
+select mod.resolve('<report>', '<your name>', 'resolved', '<what was done>');
+select mod.resolve('<report>', '<your name>', 'dismissed', '<why no action>');
+```
+
+The report id at the end is optional. Leave it out when nobody filed a report.
+
+## Handling a report
+
+1. **Open it.** The `report-alert` email gives the report id. `[urgent]` in the
+   subject means a threat, harassment, explicit content or a possible minor:
+   handle those now, not at the next check.
+2. **Read the evidence.** `private.report_evidence` holds a copy from the moment
+   of filing. It includes both people, the listing and up to 100 messages,
+   starting with the reported conversation. The queue shows filed details first.
+   Compare `current_*` for changes. For older reports, check `target_mismatch`
+   and `original_target_user_id` before acting on the listing's seller.
+   Photos go into the private `evidence` bucket under the report id. Check
+   `photos_saved` and `photos_pending`. Original files stay in place until the
+   copies finish. If work remains after the hourly run, check the function logs
+   and run `select private.run_report_maintenance();` to retry.
+3. **Decide,** against the published
+   [community guidelines](https://dataaxis.org/guidelines), not personal taste.
+
+   | Situation | Action |
+   | --- | --- |
+   | No violation | `mod.resolve` as `dismissed` |
+   | One bad listing | `mod.remove_listing` |
+   | Repeated, or meant to mislead or hurt | `mod.remove_listing`, then `mod.suspend` |
+   | Fraud, serious harassment, or a second suspension | `mod.ban` |
+   | Threat, or anything sexual involving a minor | `mod.ban` at once, then see below |
+
+4. **Close it** with `mod.resolve`. The note is for the team; the person who
+   reported cannot read it.
+5. **Never say who reported.** Reports are confidential, and the app says so.
+
+### Threats and minors
+
+Ban first. Then keep the report `open` until you have decided whether to contact
+the police or Western Special Constable Service, because an open report is never
+deleted. For someone who may be under 16, suspend while you check.
+
+Do not download, copy or forward sexual images of a minor. Leave them where they
+are and contact the police.
+
+## What each command does
+
+| Command | Effect | Undo |
+| --- | --- | --- |
+| `mod.remove_listing` | Hides the listing from everyone, its seller included, and retires its photos after any report copies finish | None. The seller can post again |
+| `mod.suspend` | Until the end date the person cannot post, edit, message, save, follow, report or upload, and their listings are hidden. They can still read and delete their account. It ends by itself | `mod.lift` |
+| `mod.ban` | The same with no end date, and every session is ended | `mod.lift` |
+| `mod.lift` | Ends a suspension or ban. Listings come back, except removed ones | |
+| `mod.resolve` | Closes the report | Set `status` back to `open` |
+
+A suspension or ban works from the next write, without waiting for the person to
+sign in again. It is tied to the address as well as the account, so it still
+applies after the account is deleted, including when that happened before you
+decided.
+
+Nobody is told automatically. The app shows a suspended or banned person why
+their action was refused, and gives the contact address. The seller of a removed
+listing sees nothing, so email them if they should know.
+
+Someone who is banned cannot sign in to delete their account. If they ask by
+email, confirm the address and delete the user in the dashboard. The ban stays.
+
+To change wording on a profile rather than act against the person:
+
+```sql
+update public.profiles set bio = '', name = '<neutral placeholder>' where id = '<user>';
+```
+
+Do not delete a row from `profiles` or `auth.users` to remove content. That
+deletes everything the account owns, and on its own it leaves no ban.
+
+## Finding someone
+
+```sql
+-- By address, with or without an account
+select * from mod.lookup('name@uwo.ca');
+
+-- Everything decided about a person, or everything recent
+select * from mod.actions where user_id = '<user>' order by at;
+select * from mod.actions order by at desc limit 50;
+
+-- Who is suspended or banned now
+select * from private.sanctions where until is null or until > now();
+```
+
+An address with a "+" part counts as the same address without it.
+
+## When someone appeals
+
+Appeals arrive at the published contact address. Read `mod.actions` and the
+evidence, and where possible have the other person on the team decide. Then
+`mod.lift`, or answer that the decision stands. Answer either way.
+
+## Keeping the queue
+
+One person owns the queue each day. Check it morning and evening even when alert
+emails are arriving: if mail stops, this check is what notices. A report is
+always saved, even when its email cannot be sent.
+
+Setup for the emails is in the headers of
+`supabase/migrations/0043_report_alerts.sql` and
+`supabase/functions/report-alert/index.ts`. File a test report after any change
+to it and confirm that both emails arrive.
+
+## How long things are kept
+
+| What | Kept |
+| --- | --- |
+| An open report and its evidence | Until it is closed |
+| A closed report, its evidence and photo copies | 180 days after closing |
+| `mod.actions` | Two years from each decision. Keep notes factual |
+| A suspension or ban | Until it ends or is lifted. Holds a hash of the address, not the address |
+
+The hourly report job removes old decisions and closed reports, retries photo
+copies and deletes expired files. Current bans stay in force independently
+of the decision log. A new report also runs cleanup.
 
 ## What is enforced automatically
 
-These run in Postgres, not the client, so a modified client or a direct
-PostgREST call cannot skip them.
+These run in the database, for every version of the app.
 
-| Control | Where | Covers |
-| --- | --- | --- |
-| Objectionable-text filter | `BEFORE` triggers (`0032`) | `listings.title`, `listings.description`, `messages.body`, `profiles.name`, `profiles.bio` |
-| Message rate limit | `trg_messages_rate_limit` (`0036`) | One account flooding another's inbox |
-| Report rate limit | `trg_reports_rate_limit` (`0036`) | Burying the queue in noise |
-| Mutual blocking | RLS `is_blocked()` (`0002`) | Feed, search, profile and inbox, both directions |
+| Control | Covers |
+| --- | --- |
+| Text filter (`0032`) | Listing titles and descriptions, messages, profile names and bios |
+| Limits on size, price, photos and pace (`0058`) | Listings, profiles, messages |
+| Report limits (`0036`, `0059`) | How many, and no duplicates while one is open |
+| Mutual blocking (`0002`) | Feed, search, profile and messages, both directions |
+| Suspensions and bans (`0060`) | Every write, and who sees the listings |
 
-The term list lives in `banned_terms` and is editable in Studio with no code
-change or deploy. It is revoked from client roles, so an abuser cannot read the
-list to work around it.
-
-**Images are not automatically screened.** Listing photos and avatars are
-moderated reactively, through the flow below. This is a known gap, stated in the
-App Store Review notes, and the reason the response time below matters more than
-it otherwise would.
-
-## Reading the queue
-
-Reports land in `public.reports` and are triaged through the `reports_queue`
-view (`0012`), which joins in the reporter and target names and emails plus the
-listing title, ordered open-first.
-
-Open it in the **Supabase Studio SQL editor**:
-
-```sql
-select * from public.reports_queue;
-```
-
-> **`service_role` cannot read the underlying tables**, despite the name. It
-> holds only `REFERENCES, TRIGGER, TRUNCATE` on `reports`, `listings` and
-> `profiles` — no `SELECT` — so a service-key REST call against those fails on
-> privileges. Studio works because it connects as `postgres`.
->
-> `0043` grants `service_role` `SELECT` on the **`reports_queue` view alone**,
-> so the alerter below can read a report it was notified about. The view is not
-> `security_invoker`, so that grant exposes the triage columns and nothing more;
-> the tables beneath are still closed to that role.
-
-## Getting told a report exists
-
-`0043` puts an `AFTER INSERT` trigger on `reports` that posts the report id to
-the `report-alert` edge function, which reads the joined row and sends two
-emails: the full report to the moderator mailbox, and a confirmation to the
-reporter's own address. Reports no longer wait to be noticed, and reporters
-know theirs arrived.
-
-The confirmation says what was reported, the reason, the filing time and a
-short reference, and nothing about the other party that the reporter didn't
-already see. It deliberately promises no response time and no follow-up about
-the outcome. Its Reply-To is the moderator mailbox, so a reporter adding detail
-reaches a person. Its wording lives in `supabase/functions/report-alert/email.ts`
-and is pinned by `email_test.ts` (`deno test`).
-
-It is deliberately a migration rather than a dashboard Database Webhook, so the
-alerting path is reviewable in git and survives the project being rebuilt.
-
-What it guarantees, and what it does not:
-
-- **A failed alert never costs a report.** Missing Vault secrets, an
-  unreachable function, a dead mail provider — the trigger warns and the insert
-  still commits. Alerting is an accelerator on the schedule below, not a
-  replacement for it.
-- **Rate-limited reports raise no mail.** The trigger is `AFTER`, and
-  `trg_reports_rate_limit` (`0036`) is `BEFORE`, so a report the limiter
-  rejects never reaches the alerter.
-- **The twice-daily Studio check below still stands.** If mail silently stops,
-  that check is what catches it. Do not drop it because alerts are arriving.
-
-Setup lives in the header of `supabase/migrations/0043_report_alerts.sql`: two
-Vault secrets, two function secrets, one deploy.
-
-
-## The internal target
-
-**Aim to decide every report within 24 hours of it being filed.** This is an
-internal operating target, not a promise to users. Nothing user-facing states a
-response time, and nothing should, unless this schedule is reliably met first.
-
-One person owns the queue. Until there is a second, that is the project owner.
-
-- **Check:** once each morning, and again in the evening.
-- **Escalate immediately, outside the schedule:** anything describing a threat
-  of violence, sexual content involving minors, or a credible risk to someone's
-  physical safety. These do not wait for the next check.
-
-A 24-hour target with two checks a day leaves room for one missed check. If
-checks are regularly missed, fix the schedule or the staffing. Do not
-reintroduce a published response time as a way of creating pressure to meet it.
-
-## Acting on a report
-
-1. **Read the reported content** via the queue row. It carries enough context
-   to decide without contacting either party.
-2. **Decide.** Weigh it against the published
-   [community guidelines](https://dataaxis.org/guidelines), not personal taste —
-   those are what the user agreed to and what Apple will be shown.
-3. **Act:**
-
-   | Severity | Action |
-   | --- | --- |
-   | Clear violation | Delete the content, then suspend or ban the account |
-   | Borderline | Remove the content, leave the account, note the reason |
-   | No violation | Dismiss |
-   | Threat / minor safety | Ban immediately, preserve the evidence, then consider law enforcement |
-
-4. **Record it.** Move `status` from `open` to `resolved` or `dismissed`. The
-   status column is the audit trail — an App Review response is much stronger
-   with timestamps showing reports being closed inside the window than with an
-   assertion that they are.
-5. **Do not reveal the reporter.** Reports are confidential; the app tells users
-   so.
-
-### Removing content
-
-```sql
--- A single listing (its storage objects go with it, via the 0030 trigger).
-delete from public.listings where id = '<listing_id>';
-
--- Profile text only, leaving the account and its listings intact.
-update public.profiles set bio = '', name = '<neutral placeholder>'
-where id = '<user_id>';
-```
-
-**Never `delete from public.profiles` to remove one bad listing.** That cascades
-to every listing, message and block the account owns. Removing a
-profile row is account termination, not content removal — reach for it only when
-that is the intended outcome.
-
-### Banning an account
-
-Deleting the `auth.users` row cascades the entire graph. It also writes a
-SHA-256 of the address into `deleted_account_cooldowns` (`0031`), which blocks
-re-signup from the same address for 14 days — so a banned user cannot
-immediately return through the front door.
-
-That is a 14-day speed bump, not a permanent ban. A determined abuser with a
-second `@uwo.ca` address can still return. Permanent enforcement needs a
-persistent blocklist, which does not exist yet.
-
-## Adding a banned term
+### Adding a banned term
 
 ```sql
 insert into public.banned_terms (term) values ('<term>');
 ```
 
-Matching is whole-word (`\m…\M`) and case-insensitive, so ordinary marketplace
-copy is not caught by accident — "Cocker Spaniel" and "Dickens" are safe. Prefer
-specific terms over broad stems for the same reason. Adding a term takes effect
-on the next insert; no deploy is needed.
+Matching is whole-word and ignores capitals, so "Cocker Spaniel" and "Dickens"
+are safe. Prefer specific terms over broad stems. It takes effect on the next
+write.
 
-## Known gaps
-
-Tracked honestly, because a plan that names its own gaps is more credible than
-one that does not:
-
-- **No automated image moderation.** The largest gap. Photos are the primary
-  content of a listing and nothing screens them before they go live.
-- **No in-app moderator tooling.** Everything above is hand-run SQL in Studio.
-- **No persistent ban list.** Enforcement is a 14-day cooldown keyed to an
-  email hash.
-- **No appeal path.** A user whose content is removed has no route back except
-  emailing the published contact.
+Photos are not screened automatically. They are handled through reports.

@@ -195,12 +195,14 @@ export type Database = {
           condition: string | null
           created_at: string
           description: string | null
+          edited_at: string | null
           id: string
           image_urls: string[]
           is_free: boolean
           is_trade: boolean
           pickup: string | null
           price: number
+          removed_at: string | null
           seller_id: string
           status: string
           thumb_urls: string[]
@@ -212,12 +214,14 @@ export type Database = {
           condition?: string | null
           created_at?: string
           description?: string | null
+          edited_at?: string | null
           id?: string
           image_urls?: string[]
           is_free?: boolean
           is_trade?: boolean
           pickup?: string | null
           price?: number
+          removed_at?: string | null
           seller_id: string
           status?: string
           thumb_urls?: string[]
@@ -229,12 +233,14 @@ export type Database = {
           condition?: string | null
           created_at?: string
           description?: string | null
+          edited_at?: string | null
           id?: string
           image_urls?: string[]
           is_free?: boolean
           is_trade?: boolean
           pickup?: string | null
           price?: number
+          removed_at?: string | null
           seller_id?: string
           status?: string
           thumb_urls?: string[]
@@ -336,6 +342,7 @@ export type Database = {
       notifications: {
         Row: {
           actor_id: string | null
+          changes: string[] | null
           created_at: string
           id: string
           listing_id: string | null
@@ -346,6 +353,7 @@ export type Database = {
         }
         Insert: {
           actor_id?: string | null
+          changes?: string[] | null
           created_at?: string
           id?: string
           listing_id?: string | null
@@ -356,6 +364,7 @@ export type Database = {
         }
         Update: {
           actor_id?: string | null
+          changes?: string[] | null
           created_at?: string
           id?: string
           listing_id?: string | null
@@ -466,8 +475,11 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          note: string | null
           reason: string
-          reporter_id: string
+          reporter_id: string | null
+          resolution_note: string | null
+          resolved_at: string | null
           status: string
           target_listing_id: string | null
           target_type: string
@@ -476,8 +488,11 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          note?: string | null
           reason: string
-          reporter_id: string
+          reporter_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
           status?: string
           target_listing_id?: string | null
           target_type: string
@@ -486,8 +501,11 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          note?: string | null
           reason?: string
-          reporter_id?: string
+          reporter_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
           status?: string
           target_listing_id?: string | null
           target_type?: string
@@ -574,12 +592,26 @@ export type Database = {
       // here for schema fidelity with what a real gen-types run would emit.
       reports_queue: {
         Row: {
+          account_deleted: boolean
           created_at: string
           id: string
+          listing_deleted: boolean
+          note: string | null
+          current_listing_title: string | null
+          current_reporter_name: string | null
+          current_reporter_email: string | null
+          current_target_user_name: string | null
+          current_target_user_email: string | null
+          original_target_user_id: string | null
+          target_mismatch: boolean | null
+          photos_pending: number
+          photos_saved: number
           reason: string
           reporter_email: string | null
-          reporter_id: string
+          reporter_id: string | null
           reporter_name: string | null
+          resolution_note: string | null
+          resolved_at: string | null
           status: string
           target_listing_id: string | null
           target_listing_seller_id: string | null

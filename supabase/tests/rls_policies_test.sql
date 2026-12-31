@@ -367,9 +367,13 @@ end $$;
 reset role;
 
 -- ── Scenario 7: SELECT differs per bucket. listing-images is owner-scoped: a
---    signed-in user cannot list another user's objects there. avatars is
---    readable by any signed-in user (0039), because createSignedUrl goes
---    through RLS and every list row has to sign somebody else's photo.
+--    signed-in user cannot list another user's objects there. avatars follows
+--    profile visibility (0061): createSignedUrl goes through RLS and every list
+--    row has to sign somebody else's photo, but only of a profile they can see.
+update public.profiles set avatar_url = id || '/avatar.png'
+ where id = '11111111-1111-1111-1111-111111111111';
+insert into storage.objects (bucket_id, name) values
+  ('avatars', '11111111-1111-1111-1111-111111111111/unused.png');
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
@@ -388,7 +392,26 @@ select pg_temp.assert(
   (select count(*) from storage.objects
      where bucket_id = 'avatars'
        and name = '11111111-1111-1111-1111-111111111111/avatar.png') = 1,
-  'a signed-in user must be able to read another user''s avatar object (0039)');
+  'a signed-in user must be able to read the current photo of a profile they can see');
+select pg_temp.assert(
+  (select count(*) from storage.objects
+     where bucket_id = 'avatars'
+       and name = '11111111-1111-1111-1111-111111111111/unused.png') = 0,
+  'a file that is not anyone''s current photo must only be visible to its owner');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+       '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', true);
+select pg_temp.assert(
+  (select count(*) from storage.objects where bucket_id = 'avatars') = 0,
+  'across a block neither side may read the other''s photo');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+       '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+select pg_temp.assert(
+  (select count(*) from storage.objects where bucket_id = 'avatars') = 2,
+  'the owner must see every file in their own folder');
 reset role;
 
 -- ── Scenario 8: DELETE is owner-only.

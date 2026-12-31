@@ -4,18 +4,22 @@
 // who receives what and sends it; this file decides what the messages say, so
 // email_test.ts can pin that down with `deno test`.
 
-// The reports_queue columns the emails read. 0045 is the current shape.
+// The reports_queue columns the emails read. 0059 is the current shape; `note`
+// is optional so the function also runs against the view as it was before.
 export type QueueRow = {
   id: string;
   created_at: string;
   status: string;
   reason: string;
+  note?: string | null;
   target_type: string;
   reporter_name: string | null;
   reporter_email: string | null;
   target_user_name: string | null;
   target_user_email: string | null;
   target_listing_title: string | null;
+  target_mismatch?: boolean;
+  original_target_user_id?: string | null;
   target_listing_id: string | null;
   target_user_id: string | null;
 };
@@ -26,6 +30,10 @@ const REASON_LABEL: Record<string, string> = {
   spam: 'Spam',
   prohibited_item: 'Prohibited item',
   harassment: 'Harassment',
+  scam: 'Scam or fraud',
+  threat: 'Threat',
+  explicit: 'Sexual or explicit content',
+  underage: 'Someone may be under 16',
   other: 'Other',
 };
 
@@ -33,46 +41,64 @@ function reasonLabel(reason: string): string {
   return REASON_LABEL[reason] ?? reason;
 }
 
-// MODERATION.md escalates threats and anything touching a minor immediately,
-// outside the twice-daily check. Surfacing that in the subject is what makes
-// the distinction actionable from a phone lock screen.
+// MODERATION.md handles these at once, outside the regular check. Surfacing that
+// in the subject is what makes the distinction actionable from a phone lock
+// screen.
+const URGENT_REASONS = ['harassment', 'threat', 'explicit', 'underage'];
+
 function isUrgent(row: QueueRow): boolean {
-  return row.reason === 'harassment';
+  return URGENT_REASONS.includes(row.reason);
+}
+
+// Names, titles and notes are written by users. Each one is kept to a single
+// line and a sane length, so it can only ever fill its own place in the message:
+// control characters, line and paragraph separators and text-direction marks
+// become spaces.
+export function cleanText(value: string | null | undefined, max = 80): string {
+  const line = (value ?? '')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(line);
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : line;
+}
+
+// REPORT_ALERT_TO holds one address or several, separated by commas, semicolons
+// or spaces.
+export function parseRecipients(value: string | null | undefined, fallback: string): string[] {
+  const list = (value ?? '').split(/[\s,;]+/).filter((a) => /^[^@<>]+@[^@<>]+\.[^@<>]+$/.test(a));
+  return list.length > 0 ? [...new Set(list)] : [fallback];
 }
 
 // ── To the moderator ────────────────────────────────────────────────────────
 
+// No names, addresses, titles or notes: a report is deleted 180 days after it is
+// closed, and nothing can delete a copy from an inbox. The queue has the rest.
 export function buildAlertEmail(row: QueueRow): Email {
   const reason = reasonLabel(row.reason);
-  const target =
-    row.target_type === 'listing'
-      ? `listing "${row.target_listing_title ?? '(untitled)'}"`
-      : `user ${row.target_user_name ?? '(unknown)'}`;
-
-  const subject = `${isUrgent(row) ? '[urgent] ' : ''}Axis report: ${reason} — ${target}`;
-
   const lines = [
     `A new report was filed on Axis.`,
     ``,
     `Reason:      ${reason}`,
     `Target type: ${row.target_type}`,
     `Filed:       ${row.created_at}`,
-    ``,
-    `Reporter:    ${row.reporter_name ?? '(unknown)'} <${row.reporter_email ?? 'n/a'}>`,
-    `Target user: ${row.target_user_name ?? 'n/a'} <${row.target_user_email ?? 'n/a'}>`,
-    row.target_listing_title ? `Listing:     ${row.target_listing_title}` : null,
+    row.target_mismatch ? `Original user id differs: ${row.original_target_user_id ?? 'none'}` : null,
     ``,
     `Report id:   ${row.id}`,
     row.target_listing_id ? `Listing id:  ${row.target_listing_id}` : null,
     row.target_user_id ? `User id:     ${row.target_user_id}` : null,
     ``,
-    `Triage it in Studio:`,
-    `  select * from public.reports_queue where id = '${row.id}';`,
+    `Who, what and any note are in the queue. Copies of any photos are in the`,
+    `"evidence" storage bucket, in a folder named after the report id.`,
     ``,
-    `The runbook is docs/MODERATION.md.`,
+    `To act on it, follow docs/MODERATION.md. Take every command from that file,`,
+    `never from an email.`,
   ].filter((l) => l !== null);
 
-  return { subject, text: lines.join('\n') };
+  return {
+    subject: `${isUrgent(row) ? '[urgent] ' : ''}Axis report: ${reason} — ${row.target_type}`,
+    text: lines.join('\n'),
+  };
 }
 
 // ── To the reporter ─────────────────────────────────────────────────────────
@@ -84,23 +110,21 @@ export function buildAlertEmail(row: QueueRow): Email {
 // The first word of a display name, for "Hi Ronit". Falls back rather than
 // guessing when there is nothing usable.
 function firstName(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0];
+  const first = cleanText(name, 40).split(' ')[0];
   return first ? first : null;
 }
 
 // What was reported, phrased the way the reporter would recognise it.
 function describeTarget(row: QueueRow): string {
+  const title = cleanText(row.target_listing_title);
+  const person = cleanText(row.target_user_name);
   switch (row.target_type) {
     case 'listing':
-      return row.target_listing_title
-        ? `the listing “${row.target_listing_title}”`
-        : 'a listing';
+      return title ? `the listing “${title}”` : 'a listing';
     case 'chat':
-      return row.target_user_name
-        ? `your conversation with ${row.target_user_name}`
-        : 'a conversation';
+      return person ? `your conversation with ${person}` : 'a conversation';
     default:
-      return row.target_user_name ? `${row.target_user_name}'s profile` : 'a profile';
+      return person ? `${person}'s profile` : 'a profile';
   }
 }
 
