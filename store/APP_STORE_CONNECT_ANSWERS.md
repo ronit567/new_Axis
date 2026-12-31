@@ -25,11 +25,11 @@ This worksheet is proposed submission data. Record verification in the
 
 ## App Privacy
 
-Answer **Yes** to collection and **No** to tracking. These are the ten
+Answer **Yes** to collection and **No** to tracking. These are the eleven
 declarations in the candidate's first-party manifest. Compare them with the
 signed build, including SDK manifests and actual data handling, before
 publishing. The linked Device ID is the retained Expo push token used to reach
-an installation that opted into message notifications.
+an installation with Axis push notifications enabled.
 
 | App Store Connect data type | Manifest suffix | Linked | Tracking | Purpose | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -43,6 +43,7 @@ an installation that opted into message notifications.
 | Diagnostics → Crash Data | `CrashData` | No | No | App Functionality | Scrubbed Sentry crash events, with default PII and tracing disabled |
 | Diagnostics → Other Diagnostic Data | `OtherDiagnosticData` | No | No | App Functionality | Sentry’s failed-request events retain the operation name and error code plus event and build metadata. The scrubber drops the rest of the event for this path. |
 | Identifiers → Device ID | `DeviceID` | Yes | No | App Functionality | Push installation token tied to the signed-in recipient and relayed through Expo and APNs on iOS |
+| Search History | `SearchHistory` | Yes | No | App Functionality | Query terms and filters saved to the account when the user enables a search alert |
 
 Pickup information is typed by users. IDFA, location sensor data, payment data
 and purchase history are outside the described flows. Check the signed build

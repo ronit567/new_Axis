@@ -5,7 +5,7 @@
 // the edge function (index.ts) and under Jest (src/__tests__/pushDispatch.test.ts).
 //
 // One run:
-//   1. claim due send jobs (push_claim_send_batch, SKIP LOCKED leases; the
+//   1. claim due send jobs (push_claim_send_batch_v2, SKIP LOCKED leases; the
 //      claim itself re-checks owner, generation, preference, message and
 //      blocks), POST them to Expo, finalize each with its ticket outcome;
 //   2. claim tickets whose receipt is due, fetch receipts, finalize;
@@ -35,7 +35,8 @@ export type SendJob = {
   job_id: string
   lease_token: string
   expo_push_token: string
-  message_id: string
+  message_id: string | null
+  notification_id?: string | null
   recipient_id: string
   attempt: number
 }
@@ -77,7 +78,10 @@ export type ExpoMessage = {
   priority: 'high'
   channelId: string
   ttl: number
-  data: { v: number; type: 'message'; message_id: string; recipient_id: string }
+  data: { v: number; recipient_id: string } & (
+    { type: 'message'; message_id: string | null } |
+    { type: 'listing'; notification_id: string }
+  )
 }
 
 export type HttpResponseLike = { status: number; json(): Promise<unknown> }
@@ -123,20 +127,18 @@ export function backoffSeconds(attempt: number, random: () => number = Math.rand
 }
 
 export function buildMessage(job: SendJob): ExpoMessage {
+  const payload = { v: PAYLOAD_VERSION, recipient_id: job.recipient_id }
   return {
     to: job.expo_push_token,
-    title: MESSAGE_TITLE,
-    body: MESSAGE_BODY,
+    title: job.notification_id ? 'Listing update' : MESSAGE_TITLE,
+    body: job.notification_id ? 'Open Axis for details.' : MESSAGE_BODY,
     sound: 'default',
     priority: 'high',
     channelId: MESSAGES_CHANNEL_ID,
     ttl: MESSAGE_TTL_SECONDS,
-    data: {
-      v: PAYLOAD_VERSION,
-      type: 'message',
-      message_id: job.message_id,
-      recipient_id: job.recipient_id,
-    },
+    data: job.notification_id
+      ? { ...payload, type: 'listing', notification_id: job.notification_id }
+      : { ...payload, type: 'message', message_id: job.message_id },
   }
 }
 
@@ -333,7 +335,7 @@ export async function runDispatch(deps: DispatchDeps): Promise<DispatchStats> {
 
   for (let round = 0; round < MAX_SEND_ROUNDS; round++) {
     const jobs = asArray<SendJob>(
-      await deps.rpc('push_claim_send_batch', {
+      await deps.rpc('push_claim_send_batch_v2', {
         p_limit: SEND_BATCH_SIZE,
         p_lease_seconds: LEASE_SECONDS,
       }),

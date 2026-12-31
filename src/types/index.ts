@@ -108,7 +108,7 @@ export type Contact = {
   avatarUrl?: string | null;
 };
 
-export type NotificationType = 'message' | 'listing_saved' | 'listing_edited';
+export type NotificationType = 'message' | 'listing_saved' | 'listing_edited' | 'search_match';
 
 export type Notification = {
   id: string;
@@ -252,6 +252,7 @@ export type RootStackParamList = {
     draftNonce?: number;
   };
   Notifications: undefined;
+  SavedSearchAlerts: undefined;
   BlockedUsers: undefined;
   PrivacyPolicy: undefined;
   TermsOfService: undefined;

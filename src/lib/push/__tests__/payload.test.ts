@@ -15,7 +15,7 @@ describe('parsePushPayload', () => {
   });
 
   it('accepts the same payload delivered as a JSON string', () => {
-    expect(parsePushPayload(JSON.stringify(valid))?.messageId).toBe(MESSAGE);
+    expect(parsePushPayload(JSON.stringify(valid))).toMatchObject({ messageId: MESSAGE });
   });
 
   it('normalises id case so the account comparison is exact', () => {

@@ -33,6 +33,7 @@ import ErrorState from "../components/ErrorState";
 import EmptyState from "../components/EmptyState";
 import ScreenHeader from "../components/layout/ScreenHeader";
 import PressableScale from "../components/PressableScale";
+import SearchAlertAction from "../components/search/SearchAlertAction";
 import DiscoveryListings from "../components/DiscoveryListings";
 import { useRecentSearches } from "../hooks/useRecentSearches";
 import SearchFilterSheet, {
@@ -301,6 +302,7 @@ function SearchResults({
     isLoading,
     isPlaceholderData,
     isDebouncing,
+    isSuccess,
     isStale,
     isError,
     error: loadError,
@@ -549,6 +551,18 @@ function SearchResults({
                 ctaLabel={filters.hasFilters ? "Clear filters" : query.trim() ? "Clear search" : "Browse categories"}
                 onCta={filters.hasFilters ? () => { filters.reset(); onApply(); } : onClear}
               />
+              {isSuccess && (query.trim() || filters.hasFilters) ? (
+                <SearchAlertAction
+                  query={query}
+                  filters={{
+                    categories: selectedCategories,
+                    priceMin: price.min,
+                    priceMax: price.max,
+                    condition: condition === "Any" ? undefined : condition,
+                  }}
+                  navigation={navigation}
+                />
+              ) : null}
               <DiscoveryListings title="New at Western" onOpen={openFreshListing} onSave={onSave} />
             </View>
           ) : null}
