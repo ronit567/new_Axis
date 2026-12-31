@@ -46,7 +46,7 @@ instructions. Keep the headings and table columns as written.
 | R03 | Review | you | open | Verify both private review logins against the signed build, with confirmed Auth users, profiles, sample listings with photos and a conversation. Recheck both logins after tests that delete an account. |
 | R04 | Auth | you | open | Verify signup hook, campus email restrictions and exceptions, confirmation, password reset, cooldown and production email delivery with test accounts. |
 | R13 | Export | you | open | Verify the signed build's export answers and Connect storefront settings against the Canada-only release plan. |
-| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
+| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and Search History and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
 | R15 | Age rating | you | open | Record truthful Connect questionnaire answers and verify the Canadian 16+ rating on the current OS scale and the separate legacy result. |
 | R16 | Screenshots | you | open | Capture signed 1.1.0 screenshots for the accepted iPhone and 13-inch iPad slots. Upload and inspect each localized set in Connect. |
 | R17 | Devices | you | open | Complete the signed-device matrix below on a real iPhone and iPad, including accessibility and resizing. Verify published listing-link endpoints, the signed entitlement and the listing journeys below. |
@@ -58,7 +58,7 @@ instructions. Keep the headings and table columns as written.
 | R27 | Support | you | open | Verify mail to the published support address and the separate report-alert mailbox reaches the person responsible for each. |
 | R28 | Diagnostics | you | open | Confirm source-map upload and crash symbolication for the signed candidate. Inspect a privacy-safe failed-request event and verify only the operation, code and permitted event/build metadata are attached. |
 | R31 | Content rights | you | open | Confirm the Terms cover displaying user submissions and verify the Connect answer for any third-party content. |
-| R34 | Server safety | agent | open | Verify the server-safety changes are integrated with unique migrations and Tickets are hidden in the 1.1 client. Review existing Tickets listing behavior on 1.0 and 1.1. |
+| R34 | Server safety | agent | done | Verify the server-safety changes are integrated with unique migrations and Tickets are hidden in the 1.1 client. Review existing Tickets listing behavior on 1.0 and 1.1. |
 | R35 | Production | you | open | Verify production migration parity for the intended candidate, deploy the verified sequence through the release process, and check all workers, queues and old-client compatibility. Record the rollback or forward-fix plan. |
 | R36 | EAS / APNs | you | open | Confirm EAS access, signed profiles, bundle and team. Verify the APNs key and signed production entitlement, then demonstrate two-account push and tap routing on hardware. |
 | R37 | TestFlight | you | open | Upload the exact store build and run the Western pilot on TestFlight. Check tester installs, task results and triaged feedback before clearing App Review. |
@@ -76,6 +76,8 @@ tokens and credentials in the appropriate private system. Reopen affected rows
 after candidate or environment changes. Record fixes and rerun the corresponding
 matrix before selecting a replacement build.
 
+- R34 2026-12-31 | private:axis-1.1/candidate-verification | Merged migrations 0058–0063 use unique versions. Local compatibility and hidden-category suites cover legacy Tickets listings, and the candidate omits Tickets from posting categories.
+
 ## History
 
 The [pre-1.1 ledger at 5ede279](https://github.com/ronit567/new_Axis/blob/5ede2798ccfc58507735b1923a48e2f0fffd11dd/docs/STORE_READINESS.md)
@@ -88,11 +90,11 @@ is recorded in the [public release plan](redesign/PUBLIC_RELEASE_PLAN.md).
 Current screenshots, dashboard settings, migration parity, workers and signed
 device behavior have their own rows above.
 
-The 1.1 copy covers the refreshed marketplace, guest browsing, posting and
-messaging. Tickets are hidden. Recheck the copy against the selected build if
-search work lands before release. Course-code search, typo tolerance, search
-alerts and OTA update controls are outside the current copy. The refreshed app
-also shares listing links. Include their hosted and signed-build checks in R17.
+The 1.1 copy covers the redesigned marketplace, guest browsing, course-code
+search, messages, saved listing alerts and alerts for searches with no
+results. Tickets are hidden. Verify listing links and campus meetup tips
+against the signed build and website in R17. Confirm the published copy
+matches the selected build in R38.
 
 ## Staging and signed builds
 
