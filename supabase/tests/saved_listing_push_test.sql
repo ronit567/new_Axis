@@ -87,21 +87,50 @@ select pg_temp.assert(
   exists(select 1 from public.push_outbox where status = 'cancelled' and notification_id is not null),
   'the opt-out cancels the job rather than delaying it');
 
+create function pg_temp.current_listing_jobs()
+returns setof public.push_outbox language sql as $$
+  select o.* from public.push_outbox o
+  join public.notifications n on n.id = o.notification_id
+  where n.type = 'listing_edited' and not n.read
+    and n.listing_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
+    and n.user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+$$;
+
 update public.notifications set read = true where type = 'listing_edited';
 update public.push_preferences set saved_listing_push_enabled = true;
 update public.listings set price = 15 where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs() where status = 'queued'),
+  'a seller edit queues an alert before the seller is suspended');
 select mod.suspend('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 1, 'Test moderator', 'seller suspended');
 set local role service_role;
 select pg_temp.assert(not exists(select 1 from public.push_claim_send_batch_v2()), 'suspending a seller cancels their queued listing alert');
 reset role;
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs()
+  where status = 'cancelled' and last_error = 'listing_unavailable'), 'the seller suspension has an outbox cancellation reason');
 select mod.lift('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Test moderator', 'end suspension');
 
 update public.notifications set read = true where type = 'listing_edited';
 update public.listings set price = 14 where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs() where status = 'queued'),
+  'a seller edit queues an alert before the recipient is suspended');
+select mod.suspend('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 1, 'Test moderator', 'recipient suspended');
+set local role service_role;
+select pg_temp.assert(not exists(select 1 from public.push_claim_send_batch_v2()), 'a suspended recipient receives no saved listing alert');
+reset role;
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs()
+  where status = 'cancelled' and last_error = 'recipient_unavailable'), 'the recipient suspension has an outbox cancellation reason');
+select mod.lift('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Test moderator', 'end suspension');
+
+update public.notifications set read = true where type = 'listing_edited';
+update public.listings set price = 13 where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs() where status = 'queued'),
+  'a seller edit queues an alert before the listing is removed');
 select mod.remove_listing('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Test moderator', 'removed from marketplace');
 set local role service_role;
 select pg_temp.assert(not exists(select 1 from public.push_claim_send_batch_v2()), 'removed listing cannot send a queued alert');
 reset role;
+select pg_temp.assert(exists(select 1 from pg_temp.current_listing_jobs()
+  where status = 'cancelled' and last_error = 'listing_unavailable'), 'the removal has an outbox cancellation reason');
 
 select 'ALL SAVED LISTING PUSH TESTS PASSED' as result;
 rollback;

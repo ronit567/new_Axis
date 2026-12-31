@@ -211,7 +211,7 @@ begin
                or i.generation <> o.installation_generation
                or (o.notification_id is not null and not i.listing_payload_supported)
                                                                    then 'installation_changed'
-             when o.recipient_id = any (private.sanctioned_users()) then 'recipient_sanctioned'
+             when o.recipient_id = any (private.sanctioned_users()) then 'recipient_unavailable'
              when o.notification_id is not null
                and not private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
                                                                    then 'listing_unavailable'

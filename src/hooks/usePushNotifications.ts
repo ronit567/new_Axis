@@ -19,6 +19,7 @@ import {
 } from '../lib/push/native'
 import { createTapCoordinator, type TapCoordinator } from '../lib/push/tapCoordinator'
 import { navigationRef } from '../lib/navigation'
+import { isRetryableError, MAX_QUERY_RETRIES, retryDelayMs } from '../lib/retryPolicy'
 import type { RootStackParamList } from '../types'
 
 // What the push lifecycle should treat as "the account on this device". Only a
@@ -104,6 +105,19 @@ export function usePushTapRouting(): void {
   const { data: profile } = useCurrentProfile()
   const readyUserId = !loading && isSignedIn && user && profile ? user.id : null
 
+  const { mutate: acknowledgeListingNotification } = useMutation({
+    mutationFn: ({ notificationId, userId }: { notificationId: string; userId: string }) =>
+      PushRepository.acknowledgeListingNotification(notificationId, userId),
+    retry: (failureCount, error) => failureCount < MAX_QUERY_RETRIES && isRetryableError(error),
+    retryDelay: retryDelayMs,
+    onSuccess: (_result, { userId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(userId) })
+    },
+  })
+  const acknowledgeRef = useRef(acknowledgeListingNotification)
+  acknowledgeRef.current = acknowledgeListingNotification
+
   const coordinatorRef = useRef<TapCoordinator | null>(null)
   if (!coordinatorRef.current) {
     coordinatorRef.current = createTapCoordinator({
@@ -117,10 +131,7 @@ export function usePushTapRouting(): void {
         if (!signedInNavigatorReady()) return
         void queryClient.invalidateQueries({ queryKey: queryKeys.listing(listingId), exact: true })
         navigationRef.navigate('ListingDetail', { listingId })
-        void PushRepository.acknowledgeListingNotification(notificationId, userId).then(() => {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.notifications(userId) })
-          void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(userId) })
-        }).catch(() => {})
+        acknowledgeRef.current({ notificationId, userId })
       },
       openFallback: () => {
         if (navigationRef.isReady()) navigationRef.navigate('Notifications')
