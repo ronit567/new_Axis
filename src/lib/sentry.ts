@@ -18,7 +18,7 @@ export function initCrashReporting(): void {
   Sentry.init({
     dsn,
 
-    // PRIVACY (Guideline 5.1.1): Axis sends crash diagnostics only, never
+    // PRIVACY (Guideline 5.1.1): Axis sends crash and sanitized failed-request diagnostics, never
     // anything identifying. sendDefaultPii would attach the user's IP address
     // and request headers; we never call Sentry.setUser(), so an event carries
     // a stack trace and device model and nothing that ties it to a student.

@@ -1,5 +1,5 @@
 import { errorMessage } from '../lib/errors';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -48,6 +48,8 @@ import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAccountGate } from '../hooks/useAccountGate';
+import { ListingContinuation } from '../hooks/useListingNavigation';
+import { listingShareUrl } from '../lib/listingLinks';
 import { deriveInitials, sellerToContact } from '../repositories/mappers';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ListingDetail'>;
@@ -103,7 +105,7 @@ function useListingEntrance(listingId: string | undefined, reducedMotion: boolea
 }
 
 export default function ListingDetailScreen({ navigation, route }: Props) {
-  const { listingId } = route.params;
+  const { listingId, resumeMessage } = route.params;
   const { data: listing, isLoading, isError, error: loadError, refetch } = useListing(listingId);
   // Fetched alongside the listing so tapping through to the seller card has
   // real data ready; the nested `listing.seller` is a lightweight summary,
@@ -122,7 +124,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const [reportVisible, setReportVisible] = useState(false);
   const [viewer, setViewer] = useState({ index: 0, visible: false });
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
+  const rememberListing = useContext(ListingContinuation);
   // Saving, messaging, the seller and reporting all need an account; a guest
   // gets a sign-in prompt instead. Share works for everyone.
   const requireAccount = useAccountGate(navigation);
@@ -198,6 +201,32 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     if (listing) setSaved(listing.saved);
   }, [listing]);
 
+  const seller = listing?.seller;
+  const chat = useMemo(() => listing && seller ? {
+    listingId: listing.id,
+    partnerId: seller.id,
+    partner: sellerToContact(seller),
+    listingTitle: listing.title,
+    listingPrice: listing.price,
+    listingIsFree: listing.isFree,
+    listingIsTrade: listing.isTrade,
+    listingThumbUrl: listing.thumbUrls[0],
+  } : undefined, [listing, seller]);
+
+  // Returning from auth without a session abandons the pending action.
+  useEffect(() => {
+    if (isGuest) return navigation.addListener?.('focus', () => rememberListing(null));
+  }, [isGuest, navigation, rememberListing]);
+
+  useEffect(() => {
+    if (!user || !resumeMessage || isLoading || isError || !navigation.isFocused?.()) return;
+    navigation.setParams({ resumeMessage: undefined });
+    if (chat && listing?.status === 'active' && !isOwnListing) {
+      const draftMessage = resumeMessage === 'offer' ? enquiryMessage(listing) : undefined;
+      navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
+    }
+  }, [chat, isError, isLoading, isOwnListing, listing, navigation, resumeMessage, user]);
+
   if (isLoading) {
     return (
       <Screen background="surface">
@@ -229,8 +258,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     );
   }
 
-  // Null for a guest. Held in a const so the closures below keep the narrowing.
-  const seller = listing.seller;
   const sellerInitials = seller ? deriveInitials(seller.name) : '';
 
   const surface = (title: string) => (e: unknown) =>
@@ -260,20 +287,12 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
     ]);
   };
 
-  const chat = seller ? {
-    listingId: listing.id,
-    partnerId: seller.id,
-    partner: sellerToContact(seller),
-    listingTitle: listing.title,
-    listingPrice: listing.price,
-    listingIsFree: listing.isFree,
-    listingIsTrade: listing.isTrade,
-    listingThumbUrl: listing.thumbUrls[0],
-  } : undefined;
-
   const openChat = (draftMessage?: string) => {
     haptics.impact();
-    if (!requireAccount('message') || !chat) return;
+    if (!requireAccount('message', () => rememberListing({
+      listingId,
+      resumeMessage: draftMessage ? 'offer' : 'message',
+    })) || !chat) return;
     navigation.navigate('Chat', { ...chat, draftMessage, draftNonce: Date.now() });
   };
 
@@ -499,7 +518,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             onPress={async () => {
               haptics.tap();
               try {
-                await Share.share({ message: shareMessage(listing) });
+                await Share.share({ message: `${shareMessage(listing)}\n${listingShareUrl(listing.id)}` });
               } catch {
                 // The system share sheet can be dismissed without sharing.
               }

@@ -438,6 +438,19 @@ function ChatThread({ navigation, route }: Props) {
               ListHeaderComponent={isError ? (
                 <ErrorState message={errorMessage(loadError)} onRetry={() => refetch()} />
               ) : null}
+              ListEmptyComponent={listingId ? (
+                <View style={styles.safetyCard}>
+                  <Ionicons accessibilityElementsHidden importantForAccessibility="no"
+                    name="shield-checkmark-outline" size={22} color={COLORS.primary} />
+                  <View style={styles.safetyCopy}>
+                    <Text style={styles.safetyTitle} accessibilityRole="header">Meet safely</Text>
+                    <Text style={styles.safetyText}>
+                      Choose a public campus spot, such as a library lobby or the student centre.
+                      Keep plans in Axis and check the item before you pay.
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
               renderItem={renderMessage}
               keyExtractor={item => item.message.id}
               contentContainerStyle={styles.messageList}
@@ -632,6 +645,19 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
   },
+  safetyCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: SIZES.borderRadiusLg,
+    borderCurve: 'continuous',
+    backgroundColor: COLORS.primaryTint,
+  },
+  safetyCopy: { flex: 1, gap: 4 },
+  safetyTitle: { fontFamily: FONTS.semibold, fontSize: SIZES.base, color: COLORS.primaryDark },
+  safetyText: { fontSize: SIZES.md, color: COLORS.text },
   bubbleWrap: {
     marginBottom: 3,
   },

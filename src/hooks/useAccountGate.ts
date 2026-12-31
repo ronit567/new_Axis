@@ -48,12 +48,12 @@ export function useAccountGate(navigation: NavigationProp<RootStackParamList>) {
   const { isGuest } = useAuth()
 
   return useCallback(
-    (action: GatedAction): boolean => {
+    (action: GatedAction, onProceed?: () => void): boolean => {
       if (!isGuest) return true
       const { title, message } = ACCOUNT_PROMPTS[action]
       Alert.alert(title, message, [
-        { text: 'Sign in', isPreferred: true, onPress: () => navigation.navigate('SignIn') },
-        { text: 'Create account', onPress: () => navigation.navigate('CreateAccount') },
+        { text: 'Sign in', isPreferred: true, onPress: () => { onProceed?.(); navigation.navigate('SignIn') } },
+        { text: 'Create account', onPress: () => { onProceed?.(); navigation.navigate('CreateAccount') } },
         { text: 'Not now', style: 'cancel' },
       ])
       return false
