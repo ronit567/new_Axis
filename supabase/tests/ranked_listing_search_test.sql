@@ -17,9 +17,9 @@ insert into public.listings (id, seller_id, title, description, category, condit
   ('72000000-0000-0000-0000-000000000001', '71000000-0000-0000-0000-000000000002',
     'Organic Chemistry', 'Annotated edition', 'Textbooks', 'Good', 65, 'active'),
   ('72000000-0000-0000-0000-000000000002', '71000000-0000-0000-0000-000000000002',
-    'Study guide', 'For organic chemistry, CHEM 2213', 'Textbooks', 'Fair', 50, 'active'),
+    'Study guide', 'For organic chemistry, CHEM2213', 'Textbooks', 'Fair', 50, 'active'),
   ('72000000-0000-0000-0000-000000000003', '71000000-0000-0000-0000-000000000002',
-    'Wireless headphones', 'Bluetooth', 'Electronics', 'Good', 70, 'active'),
+    'Wireless headphones', 'Bluetooth, used for PSYC-2040', 'Electronics', 'Good', 70, 'active'),
   ('72000000-0000-0000-0000-000000000004', '71000000-0000-0000-0000-000000000002',
     'Desk lamp', 'Adjustable arm', 'Electronics', 'Good', 25, 'sold'),
   ('72000000-0000-0000-0000-000000000005', '71000000-0000-0000-0000-000000000003',
@@ -32,6 +32,8 @@ begin
   if ok is distinct from true then raise exception 'SEARCH TEST FAILED: %', message; end if;
 end;
 $$;
+
+insert into public.banned_terms (term) values ('testblocked') on conflict do nothing;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '71000000-0000-0000-0000-000000000002', true);
@@ -46,6 +48,19 @@ values ('72000000-0000-0000-0000-000000000008', '71000000-0000-0000-0000-0000000
 select pg_temp.assert(
   (select course_code from public.listings where id = '72000000-0000-0000-0000-000000000008') = 'BIOL 1001',
   'signed-in users can post a textbook with a course code');
+do $$
+begin
+  update public.listings set course_code = 'TESTBLOCKED 1001'
+    where id = '72000000-0000-0000-0000-000000000008';
+  raise exception 'Blocked language in the course code was accepted';
+exception when check_violation then
+  null;
+end;
+$$;
+update public.listings set category = 'Other' where id = '72000000-0000-0000-0000-000000000008';
+select pg_temp.assert(
+  (select course_code is null from public.listings where id = '72000000-0000-0000-0000-000000000008'),
+  'a legacy category-only update clears a textbook course');
 rollback to posting;
 
 update public.listings set course_code = 'CHEM 2213A'
@@ -79,7 +94,18 @@ select pg_temp.assert(
 
 select pg_temp.assert(
   (select count(*) from public.search_listings('CHEM2213')) = 2,
-  'compact course queries must still match a spaced course in legacy listing text');
+  'compact course queries must still match a compact course in legacy listing text');
+
+select pg_temp.assert(
+  (select bool_and(exists (select 1 from public.search_listings(q.input) s
+      where s.listing_id = '72000000-0000-0000-0000-000000000003'))
+    from unnest(array['PSYC2040', 'psyc 2040', '2040']) q(input)),
+  'a hyphenated legacy course in the description supports all query spellings');
+
+select pg_temp.assert(
+  exists (select 1 from public.search_listings('chex2213a') s
+    where s.course_code = 'CHEM 2213A' and s.fuzzy),
+  'typo fallback includes the dedicated course field');
 
 select pg_temp.assert(
   (select fuzzy from public.search_listings('headfones', p_limit => 1)),
@@ -138,6 +164,36 @@ select pg_temp.assert(
   not exists (select 1 from public.listing_category_counts() where category = 'Furniture')
     and (select item_count from public.listing_category_counts() where category = 'Electronics') = 1,
   'counts and signed-in search must use the same visibility rules');
+
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+
+-- 0062 is present in the combined release stack. Standalone search still
+-- exercises the original listing-edit path through the tests above.
+do $$
+declare
+  item uuid := '72000000-0000-0000-0000-000000000001';
+  viewer uuid := '71000000-0000-0000-0000-000000000001';
+begin
+  if to_regprocedure('private.listing_changes(public.listings, public.listings)') is null then
+    return;
+  end if;
+
+  insert into public.saved_listings (user_id, listing_id) values (viewer, item);
+  update public.listings set course_code = 'CHEM 2214' where id = item;
+  perform pg_temp.assert(
+    exists (select 1 from public.listings where id = item and edited_at is not null)
+      and exists (select 1 from public.notifications
+        where listing_id = item and user_id = viewer and type = 'listing_edited' and changes = array['course_code']),
+    'a course-only edit marks the listing edited and notifies an interested viewer');
+
+  update public.listings set price = 61 where id = item;
+  perform pg_temp.assert(
+    (select array_agg(changes) from public.notifications
+       where listing_id = item and user_id = viewer and type = 'listing_edited') = array[['price', 'course_code']],
+    'a later price edit keeps course code in the same unread notification');
+end;
+$$;
 
 rollback;
 select 'ALL SEARCH TESTS PASSED';

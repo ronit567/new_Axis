@@ -108,9 +108,9 @@ export function useEditClose(form: ReturnType<typeof useListingForm>, saving: bo
   }
 }
 
-export function useDraftForm(draft: LoadedDraft) {
+export function useDraftForm(draft: LoadedDraft, supportsCourseCode: boolean) {
   const navigation = useNavigation()
-  const form = useListingForm(draft.initial)
+  const form = useListingForm(draft.initial, supportsCourseCode)
   const busy = useRef(false)
   const [discarding, setDiscarding] = useState(false)
   const done = useRef(false)

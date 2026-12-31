@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ListingRepository } from '../repositories/ListingRepository';
 import { errorMessage } from '../lib/errors';
 import {
   View,
@@ -48,12 +50,18 @@ export default function CreateListingScreen({ navigation }: Props) {
 }
 
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
-  const { form, busy, done, fields, error, discarding } = useDraftForm(draft);
+  const { data: supportsCourseCode = false, isPending: checkingCourseSupport } = useQuery({
+    queryKey: ['supportsCourseCode'],
+    queryFn: ListingRepository.supportsCourseCode,
+  });
+  const { form, busy, done, fields, error, discarding } = useDraftForm(draft, supportsCourseCode);
   const createListing = useCreateListing();
   const [posting, setPosting] = useState(false);
+  const hasDraftCourse = form.category === 'Textbooks' && !!form.courseCode.trim();
+  const checkingDraftCourse = hasDraftCourse && checkingCourseSupport;
 
   const handlePost = async () => {
-    if (form.parsedPrice == null || !form.canPost || busy.current) return;
+    if (form.parsedPrice == null || !form.canPost || checkingDraftCourse || busy.current) return;
     busy.current = true;
     setPosting(true);
     Keyboard.dismiss();
@@ -78,7 +86,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         is_trade: form.isTrade,
         condition: form.condition as 'Like new' | 'Good' | 'Fair',
         category: form.category,
-        ...(form.normalizedCourseCode ? { course_code: form.normalizedCourseCode } : {}),
+        ...(form.showCourseCode ? { course_code: form.normalizedCourseCode } : {}),
         pickup: form.pickup.trim(),
         photos,
       });
@@ -106,10 +114,13 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
       <ListingFields form={form} posting={posting || discarding} />
       <View style={fieldStyles.footer}>
         {error && <Text style={styles.error}>Draft not saved. {error}</Text>}
+        {hasDraftCourse && !checkingDraftCourse && !supportsCourseCode && (
+          <Text style={styles.error}>Course codes are unavailable. You can still post the textbook.</Text>
+        )}
         <PrimaryButton
           title="Post listing"
           onPress={handlePost}
-          disabled={!form.canPost || discarding}
+          disabled={!form.canPost || checkingDraftCourse || discarding}
           loading={posting}
         />
       </View>

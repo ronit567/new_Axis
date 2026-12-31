@@ -130,15 +130,16 @@ export function useDiscoveryListings(category?: string, excludeId?: string, enab
 
 export function useSearchListings(query: string, filters: ListingSearchFilters) {
   const { user, canBrowse } = useAuth()
-  const [debounced, setDebounced] = useState({ query, filters })
   const filtersKey = JSON.stringify(filters)
+  const [debounced, setDebounced] = useState({ query, filters, filtersKey })
+  const isDebouncing = query !== debounced.query || filtersKey !== debounced.filtersKey
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced({ query, filters }), SEARCH_DEBOUNCE_MS)
+    const timer = setTimeout(() => setDebounced({ query, filters, filtersKey }), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [query, filtersKey])
 
-  return useInfiniteQuery({
+  const result = useInfiniteQuery({
     queryKey: queryKeys.search(debounced.query, debounced.filters),
     queryFn: ({ pageParam }) => {
       if (!canBrowse) return { items: [], rawCount: 0 }
@@ -158,6 +159,7 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
     // churn; `isPlaceholderData` tells the screen it is showing the old set.
     placeholderData: keepPreviousData,
   })
+  return { ...result, isDebouncing }
 }
 
 // Form input: image_urls/thumb_urls don't exist yet at submit time, only the
@@ -217,9 +219,6 @@ export function useCreateListing() {
       const patch: Partial<CreateListingInput> = {}
       for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
         if (found[key] !== fields[key]) Object.assign(patch, { [key]: fields[key] })
-      }
-      if (fields.category === 'Textbooks' && found.course_code && fields.course_code === undefined) {
-        patch.course_code = null
       }
       if (JSON.stringify(found.image_urls) !== JSON.stringify(upload.urls) ||
           JSON.stringify(found.thumb_urls) !== JSON.stringify(upload.thumbUrls)) {

@@ -102,7 +102,7 @@ function EditListingForm({
   const form = useListingForm({
     title: listing.title,
     description: listing.description,
-    courseCode: listing.courseCode,
+    courseCode: listing.courseCode ?? undefined,
     category: listing.category,
     condition: originalCondition,
     price: listing.isFree ? '' : String(listing.price),
@@ -115,7 +115,7 @@ function EditListingForm({
       isLocal: false,
       thumbUri: listing.thumbUrls[i],
     })),
-  });
+  }, listing.courseCode !== undefined);
 
   const closeAfterSave = useEditClose(form, saving);
 
@@ -146,7 +146,7 @@ function EditListingForm({
     if (form.description.trim() !== listing.description) {
       lowRiskPatch.description = form.description.trim();
     }
-    if (form.category === 'Textbooks' && form.normalizedCourseCode !== (listing.courseCode ?? null)) {
+    if (form.showCourseCode && form.normalizedCourseCode !== (listing.courseCode ?? null)) {
       lowRiskPatch.course_code = form.normalizedCourseCode;
     }
     if (form.isFree !== listing.isFree) lowRiskPatch.is_free = form.isFree;

@@ -136,7 +136,7 @@ export function toListing(
     // fabricated). Always null until a badge/price-history feature is designed.
     badge: null,
     description: row.description ?? '',
-    ...(row.category === 'Textbooks' && row.course_code ? { courseCode: row.course_code } : {}),
+    ...(row.course_code !== undefined ? { courseCode: row.category === 'Textbooks' ? row.course_code : null } : {}),
     views: row.views,
     postedAgo: timeAgo(row.created_at),
     pickup: row.pickup ?? '',

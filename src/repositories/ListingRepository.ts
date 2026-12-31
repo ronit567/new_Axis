@@ -355,6 +355,13 @@ export const ListingRepository = {
       return acc
     }, [])
   },
+  async supportsCourseCode(): Promise<boolean> {
+    const { error } = await supabase.from('listings').select('course_code').limit(0)
+    if (error?.code === '42703' || error?.code === 'PGRST204') return false
+    if (error) throw asError(error)
+    return true
+  },
+
   async getCategoryCounts(): Promise<Record<string, number> | null> {
     const { data, error } = await supabase.rpc('listing_category_counts')
     if (missingSearchRpc(error)) return null

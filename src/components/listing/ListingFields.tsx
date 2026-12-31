@@ -120,7 +120,7 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           editable={!posting} locked={locked} onLockedPress={onLockedPress} />
         <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} editable={!posting} />
       </View>
-      {form.category === 'Textbooks' && (
+      {form.showCourseCode && (
         <View style={styles.field} onLayout={e => layout('courseCode', e.nativeEvent.layout)}>
           <Text style={fieldStyles.label}>Course code (optional)</Text>
           <TextInput

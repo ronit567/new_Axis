@@ -213,6 +213,17 @@ it('lets guests search and clear, and asks for an account to save', () => {
   expect(screen.getByText('Browse')).toBeOnTheScreen();
 });
 
+it('ignores card taps and saves while newer search criteria are debouncing', () => {
+  mockSearch.mockReturnValue({ ...results, isDebouncing: true });
+  mount(<SearchScreen navigation={navigation} />);
+  fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'skates');
+  fireEvent.press(screen.getByText('Chair'));
+  fireEvent.press(screen.getByLabelText('Save listing'));
+  expect(navigate).not.toHaveBeenCalled();
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(screen.getByText('Searching…')).toBeOnTheScreen();
+});
+
 it('applies category, exact price, condition and server-side sort', async () => {
   mount(<SearchScreen navigation={navigation} />);
   fireEvent.changeText(screen.getByPlaceholderText('Search items'), 'chair');
