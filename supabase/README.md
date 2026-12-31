@@ -307,7 +307,8 @@ still needs is left off until `report-alert` has copied it, and so is one that a
 listing or profile shows. An edit queues every original and thumbnail it takes
 off, in the same transaction, so nothing depends on the app's own request. Deleting
 an account any other way, the dashboard
-included, queues its photos too. A trigger on `storage.objects` checks every
+included, queues its photos too. An upload still in progress when its account goes
+is refused at the end, and Storage removes the file. A trigger on `storage.objects` checks every
 removal, whoever asked: a photo that is needed is kept, and queued for later.
 `docs/MODERATION.md` explains the status columns.
 
