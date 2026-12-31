@@ -41,9 +41,9 @@ import {
   shareMessage,
 } from '../lib/formatPrice';
 import { useAuth } from '../context/AuthContext';
+import DiscoveryListings from '../components/DiscoveryListings';
 import { useListing, useMarkListingSold, useRelistListing, useDeleteListing } from '../hooks/useListings';
 import { useToggleSaved } from '../hooks/useSavedListings';
-import { usePendingEditRequest } from '../hooks/useListingEdits';
 import { useProfile } from '../hooks/useProfile';
 import { useCreateReport } from '../hooks/useReports';
 import { useBlockUser } from '../hooks/useBlocks';
@@ -181,11 +181,6 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   // Requires a seller: a guest's listing has none and a guest has no id, and
   // `undefined === undefined` would otherwise hand them the owner controls.
   const isOwnListing = !!listing?.seller && user?.id === listing.seller.id;
-  // Owner-guarded: a viewer browsing someone else's listing has no edit
-  // requests of their own to see for it (listing_edit_requests_select_own
-  // scopes rows to the requester, always the seller), so skip the query
-  // entirely rather than fire a request that would just resolve to null.
-  const { data: pendingEditRequest } = usePendingEditRequest(isOwnListing ? listingId : '');
 
   // `saved` is optimistic local state: flip immediately, roll back on failure.
   // The mutation takes the full listing with the pre-tap saved flag — local
@@ -306,7 +301,8 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sold = listing.status === 'sold';
   const condition = listing.condition === 'Good' || listing.condition === 'Fair'
     ? `${listing.condition} condition` : listing.condition;
-  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`]
+  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`,
+    listing.isEdited && 'Edited']
     .filter(Boolean).join(' · ');
 
   // Cancel the scroll offset for the gallery until the sheet covers it.
@@ -424,13 +420,12 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             {isOwnListing && (
               <View style={styles.ownerBanner}>
                 <Text style={styles.rowTitle}>This is your listing</Text>
-                {pendingEditRequest && <Text style={styles.rowDetail}>Edits pending review</Text>}
               </View>
             )}
             <Animated.View style={!reducedMotion && entrance.summary}>
               <Text style={styles.price} maxFontSizeMultiplier={1.5}>{formatPrice(listing)}</Text>
               <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{listing.title}</Text>
-              <Text style={styles.meta}>{meta}</Text>
+              <Text style={styles.meta}>{meta}{listing.courseCode ? ` · ${listing.courseCode}` : ""}</Text>
             </Animated.View>
             {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 
@@ -494,6 +489,17 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   <Text style={styles.rowDetail}>Campus pickup</Text>
                 </View>
               </View>
+            )}
+            {listing.category && (
+              <DiscoveryListings
+                title={`More in ${listing.category}`}
+                category={listing.category}
+                excludeId={listing.id}
+                onOpen={item => navigation.push('ListingDetail', { listingId: item.id })}
+                onSave={item => {
+                  if (requireAccount('save')) toggleSavedMutation.mutate(item);
+                }}
+              />
             )}
           </View>
         </Animated.ScrollView>
@@ -636,12 +642,13 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
           target="listing"
           targetName={listing.title}
           onClose={() => setReportVisible(false)}
-          onSubmit={(reason) =>
+          onSubmit={(reason, note) =>
             createReport.mutateAsync({
               targetType: 'listing',
               targetListingId: listing.id,
               targetUserId: seller.id,
               reason,
+              note,
             })
           }
           // A listing is the most likely place to meet a bad actor, so the block

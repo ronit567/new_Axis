@@ -191,16 +191,20 @@ export type Database = {
       }
       listings: {
         Row: {
+          // Absent when reading from a deployment before ranked search.
+          course_code?: string | null
           category: string | null
           condition: string | null
           created_at: string
           description: string | null
+          edited_at: string | null
           id: string
           image_urls: string[]
           is_free: boolean
           is_trade: boolean
           pickup: string | null
           price: number
+          removed_at: string | null
           seller_id: string
           status: string
           thumb_urls: string[]
@@ -208,16 +212,19 @@ export type Database = {
           views: number
         }
         Insert: {
+          course_code?: string | null
           category?: string | null
           condition?: string | null
           created_at?: string
           description?: string | null
+          edited_at?: string | null
           id?: string
           image_urls?: string[]
           is_free?: boolean
           is_trade?: boolean
           pickup?: string | null
           price?: number
+          removed_at?: string | null
           seller_id: string
           status?: string
           thumb_urls?: string[]
@@ -225,16 +232,19 @@ export type Database = {
           views?: number
         }
         Update: {
+          course_code?: string | null
           category?: string | null
           condition?: string | null
           created_at?: string
           description?: string | null
+          edited_at?: string | null
           id?: string
           image_urls?: string[]
           is_free?: boolean
           is_trade?: boolean
           pickup?: string | null
           price?: number
+          removed_at?: string | null
           seller_id?: string
           status?: string
           thumb_urls?: string[]
@@ -333,9 +343,25 @@ export type Database = {
           },
         ]
       }
+      saved_search_alerts: {
+        Row: {
+          categories: string[]
+          condition: string | null
+          created_at: string
+          id: string
+          price_max: number | null
+          price_min: number | null
+          query: string
+          user_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       notifications: {
         Row: {
           actor_id: string | null
+          changes: string[] | null
           created_at: string
           id: string
           listing_id: string | null
@@ -346,6 +372,7 @@ export type Database = {
         }
         Insert: {
           actor_id?: string | null
+          changes?: string[] | null
           created_at?: string
           id?: string
           listing_id?: string | null
@@ -356,6 +383,7 @@ export type Database = {
         }
         Update: {
           actor_id?: string | null
+          changes?: string[] | null
           created_at?: string
           id?: string
           listing_id?: string | null
@@ -394,16 +422,19 @@ export type Database = {
       push_preferences: {
         Row: {
           message_push_enabled: boolean
+          saved_listing_push_enabled: boolean
           updated_at: string
           user_id: string
         }
         Insert: {
           message_push_enabled?: boolean
+          saved_listing_push_enabled?: boolean
           updated_at?: string
           user_id: string
         }
         Update: {
           message_push_enabled?: boolean
+          saved_listing_push_enabled?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -466,8 +497,11 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          note: string | null
           reason: string
-          reporter_id: string
+          reporter_id: string | null
+          resolution_note: string | null
+          resolved_at: string | null
           status: string
           target_listing_id: string | null
           target_type: string
@@ -476,8 +510,11 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          note?: string | null
           reason: string
-          reporter_id: string
+          reporter_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
           status?: string
           target_listing_id?: string | null
           target_type: string
@@ -486,8 +523,11 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          note?: string | null
           reason?: string
-          reporter_id?: string
+          reporter_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
           status?: string
           target_listing_id?: string | null
           target_type?: string
@@ -574,12 +614,26 @@ export type Database = {
       // here for schema fidelity with what a real gen-types run would emit.
       reports_queue: {
         Row: {
+          account_deleted: boolean
           created_at: string
           id: string
+          listing_deleted: boolean
+          note: string | null
+          current_listing_title: string | null
+          current_reporter_name: string | null
+          current_reporter_email: string | null
+          current_target_user_name: string | null
+          current_target_user_email: string | null
+          original_target_user_id: string | null
+          target_mismatch: boolean | null
+          photos_pending: number
+          photos_saved: number
           reason: string
           reporter_email: string | null
-          reporter_id: string
+          reporter_id: string | null
           reporter_name: string | null
+          resolution_note: string | null
+          resolved_at: string | null
           status: string
           target_listing_id: string | null
           target_listing_seller_id: string | null
@@ -593,6 +647,43 @@ export type Database = {
       }
     }
     Functions: {
+      subscribe_saved_search: {
+        Args: {
+          p_query: string
+          p_categories?: string[]
+          p_price_min?: number
+          p_price_max?: number
+          p_condition?: string
+        }
+        Returns: string
+      }
+      search_listings: {
+        Args: {
+          p_query?: string
+          p_categories?: string[]
+          p_price_min?: number
+          p_price_max?: number
+          p_condition?: string
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: { listing_id: string; course_code: string | null; fuzzy: boolean }[]
+      }
+      listing_category_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: { category: string; item_count: number }[]
+      }
+      get_release_controls: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          minimum_version: string
+          signup_paused: boolean
+          posting_paused: boolean
+          messaging_paused: boolean
+          paused_categories: string[]
+        }[]
+      }
       set_message_reaction: {
         Args: { p_message_id: string; p_emoji: string | null }
         Returns: undefined
@@ -652,8 +743,20 @@ export type Database = {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
         Returns: boolean
       }
+      confirm_push_installation_v2: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      confirm_push_installation_v3: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
       revoke_push_installation: {
         Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      set_saved_listing_push_enabled: {
+        Args: { p_enabled: boolean }
         Returns: boolean
       }
       set_message_push_enabled: {

@@ -207,8 +207,8 @@ by seeding keywords into source.
 | Pattern | Evidence | Line contains | Why it does not apply |
 | --- | --- | --- | --- |
 | APPLE-ACCOUNT-DELETION-WEAK | `supabase/migrations/0054_account_photo_cleanup.sql:85` | `delete from auth.users where id = uid` | Settings calls `delete_current_account()` through `src/repositories/ProfileRepository.ts`, which deletes the auth user. The `mailto:` links are legal and support contacts. |
-| WEB-TRACKING-TECHNOLOGIES | `package-lock.json:5216` | `es-set-tostringtag` | The `gtag` pattern matches the dependency name `es-set-tostringtag` in the lockfile. |
-| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. The listing handler accepts HTTPS on dataaxis.org only, at the allowlisted listing path with one UUID; it rejects arbitrary routes, custom schemes and URLs with credentials. Auth uses emailed codes. R17 verifies the signed association and routing. |
+| WEB-TRACKING-TECHNOLOGIES | `package-lock.json:5253` | `es-set-tostringtag` | The `gtag` pattern matches the dependency name `es-set-tostringtag` in the lockfile. |
+| BOTH-UNSAFE-DEEPLINK | `app.json:18` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. The listing handler accepts HTTPS on dataaxis.org only, at the allowlisted listing path with one UUID; it rejects arbitrary routes, custom schemes and URLs with credentials. Auth uses emailed codes. R17 verifies the signed association and routing. |
 | BOTH-SUBSCRIPTION-HARD-CANCEL | `src/lib/fetchWithTimeout.ts:32` | `caller's signal (React Query cancelling` | Axis sells nothing: no subscriptions, no in-app purchases, no payments. The rule pairs the word "subscribe" with "call ... cancel" anywhere in the source. Here "subscribe" is realtime channel and AppState subscriptions, and the cited line is a comment about a caller's AbortSignal cancelling a request. |
 
 ## Reviewed dependencies
@@ -232,7 +232,8 @@ app and deployed services before closing R14 and R25.
 | `@react-navigation/native-stack` | no | UI. |
 | `@tanstack/react-query` | no | In-memory cache; requests go through the Supabase client. |
 | `aes-js` | no | Encrypts the session at rest, around SecureStore's 2KB cap. See Export compliance. |
-| `expo` | no | Runtime. No `expo-updates`, so no update server is contacted. |
+| `expo` | no | App runtime. Update traffic is listed under `expo-updates`. |
+| `expo-application` | no | Reads the installed native version for the minimum-version screen. |
 | `expo-blur` | no | UI. |
 | `expo-constants` | no | Reads the bundled EAS project ID for notification registration. |
 | `expo-crypto` | no | Local randomness: the session key and client-generated ids. |
@@ -244,6 +245,7 @@ app and deployed services before closing R14 and R25.
 | `expo-secure-store` | no | Keychain. |
 | `expo-splash-screen` | no | UI. |
 | `expo-status-bar` | no | UI. |
+| `expo-updates` | yes | Contacts Expo Update to check and download compatible bundles and assets. Requests carry the project, channel, platform, runtime and update selection metadata. Reconcile delivery and diagnostics with the signed build and deployed service during R14 and R25. |
 | `react` | no | Runtime. |
 | `react-native` | no | Runtime. |
 | `react-native-safe-area-context` | no | UI. |

@@ -1,27 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet from './layout/BottomSheet';
 import HeaderIconButton from './layout/HeaderIconButton';
 import PressableScale from './PressableScale';
 import PrimaryButton from './PrimaryButton';
+import { fieldStyles } from './listing/fieldStyles';
 import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { haptics } from '../lib/haptics';
+import { reportErrorMessage } from '../lib/reportErrors';
 import { ReportReason, ReportTarget } from '../types';
 
 const REASONS: { key: ReportReason; label: string }[] = [
-  { key: 'spam', label: 'Spam' },
-  { key: 'prohibited_item', label: 'Prohibited item' },
+  { key: 'scam', label: 'Scam or fraud' },
+  { key: 'threat', label: 'Threat' },
   { key: 'harassment', label: 'Harassment' },
+  { key: 'explicit', label: 'Sexual or explicit content' },
+  { key: 'underage', label: 'Someone may be under 16' },
+  { key: 'prohibited_item', label: 'Prohibited item' },
+  { key: 'spam', label: 'Spam' },
   { key: 'other', label: 'Other' },
 ];
+
+// reports_note_length (0059).
+const NOTE_MAX = 500;
 
 type Props = {
   visible: boolean;
   target: ReportTarget;
   targetName?: string;
   onClose: () => void;
-  onSubmit: (reason: ReportReason) => Promise<void>;
+  onSubmit: (reason: ReportReason, note?: string) => Promise<void>;
   onBlock?: () => Promise<void>;
   // Who gets blocked, when that isn't the thing being reported. A 'listing'
   // report names the listing in `targetName` but blocks its seller, so the
@@ -46,6 +55,7 @@ export default function ReportModal({
   onBlocked,
 }: Props) {
   const [selected, setSelected] = useState<ReportReason | null>(null);
+  const [note, setNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -72,11 +82,11 @@ export default function ReportModal({
     const session = sessionRef.current;
     setSubmitting(true);
     try {
-      await onSubmit(selected);
+      await onSubmit(selected, note.trim() || undefined);
       if (sessionRef.current === session) setSubmitted(true);
-    } catch {
+    } catch (error) {
       if (sessionRef.current === session) {
-        Alert.alert('Something went wrong', "We couldn't submit your report. Please try again.");
+        Alert.alert('Report not sent', reportErrorMessage(error));
       }
     } finally {
       setSubmitting(false);
@@ -86,6 +96,7 @@ export default function ReportModal({
   const handleClose = () => {
     sessionRef.current += 1;
     setSelected(null);
+    setNote('');
     setSubmitted(false);
     // Also clear the in-flight flags: RN's Modal keeps this component mounted
     // while visible={false}, so without this, closing mid-request and
@@ -180,9 +191,12 @@ export default function ReportModal({
       {submitted ? (
         <View style={styles.confirmation}>
           <Text style={styles.body}>
-            Thanks for letting us know. Our team will review this {targetLabel}, and
-            we'll email you a confirmation.
+            Thanks for letting us know. Our team will review this {targetLabel}. We usually send
+            a confirmation email too. If it doesn't arrive, we still have your report.
           </Text>
+          {selected === 'threat' && (
+            <Text style={styles.danger}>If you are in danger, call 911.</Text>
+          )}
           {blockButton}
           <PrimaryButton title="Done" onPress={handleClose} />
         </View>
@@ -210,6 +224,18 @@ export default function ReportModal({
               );
             })}
           </View>
+          <TextInput
+            style={[fieldStyles.input, styles.note]}
+            value={note}
+            onChangeText={setNote}
+            placeholder="Anything else we should know? (optional)"
+            placeholderTextColor={COLORS.textSecondary}
+            accessibilityLabel="Add a note, optional"
+            maxFontSizeMultiplier={1.6}
+            multiline
+            editable={!submitting}
+            maxLength={NOTE_MAX}
+          />
           <PressableScale
             style={[styles.submit, (!selected || submitting) && styles.disabled]}
             onPress={handleSubmit}
@@ -234,7 +260,7 @@ export default function ReportModal({
 
 const styles = StyleSheet.create({
   body: { fontSize: SIZES.base, lineHeight: 21, color: COLORS.textSecondary },
-  reasonList: { marginTop: 8, marginBottom: 20 },
+  reasonList: { marginTop: 8, marginBottom: 16 },
   reason: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.separator,
@@ -253,4 +279,6 @@ const styles = StyleSheet.create({
   },
   blockText: { flexShrink: 1, fontSize: SIZES.base, color: COLORS.error, fontFamily: FONTS.semibold },
   confirmation: { gap: 16 },
+  danger: { fontSize: SIZES.base, lineHeight: 21, color: COLORS.text, fontFamily: FONTS.semibold },
+  note: { minHeight: 76, maxHeight: 120, marginBottom: 16, textAlignVertical: 'top' },
 });

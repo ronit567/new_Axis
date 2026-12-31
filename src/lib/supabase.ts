@@ -62,8 +62,8 @@ class LargeSecureStore {
   }
 }
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim()
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim()
 
 // EXPO_PUBLIC_* vars are inlined at bundle time, so a missing value would
 // otherwise surface as a cryptic "supabaseUrl is required" crash on the first
@@ -101,7 +101,11 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   },
   // Every request (database, auth, storage) gives up rather than hanging; see
   // fetchWithTimeout. Realtime is a websocket and is not affected.
-  global: { fetch: createFetchWithTimeout() },
+  global: {
+    fetch: createFetchWithTimeout(),
+    // The notification feed supports a type older Axis clients cannot render.
+    headers: { 'X-Client-Info': 'axis-search-alerts/1' },
+  },
 })
 
 // autoRefreshToken schedules background timers to keep the access token fresh so

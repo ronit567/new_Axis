@@ -35,9 +35,11 @@ export function useToggleSaved() {
         }), confirmed,
       )
     }
-    patchQueriesKeepingAge<Listing[]>(queryClient,
-      { queryKey: ['sellerListings'] }, old => old?.map(update), confirmed,
-    )
+    for (const name of ['sellerListings', 'discoveryListings']) {
+      patchQueriesKeepingAge<Listing[]>(queryClient,
+        { queryKey: [name] }, old => old?.map(update), confirmed,
+      )
+    }
     patchQueriesKeepingAge<Listing | null>(queryClient,
       { queryKey: queryKeys.listing(listing.id), exact: true }, old => old && update(old), confirmed,
     )

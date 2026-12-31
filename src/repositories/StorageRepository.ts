@@ -185,11 +185,9 @@ export const StorageRepository = {
   // Edit-flow uploads (0021): a listing already has live objects named by
   // index (0.jpg, 1.jpg, ...) at this same {seller_id}/{listing_id}/ prefix.
   // Reusing index-based names here would silently overwrite one of those
-  // live objects mid-edit — before the listings row (or edit request) that's
-  // supposed to point at the new photo has actually been written. Timestamped
-  // filenames guarantee an addition never collides with an existing object,
-  // whether the edit lands immediately (direct update) or sits in review (an
-  // edit request whose proposed_image_urls references it).
+  // live objects mid-edit — before the listings row that's supposed to point at
+  // the new photo has actually been written. Timestamped filenames guarantee an
+  // addition never collides with an existing object.
   async uploadListingImageAdditions(
     sellerId: string,
     listingId: string,

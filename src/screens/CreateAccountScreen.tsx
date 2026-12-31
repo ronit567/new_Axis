@@ -1,4 +1,6 @@
 import { errorMessage } from '../lib/errors';
+import { useReleaseControls } from '../components/ReleaseControlsGate';
+import { SIGNUP_PAUSED_MESSAGE } from '../lib/releaseControls';
 import { LIMITS } from '../constants/limits';
 import { useEffect, useState } from 'react';
 import {
@@ -28,6 +30,7 @@ import { haptics } from '../lib/haptics';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateAccount'>;
 
 export default function CreateAccountScreen({ navigation }: Props) {
+  const controls = useReleaseControls();
   const { signUp, signupReturn, clearSignupReturn } = useAuth();
   const initial = signupReturn?.screen === 'CreateAccount' ? signupReturn.form() : undefined;
   const [fullName, setFullName] = useState(initial?.fullName ?? '');
@@ -54,6 +57,10 @@ export default function CreateAccountScreen({ navigation }: Props) {
 
   const handleContinue = async () => {
     if (!canContinue || submitting) return;
+    if (controls?.signup_paused) {
+      Alert.alert(SIGNUP_PAUSED_MESSAGE);
+      return;
+    }
     haptics.impact();
     const trimmedEmail = email.trim();
     setSubmitting(true);

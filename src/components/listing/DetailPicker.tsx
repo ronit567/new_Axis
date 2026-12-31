@@ -9,7 +9,6 @@ import BottomSheet from '../layout/BottomSheet';
 import SheetOptions from '../layout/SheetOptions';
 import PressableScale from '../PressableScale';
 import { fieldStyles } from './fieldStyles';
-import LockedHint from './LockedHint';
 
 const OPTIONS = {
   Category: LISTING_CATEGORIES,
@@ -21,12 +20,10 @@ type Props = {
   label: keyof typeof OPTIONS;
   value: string;
   onChange: (choice: string) => void;
-  locked?: boolean;
-  onLockedPress?: () => void;
   editable?: boolean;
 };
 
-export default function DetailPicker({ label, value, onChange, locked, onLockedPress, editable = true }: Props) {
+export default function DetailPicker({ label, value, onChange, editable = true }: Props) {
   const [open, setOpen] = useState(false);
   const display = value.trim() || 'Choose';
   const close = () => {
@@ -42,22 +39,19 @@ export default function DetailPicker({ label, value, onChange, locked, onLockedP
         disabled={!editable}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${display}`}
-        accessibilityHint={locked ? 'Requires review to change' : undefined}
         onPress={() => {
           Keyboard.dismiss();
-          if (locked) return onLockedPress?.();
           haptics.tap();
           setOpen(true);
         }}
       >
         <Text style={styles.label} maxFontSizeMultiplier={1.6}>{label}</Text>
-        <Text style={[styles.value, !!value.trim() && !locked && { color: COLORS.text }]} maxFontSizeMultiplier={1.6} numberOfLines={1}>{display}</Text>
-        <Ionicons name={locked ? 'lock-closed-outline' : 'chevron-forward'} size={16} color={COLORS.textSecondary} />
+        <Text style={[styles.value, !!value.trim() && { color: COLORS.text }]} maxFontSizeMultiplier={1.6} numberOfLines={1}>{display}</Text>
+        <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
       </PressableScale>
-      {locked && <LockedHint label={`${label} requires review to change`} />}
       <BottomSheet
         title={label}
-        visible={open && !locked && editable}
+        visible={open && editable}
         onClose={close}
         action={label === 'Pickup' ? (
           <PressableScale onPress={close} accessibilityRole="button" hitSlop={10}>

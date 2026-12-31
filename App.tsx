@@ -27,6 +27,7 @@ import Screen from './src/components/layout/Screen';
 import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import ReleaseControlsGate from './src/components/ReleaseControlsGate';
 import { initCrashReporting } from './src/lib/sentry';
 import { configureForegroundPresentation } from './src/lib/push/native';
 import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
@@ -59,6 +60,7 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import EditProfileScreen from './src/screens/EditProfileScreen';
 import ManageListingsScreen from './src/screens/ManageListingsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import SavedSearchAlertsScreen from './src/screens/SavedSearchAlertsScreen';
 import SavedScreen from './src/screens/SavedScreen';
 import ListingDetailScreen from './src/screens/ListingDetailScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
@@ -227,6 +229,7 @@ function RootNavigator() {
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
           <Stack.Screen name="ManageListings" component={ManageListingsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
+          <Stack.Screen name="SavedSearchAlerts" component={SavedSearchAlertsScreen} />
           <Stack.Screen name="Saved" component={SavedScreen} />
           <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={listingAnimation} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} />
@@ -308,18 +311,20 @@ export default function App() {
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
       <ListingNavigationProvider>
-        <AuthProvider>
-          <QueryProvider>
-            <SafeAreaProvider>
-              <NotificationBannerProvider>
-                <PushNotificationsBridge />
-                <NavigationContainer ref={navigationRef}>
-                  <RootNavigator />
-                </NavigationContainer>
-              </NotificationBannerProvider>
-            </SafeAreaProvider>
-          </QueryProvider>
-        </AuthProvider>
+        <SafeAreaProvider>
+          <ReleaseControlsGate>
+            <AuthProvider>
+              <QueryProvider>
+                <NotificationBannerProvider>
+                  <PushNotificationsBridge />
+                  <NavigationContainer ref={navigationRef}>
+                    <RootNavigator />
+                  </NavigationContainer>
+                </NotificationBannerProvider>
+              </QueryProvider>
+            </AuthProvider>
+          </ReleaseControlsGate>
+        </SafeAreaProvider>
       </ListingNavigationProvider>
     </ErrorBoundary>
   );
