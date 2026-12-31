@@ -121,7 +121,7 @@ export const PushRepository = {
       .select('listing_id')
       .eq('id', notificationId)
       .eq('user_id', userId)
-      .eq('type', 'listing_edited')
+      .in('type', ['listing_edited', 'search_match'])
       .maybeSingle()
     if (error) throw error
     if (!notification?.listing_id) return null
@@ -142,7 +142,7 @@ export const PushRepository = {
       .update({ read: true, read_at: new Date().toISOString() })
       .eq('id', notificationId)
       .eq('user_id', userId)
-      .eq('type', 'listing_edited')
+      .in('type', ['listing_edited', 'search_match'])
       .eq('read', false)
     if (error) throw error
   },

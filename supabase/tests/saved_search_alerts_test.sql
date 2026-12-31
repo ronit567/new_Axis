@@ -1,0 +1,219 @@
+begin;
+
+create function pg_temp.assert(ok boolean, description text) returns void language plpgsql as $$
+begin
+  if ok is distinct from true then raise exception 'Saved search alerts: %', description; end if;
+end;
+$$;
+
+insert into auth.users (id, email, email_confirmed_at)
+values ('ab000000-0000-0000-0000-000000000001', 'alert-buyer@uwo.ca', now()),
+       ('ab000000-0000-0000-0000-000000000002', 'alert-seller@uwo.ca', now()),
+       ('ab000000-0000-0000-0000-000000000003', 'alert-blocked@uwo.ca', now()),
+       ('ab000000-0000-0000-0000-000000000004', 'alert-late@uwo.ca', now()),
+       ('ab000000-0000-0000-0000-000000000005', 'alert-other@uwo.ca', now());
+
+insert into public.profiles (id, name)
+select id, 'Alert fixture' from auth.users where email like 'alert-%@uwo.ca';
+
+insert into public.push_installations
+  (user_id, expo_push_token, capability_hash, confirmed_at, platform, listing_payload_supported)
+values ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-alert-fixture]', repeat('a', 64), now(), 'ios', true),
+       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-unconfirmed-fixture]', repeat('b', 64), null, 'ios', false),
+       ('ab000000-0000-0000-0000-000000000001', 'ExpoPushToken[search-legacy-fixture]', repeat('c', 64), now(), 'ios', false);
+
+select pg_temp.assert(not has_function_privilege('anon', 'public.subscribe_saved_search(text,text[],numeric,numeric,text)', 'execute'),
+  'only signed-in accounts can subscribe');
+select pg_temp.assert(not has_table_privilege('anon', 'public.saved_search_alerts', 'select')
+  and not has_function_privilege('authenticated', 'private.match_search_alert_batch()', 'execute'),
+  'guests cannot read searches and only the scheduler can run the matcher');
+
+insert into public.listings (id, seller_id, title, category, course_code, condition, price)
+values ('ac000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000002',
+  'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 40);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ab000000-0000-0000-0000-000000000001","role":"authenticated"}';
+select pg_temp.assert(
+  public.subscribe_saved_search(' CHEM-2213 ', array['Textbooks','Other'], 20, 50, 'Good')
+    = public.subscribe_saved_search('chem-2213', array['Other','Textbooks'], 20, 50, 'Good'),
+  'equivalent requests are idempotent');
+select public.subscribe_saved_search('2213', array['Textbooks']);
+select public.subscribe_saved_search('', array['Sports'], null, 0);
+
+reset role;
+insert into public.blocks (blocker_id, blocked_id)
+values ('ab000000-0000-0000-0000-000000000003', 'ab000000-0000-0000-0000-000000000001'),
+       ('ab000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000005');
+
+insert into public.listings (id, seller_id, title, category, course_code, condition, price, status)
+values
+  ('ac000000-0000-0000-0000-000000000002', 'ab000000-0000-0000-0000-000000000002', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 45, 'active'),
+  ('ac000000-0000-0000-0000-000000000003', 'ab000000-0000-0000-0000-000000000003', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 45, 'active'),
+  ('ac000000-0000-0000-0000-000000000004', 'ab000000-0000-0000-0000-000000000001', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 45, 'active'),
+  ('ac000000-0000-0000-0000-000000000005', 'ab000000-0000-0000-0000-000000000002', 'Used textbook 2213', 'Other', null, 'Good', 55, 'active'),
+  ('ac000000-0000-0000-0000-000000000006', 'ab000000-0000-0000-0000-000000000002', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 45, 'sold'),
+  ('ac000000-0000-0000-0000-000000000007', 'ab000000-0000-0000-0000-000000000005', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Good', 45, 'active'),
+  ('ac000000-0000-0000-0000-000000000008', 'ab000000-0000-0000-0000-000000000002', 'Used textbook', 'Textbooks', 'CHEM 2213', 'Fair', 45, 'active');
+
+-- Isolate the condition and price assertions from the deliberately broad
+-- overlapping search, which also matches 2213 regardless of those filters.
+select pg_temp.assert(not exists (
+  select 1 from public.listings l join public.saved_search_alerts a on a.query = 'chem-2213'
+  where l.id in ('ac000000-0000-0000-0000-000000000005','ac000000-0000-0000-0000-000000000008')
+    and private.search_alert_matches(l, a, listing_search.document(l.title, l.category, l.course_code, l.description))
+), 'price and condition filters apply to course matches');
+
+insert into public.listings (id, seller_id, title, category, price, is_free, is_trade)
+values
+  ('ac000000-0000-0000-0000-000000000009', 'ab000000-0000-0000-0000-000000000002', 'Small ball', 'Sports', 0, true, false),
+  ('ac000000-0000-0000-0000-000000000010', 'ab000000-0000-0000-0000-000000000002', 'Large ball', 'Sports', 0, false, true);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ab000000-0000-0000-0000-000000000004","role":"authenticated"}';
+select pg_temp.assert(not exists (select 1 from public.saved_search_alerts), 'searches are private to their owner');
+select public.subscribe_saved_search('2213');
+reset role;
+
+select private.match_search_alert_batch();
+select private.match_search_alert_batch();
+
+select pg_temp.assert(
+  (select array_agg(listing_id order by listing_id) from public.notifications where type = 'search_match') =
+    array['ac000000-0000-0000-0000-000000000002','ac000000-0000-0000-0000-000000000008',
+      'ac000000-0000-0000-0000-000000000009']::uuid[],
+  'only new and eligible listings match, with no duplicates for overlapping searches');
+select pg_temp.assert((select count(*) from public.push_outbox) = 3, 'only confirmed, compatible installations receive one job per match');
+
+insert into public.notifications (user_id, type, actor_id)
+values ('ab000000-0000-0000-0000-000000000001', 'message', 'ab000000-0000-0000-0000-000000000002');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"ab000000-0000-0000-0000-000000000001","role":"authenticated"}';
+set local request.headers = '{}';
+select pg_temp.assert((select array_agg(type) from public.notifications) = array['message'],
+  'legacy clients receive the original feed types');
+set local request.headers = '{"x-client-info":"axis-search-alerts/1"}';
+select pg_temp.assert((select count(*) from public.notifications where type = 'search_match') = 3,
+  'compatible clients see matches in the feed');
+update public.notifications set read = true where listing_id = 'ac000000-0000-0000-0000-000000000008';
+delete from public.saved_search_alerts where query = '';
+reset role;
+
+set local role service_role;
+select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch()), 'legacy push claims skip listing alerts');
+select pg_temp.assert((select count(*) from public.push_claim_send_batch_v2()) = 1,
+  'shared worker delivers the unread match with subscription still active');
+reset role;
+select pg_temp.assert((select count(*) from public.push_outbox where status = 'cancelled') = 2,
+  'claim cancels read and unsubscribed matches');
+update public.push_outbox set lease_expires_at = now() - interval '1 second' where status = 'sending';
+set local role service_role;
+select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch_v2()),
+  'search matches cannot resend after an ambiguous delivery');
+reset role;
+
+insert into public.blocks (blocker_id, blocked_id)
+values ('ab000000-0000-0000-0000-000000000002', 'ab000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select pg_temp.assert(not exists (select 1 from public.notifications where type = 'search_match'),
+  'blocking a seller hides prior matches from the feed');
+reset role;
+
+delete from public.blocks where blocker_id = 'ab000000-0000-0000-0000-000000000002';
+delete from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000002';
+insert into private.search_alert_queue (listing_id, queued_at)
+select listing_id, queued_at from private.search_alert_deliveries
+  where listing_id = 'ac000000-0000-0000-0000-000000000002';
+select private.match_search_alert_batch();
+select pg_temp.assert(not exists (select 1 from public.notifications
+  where listing_id = 'ac000000-0000-0000-0000-000000000002'), 'queue replay cannot recreate a removed notification');
+
+-- A full page advances the cursor and leaves later subscriptions for the
+-- next scheduled run. Use deterministic fixture IDs to exercise the boundary.
+delete from public.saved_search_alerts;
+insert into auth.users (id, email, email_confirmed_at)
+select ('ab100000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
+  'alert-page-' || i || '@uwo.ca', now()
+from generate_series(1, 13) i;
+insert into public.profiles (id, name)
+select id, 'Page fixture' from auth.users where email like 'alert-page-%@uwo.ca';
+
+insert into public.saved_search_alerts (id, user_id, query, categories)
+select ('01000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
+  ('ab100000-0000-0000-0000-' || lpad((1 + (i - 1) / 20)::text, 12, '0'))::uuid,
+  'unrelated ' || i, '{}'
+from generate_series(1, 250) i;
+insert into public.saved_search_alerts (id, user_id, query, categories)
+values ('fe000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000001', '2213', '{}');
+
+insert into public.listings (id, seller_id, title, category, course_code, price)
+values ('ac000000-0000-0000-0000-000000000011', 'ab000000-0000-0000-0000-000000000002',
+  'Another textbook', 'Textbooks', 'CHEM 2213', 50);
+
+select private.match_search_alert_batch();
+select pg_temp.assert(
+  (select after_search_id from private.search_alert_queue where listing_id = 'ac000000-0000-0000-0000-000000000011')
+    = '01000000-0000-0000-0000-000000000250',
+  'a full scan page records a cursor for bounded continuation');
+select private.match_search_alert_batch();
+select pg_temp.assert((select count(*) from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000011') = 1,
+  'the next page finds the eligible subscription');
+
+insert into public.blocks (blocker_id, blocked_id)
+values ('ab000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000002');
+set local role service_role;
+select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch_v2()),
+  'blocking after matching cancels the pending push');
+reset role;
+select pg_temp.assert(exists (
+  select 1 from public.push_outbox o join public.notifications n on n.id = o.notification_id
+  where n.listing_id = 'ac000000-0000-0000-0000-000000000011' and o.status = 'cancelled'
+), 'the blocked push is cancelled');
+
+do $$
+begin
+  delete from public.blocks where blocker_id = 'ab000000-0000-0000-0000-000000000001'
+    and blocked_id = 'ab000000-0000-0000-0000-000000000002';
+  insert into public.listings (id, seller_id, title, category, course_code, price)
+  values
+    ('ac000000-0000-0000-0000-000000000012', 'ab000000-0000-0000-0000-000000000002',
+      'Removed textbook', 'Textbooks', 'CHEM 2213', 40),
+    ('ac000000-0000-0000-0000-000000000013', 'ab000000-0000-0000-0000-000000000004',
+      'Sanctioned seller textbook', 'Textbooks', 'CHEM 2213', 40);
+
+  update public.listings set removed_at = now() where id = 'ac000000-0000-0000-0000-000000000012';
+  insert into private.sanctions (user_id, email_hash, kind)
+  values ('ab000000-0000-0000-0000-000000000004', 'fixture-seller', 'banned');
+
+  perform private.match_search_alert_batch();
+  perform private.match_search_alert_batch();
+  perform pg_temp.assert(not exists (
+    select 1 from public.notifications
+    where listing_id in ('ac000000-0000-0000-0000-000000000012','ac000000-0000-0000-0000-000000000013')
+  ), 'release stack suppresses matches for removed listings and sanctioned sellers');
+end;
+$$;
+
+insert into public.listings (id, seller_id, title, category, course_code, price)
+values ('ac000000-0000-0000-0000-000000000014', 'ab000000-0000-0000-0000-000000000002',
+  'Available textbook', 'Textbooks', 'CHEM 2213', 50);
+select private.match_search_alert_batch();
+select private.match_search_alert_batch();
+
+insert into private.sanctions (user_id, email_hash, kind)
+values ('ab000000-0000-0000-0000-000000000001', 'fixture-recipient', 'banned');
+
+set local role service_role;
+select pg_temp.assert(not exists (select 1 from public.push_claim_send_batch_v2()),
+  'a sanction placed after matching suppresses the push');
+reset role;
+
+select pg_temp.assert(exists (
+  select 1 from public.push_outbox o join public.notifications n on n.id = o.notification_id
+  where n.listing_id = 'ac000000-0000-0000-0000-000000000014'
+    and o.status = 'cancelled' and o.last_error = 'recipient_unavailable'
+), 'search jobs use the shared recipient sanction check');
+
+select 'ALL SAVED SEARCH ALERT TESTS PASSED' as result;
+rollback;

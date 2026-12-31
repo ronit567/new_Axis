@@ -18,6 +18,9 @@ export function useNotifications() {
       return NotificationRepository.list(user.id)
     },
     enabled: !!user,
+    // Search alerts are REST-only for clients that support the new feed type.
+    refetchOnMount: 'always',
+    refetchInterval: 60_000,
   })
 }
 
@@ -34,6 +37,7 @@ export function useUnreadNotificationCount() {
     // fresh via realtime + mutation invalidation (both bypass staleTime), so a
     // short staleTime here just avoids refetching on every remount in between.
     staleTime: 30_000,
+    refetchInterval: 60_000,
   })
 }
 

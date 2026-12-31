@@ -251,6 +251,7 @@ export default function SettingsScreen({ navigation }: Props) {
         <RowItem icon="key-outline" label="Change password" onPress={() => navigation.navigate('ForgotPassword')} />
 
         <NotificationsSection />
+        <RowItem icon="search-outline" label="Saved search alerts" onPress={() => navigation.navigate('SavedSearchAlerts')} />
 
         <Text accessibilityRole="header" style={styles.section}>Privacy &amp; safety</Text>
         <RowItem icon="ban-outline" label="Blocked users" onPress={() => navigation.navigate('BlockedUsers')} />

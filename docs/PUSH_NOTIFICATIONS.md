@@ -350,3 +350,24 @@ and leaves listing updates to the updated worker. Refresh the signed staging
 build and verify the new toggle, a saved listing edit with both apps closed,
 tap-to-open, and changing the preference or signing out before a queued retry.
 Confirm that neither the listing title nor the seller appears in the preview.
+
+## Saved search alerts
+
+Opt in from a search with no results. Settings › Saved search alerts lists each
+saved query and its filters and lets the user turn it off. Search alerts use
+ranked search's exact matching rules for newly posted active listings. The
+one-minute matcher queues work in batches, and each listing can create one feed
+entry per recipient across overlapping searches.
+
+Search alerts reuse the v2 worker and its generic “Listing update” preview.
+Only devices registered for listing pushes are eligible. The payload contains
+the notification and recipient references. Claiming rechecks the match, remaining subscriptions, listing status, blocks and device
+registration. Each device gets one send attempt because an ambiguous provider
+response cannot distinguish a lost request from a delivered push. The feed entry
+is available independently of push delivery.
+
+Apply the server safety migrations and revised saved-listing push migration
+before the search alert migration. It schedules `axis-search-alert-match`.
+Push dispatch depends on the existing `push-dispatch-tick` schedule. The app refreshes search matches through
+the REST feed, which serves the new notification type to compatible clients
+with the usual account and listing permissions.

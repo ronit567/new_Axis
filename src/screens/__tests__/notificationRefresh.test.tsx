@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
@@ -7,9 +7,13 @@ import { useNotificationsRealtime } from '../../hooks/useNotifications';
 import NotificationsScreen from '../../screens/NotificationsScreen';
 
 const mockList = jest.fn();
+const mockMarkRead = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 jest.mock('../../repositories/NotificationRepository', () => ({ NotificationRepository: {
-  list: () => mockList(), unreadCount: () => Promise.resolve(0), subscribe: () => () => {},
+  list: () => mockList(),
+  unreadCount: () => Promise.resolve(0),
+  subscribe: () => () => {},
+  markRead: (id: string) => mockMarkRead(id),
 } }));
 
 const metrics = { frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
@@ -42,6 +46,28 @@ it.each(['a list', 'an empty list', 'no data'])('handles failed polls after load
   if (initial === 'a list') expect(view.queryByText(message)).toBeTruthy();
   if (initial === 'an empty list') expect(view.queryByText(/all caught up/)).toBeTruthy();
   expect(!!view.queryByText('Try again')).toBe(initial === 'no data');
+  view.unmount();
+  client.clear();
+});
+
+it('opens a listing from its search match and marks the notification read', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+  const navigate = jest.fn();
+  const message = 'A new listing matches one of your saved searches';
+  mockList.mockReset().mockResolvedValue([{
+    id: 'match', type: 'search_match', listingId: 'listing', message, read: false, createdAt: new Date().toISOString(),
+  }]);
+  mockMarkRead.mockClear();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SafeAreaProvider initialMetrics={metrics}>
+        <NotificationsScreen navigation={{ goBack: jest.fn(), navigate } as never} route={{} as never} />
+      </SafeAreaProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.press(await view.findByRole('button', { name: message }));
+  expect(navigate).toHaveBeenCalledWith('ListingDetail', { listingId: 'listing' });
+  await waitFor(() => expect(mockMarkRead).toHaveBeenCalledWith('match'));
   view.unmount();
   client.clear();
 });
