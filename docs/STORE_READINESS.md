@@ -49,7 +49,7 @@ instructions. Keep the headings and table columns as written.
 | R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
 | R15 | Age rating | you | open | Record truthful Connect questionnaire answers and verify the Canadian 16+ rating on the current OS scale and the separate legacy result. |
 | R16 | Screenshots | you | open | Capture signed 1.1.0 screenshots for the accepted iPhone and 13-inch iPad slots. Upload and inspect each localized set in Connect. |
-| R17 | Devices | you | open | Complete the signed-device matrix below on a real iPhone and iPad, including accessibility and resizing. |
+| R17 | Devices | you | open | Complete the signed-device matrix below on a real iPhone and iPad, including accessibility and resizing. Verify published listing-link endpoints, the signed entitlement and the listing journeys below. |
 | R18 | Developer account | you | open | Verify Apple membership, access, agreements and any remaining program or App Store Connect account requirements. |
 | R19 | Staging | you | open | Rehearse the final migration sequence and worker deployment on staging. Pass the database suite and prove the installed 1.0 still works against the upgraded backend. |
 | R24 | UGC images | you | open | Confirm the photo moderation policy, queue coverage and response path. Verify any screening or reactive controls claimed in Review Notes. |
@@ -91,7 +91,8 @@ device behavior have their own rows above.
 The 1.1 copy covers the refreshed marketplace, guest browsing, posting and
 messaging. Tickets are hidden. Recheck the copy against the selected build if
 search work lands before release. Course-code search, typo tolerance, search
-alerts, universal links and OTA update controls are outside the current copy.
+alerts and OTA update controls are outside the current copy. The refreshed app
+also shares listing links. Include their hosted and signed-build checks in R17.
 
 ## Staging and signed builds
 
@@ -161,6 +162,12 @@ alerts, universal links and OTA update controls are outside the current copy.
   confirm the correct signed-in recipient reaches the exact conversation.
   Observe the lock screen for generic copy. Check Expo tickets and receipts
   alongside the observed device outcomes.
+- **Listing links.** Confirm the deployed association file returns HTTPS 200
+  with the Axis team and bundle identifier, confirm the browser fallback, and
+  inspect the signed app's `applinks:dataaxis.org` entitlement. Open links from
+  Messages on a cold and warm install, including a removed listing and a guest
+  continuing to chat after sign-in. Also try a phone without Axis installed.
+  Follow the [website publishing and link checklist](release/website/README.md).
 - **Accessibility.** On each device walk browse, search, sign-in, posting,
   chat, reporting and Settings with VoiceOver, larger text including an
   accessibility size, and Reduce Motion. Verify labels, focus order and modal
@@ -201,7 +208,7 @@ by seeding keywords into source.
 | --- | --- | --- | --- |
 | APPLE-ACCOUNT-DELETION-WEAK | `supabase/migrations/0054_account_photo_cleanup.sql:85` | `delete from auth.users where id = uid` | Settings calls `delete_current_account()` through `src/repositories/ProfileRepository.ts`, which deletes the auth user. The `mailto:` links are legal and support contacts. |
 | WEB-TRACKING-TECHNOLOGIES | `package-lock.json:5216` | `es-set-tostringtag` | The `gtag` pattern matches the dependency name `es-set-tostringtag` in the lockfile. |
-| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. Before reusing the waiver on a candidate with listing links, verify that the app accepts only HTTPS URLs for the allowlisted host and listing path. Confirm it rejects arbitrary routes and custom-scheme input and never takes credentials or auth tokens from links. Reassess new scanner findings against the actual handler. |
+| BOTH-UNSAFE-DEEPLINK | `app.json:12` | `"bundleIdentifier": "org.dataaxis.axis"` | Applies to Expo’s generated bundle-ID scheme only. The listing handler accepts HTTPS on dataaxis.org only, at the allowlisted listing path with one UUID; it rejects arbitrary routes, custom schemes and URLs with credentials. Auth uses emailed codes. R17 verifies the signed association and routing. |
 | BOTH-SUBSCRIPTION-HARD-CANCEL | `src/lib/fetchWithTimeout.ts:32` | `caller's signal (React Query cancelling` | Axis sells nothing: no subscriptions, no in-app purchases, no payments. The rule pairs the word "subscribe" with "call ... cancel" anywhere in the source. Here "subscribe" is realtime channel and AppState subscriptions, and the cited line is a comment about a caller's AbortSignal cancelling a request. |
 
 ## Reviewed dependencies
