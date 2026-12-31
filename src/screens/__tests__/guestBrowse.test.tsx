@@ -35,9 +35,6 @@ jest.mock('../../hooks/useListings', () => ({
 jest.mock('../../hooks/useSavedListings', () => ({
   useToggleSaved: () => ({ mutate: mockToggleSaved }),
 }));
-jest.mock('../../hooks/useListingEdits', () => ({
-  usePendingEditRequest: () => ({ data: null }),
-}));
 const mockProfile = jest.fn();
 jest.mock('../../hooks/useProfile', () => ({ useProfile: () => mockProfile() }));
 jest.mock('../../hooks/useReports', () => ({ useCreateReport: () => mockIdleMutation }));
@@ -98,6 +95,7 @@ function listing(over: Partial<Listing> = {}): Listing {
     description: 'Great condition.',
     views: 3,
     postedAgo: '2d ago',
+    isEdited: false,
     pickup: 'UCC',
     isFree: false,
     isTrade: false,
@@ -176,6 +174,15 @@ describe('ListingDetail for a guest', () => {
     expect(screen.queryByText('This is your listing')).toBeNull();
     expect(screen.queryByLabelText('Edit listing')).toBeNull();
     expect(screen.queryByLabelText('Delete listing')).toBeNull();
+  });
+
+  it('says next to the posted time that a listing was edited, and only then', () => {
+    const { unmount } = renderDetail(listing({ isEdited: true }));
+    expect(screen.getByText(/Edited/)).toBeOnTheScreen();
+    unmount();
+
+    renderDetail(listing());
+    expect(screen.queryByText(/Edited/)).toBeNull();
   });
 
   it('asks the guest to sign in instead of opening a chat', () => {

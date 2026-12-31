@@ -1,16 +1,15 @@
 import {
+  GUEST_LISTING_COLUMNS,
   sellerToContact,
   toContact,
   toConversation,
   toListing,
-  toListingEditRequest,
   toMessage,
   toNotification,
   toSeller,
   toSellerProfile,
 } from '../mappers';
 import type {
-  ListingEditRequestRow,
   ListingRow,
   MessageRow,
   NotificationRow,
@@ -48,6 +47,8 @@ const listingRow: ListingRow = {
   thumb_urls: [],
   status: 'active',
   views: 22,
+  removed_at: null,
+  edited_at: null,
   created_at: '2026-06-29T12:00:00.000Z',
 };
 
@@ -79,6 +80,14 @@ describe('toSeller', () => {
 });
 
 describe('toListing', () => {
+  it('marks a listing as edited only when the server says so', () => {
+    expect(toListing(listingRow, sellerRow, false).isEdited).toBe(false);
+    const edited = { ...listingRow, edited_at: '2026-07-02T10:00:00.000Z' };
+    expect(toListing(edited, sellerRow, false).isEdited).toBe(true);
+    // A guest sees it too (0062), so the column has to be asked for.
+    expect(GUEST_LISTING_COLUMNS.split(', ')).toContain('edited_at');
+  });
+
   it('maps a full listing row + seller into a domain Listing', () => {
     const listing = toListing(listingRow, sellerRow, false);
     expect(listing).toMatchObject({
@@ -170,50 +179,6 @@ describe('toListing', () => {
     expect(listing.category).toBe('Other');
     expect(listing.description).toBe('');
     expect(listing.pickup).toBe('');
-  });
-});
-
-// --- Listing edit requests (0021) --------------------------------------------
-
-const listingEditRequestRow: ListingEditRequestRow = {
-  id: 'ler1',
-  listing_id: 'l1',
-  requester_id: 's1',
-  proposed_title: 'New title',
-  proposed_category: null,
-  proposed_condition: null,
-  proposed_image_urls: null,
-  proposed_thumb_urls: null,
-  status: 'pending',
-  created_at: '2026-07-01T10:00:00.000Z',
-  reviewed_at: null,
-};
-
-describe('toListingEditRequest', () => {
-  it('maps a row to the domain ListingEditRequest (snake_case -> camelCase)', () => {
-    expect(toListingEditRequest(listingEditRequestRow)).toEqual({
-      id: 'ler1',
-      listingId: 'l1',
-      status: 'pending',
-      proposedTitle: 'New title',
-      proposedCategory: null,
-      proposedCondition: null,
-      proposedImageUrls: null,
-      createdAt: '2026-07-01T10:00:00.000Z',
-    });
-  });
-
-  it('passes through a non-pending status and a full proposed_image_urls array', () => {
-    const request = toListingEditRequest({
-      ...listingEditRequestRow,
-      status: 'approved',
-      proposed_image_urls: ['https://example.com/a.jpg', 'https://example.com/b.jpg'],
-    });
-    expect(request.status).toBe('approved');
-    expect(request.proposedImageUrls).toEqual([
-      'https://example.com/a.jpg',
-      'https://example.com/b.jpg',
-    ]);
   });
 });
 
@@ -461,6 +426,7 @@ const notificationRow: NotificationRow = {
   user_id: 'me',
   type: 'message',
   actor_id: 's1',
+  changes: null,
   listing_id: 'l1',
   read: false,
   read_at: null,
@@ -484,14 +450,14 @@ describe('toNotification', () => {
     expect(notification.message).toBe('Aria K. sent you a message');
   });
 
-  it('composes listing_saved copy with the listing title', () => {
+  it('composes listing_saved copy with the listing title, never naming the saver', () => {
     const notification = toNotification({
       row: { ...notificationRow, type: 'listing_saved' },
       actor: sellerRow,
       listing: listingRow,
     });
     expect(notification.message).toBe(
-      'Aria K. saved your listing "Organic Chem 2 textbook"',
+      'Someone saved your listing "Organic Chem 2 textbook"',
     );
     expect(notification.type).toBe('listing_saved');
   });
@@ -506,13 +472,28 @@ describe('toNotification', () => {
     expect(notification.type).toBe('listing_edited');
   });
 
+  it.each([
+    [['price'], 'Aria K. changed the price of "Organic Chem 2 textbook"'],
+    [['photos', 'price'], 'Aria K. changed the photos and price of "Organic Chem 2 textbook"'],
+    [['title', 'photos', 'pickup'], 'Aria K. changed the title, photos and pickup spot of "Organic Chem 2 textbook"'],
+    [['title', 'photos', 'category', 'price'], 'Aria K. changed several details of "Organic Chem 2 textbook"'],
+    [['something_new'], 'Aria K. updated "Organic Chem 2 textbook"'],
+  ])('says what changed for %j', (changes, message) => {
+    const notification = toNotification({
+      row: { ...notificationRow, type: 'listing_edited', changes },
+      actor: sellerRow,
+      listing: listingRow,
+    });
+    expect(notification.message).toBe(message);
+  });
+
   it('composes listing_edited copy without a listing title when the listing is missing', () => {
     const notification = toNotification({
       row: { ...notificationRow, type: 'listing_edited', listing_id: null },
       actor: sellerRow,
       listing: null,
     });
-    expect(notification.message).toBe('Aria K. updated a listing you saved');
+    expect(notification.message).toBe('Aria K. updated a listing you saved or asked about');
   });
 
   it("falls back to 'Someone' and a null actor when the actor profile is missing", () => {

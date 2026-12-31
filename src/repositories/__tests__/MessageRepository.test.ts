@@ -102,6 +102,8 @@ function makeListingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     thumb_urls: [],
     status: 'active',
     views: 22,
+    removed_at: null,
+    edited_at: null,
     created_at: '2026-06-29T12:00:00.000Z',
     ...overrides,
   };

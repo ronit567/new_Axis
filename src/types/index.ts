@@ -59,6 +59,8 @@ export type Listing = {
   description: string;
   views: number;
   postedAgo: string;
+  // Changed after other people had saved it or messaged about it (0062).
+  isEdited: boolean;
   pickup: string;
   // Rendered through lib/formatPrice everywhere a price is shown — a Free or
   // Trade listing stores price 0, so printing the raw number reads as "$0".
@@ -183,7 +185,15 @@ export type Conversation = {
 // and ReportRepository, so they can't drift. Kept in step with
 // reports_target_type_check.
 export type ReportTarget = 'listing' | 'user' | 'chat';
-export type ReportReason = 'spam' | 'prohibited_item' | 'harassment' | 'other';
+export type ReportReason =
+  | 'spam'
+  | 'prohibited_item'
+  | 'harassment'
+  | 'scam'
+  | 'threat'
+  | 'explicit'
+  | 'underage'
+  | 'other';
 
 // One row on the Blocked users screen (migration 0033's my_blocked_users()).
 // Display info only — the id is what unblocking needs.
@@ -193,22 +203,6 @@ export type BlockedUser = {
   initials: string;
   avatarUrl: string | null;
   avatarColor: string;
-};
-
-// A pending (or resolved) proposal to change one of the scam-vector fields
-// (title/category/condition/photos) on a listing that already has outside
-// interest — see migration 0021. A null proposed* means "no change proposed
-// for this field"; proposedImageUrls, when set, is the complete desired
-// ordered array (not a delta).
-export type ListingEditRequest = {
-  id: string;
-  listingId: string;
-  status: 'pending' | 'approved' | 'rejected';
-  proposedTitle: string | null;
-  proposedCategory: string | null;
-  proposedCondition: string | null;
-  proposedImageUrls: string[] | null;
-  createdAt: string;
 };
 
 export type RootStackParamList = {

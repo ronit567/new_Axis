@@ -423,13 +423,9 @@ export const ListingRepository = {
       .eq('seller_id', sellerId)
     if (error) throw asError(error)
   },
-  // 0021: low-risk edits (price/description/is_free/is_trade) go straight
-  // through here regardless of engagement — those fields are never guarded.
-  // A patch that also touches a scam-vector field (title/category/condition/
-  // image_urls) only reaches here when the caller has already confirmed the
-  // listing isn't engaged; guard_engaged_listing_edit (0021) is the real
-  // authority and rejects the write server-side if that turns out to be
-  // stale, surfacing as a thrown 'listing_edit_requires_review' error.
+  // Writes any subset of a listing's own fields, live at once (0062). The limits
+  // on each field are the server's (0058); a refusal arrives as a sentence the
+  // screen can show.
   async updateListing(
     listingId: string,
     sellerId: string,
@@ -465,16 +461,5 @@ export const ListingRepository = {
     }
     const unused = removed.filter(path => !kept.has(path))
     if (unused.length) await StorageRepository.deleteListingImages(unused)
-  },
-  // 0021: UX-only client check — is the caller's listing already engaged
-  // (saved or messaged about by someone else)? Determines whether
-  // EditListingScreen offers a direct save or files a review request. The
-  // guard_engaged_listing_edit trigger, not this call, is the real authority.
-  async isEngaged(listingId: string): Promise<boolean> {
-    const { data, error } = await supabase.rpc('is_listing_engaged', {
-      p_listing_id: listingId,
-    })
-    if (error) throw asError(error)
-    return !!data
   },
 }

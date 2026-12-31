@@ -121,7 +121,7 @@ export default function NotificationsScreen({ navigation }: Props) {
         listingIsFree: item.listingIsFree,
         listingIsTrade: item.listingIsTrade,
       });
-    } else if (item.type === 'listing_saved' && item.listingId) {
+    } else if (item.type !== 'message' && item.listingId) {
       navigation.navigate('ListingDetail', { listingId: item.listingId });
     }
   };

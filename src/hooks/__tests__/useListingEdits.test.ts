@@ -1,8 +1,6 @@
-// photosChanged (0021): the pure order/local-photo/count diff used by
-// EditListingScreen to decide whether the scam-vector fields (which include
-// photos) actually changed. Same minimal-mock style as
-// ListingEditRequestRepository.test.ts — importing the module transitively
-// pulls in ../../lib/supabase, so it's mocked to a no-op stub.
+// photosChanged: the pure order/local-photo/count diff EditListingScreen uses to
+// decide whether the photo set goes into the save. Importing the module pulls in
+// ../../lib/supabase, so it's mocked to a no-op stub.
 
 jest.mock('../../lib/supabase', () => ({
   supabase: {},

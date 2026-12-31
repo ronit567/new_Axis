@@ -6,7 +6,6 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
 import PressableScale from '../PressableScale';
-import LockedHint from './LockedHint';
 
 type Props = {
   editable?: boolean;
@@ -16,9 +15,6 @@ type Props = {
   onCrop?: (index: number) => void;
   onReorder?: (photos: EditablePhoto[]) => void;
   maxPhotos: number;
-  locked?: boolean;
-  onLockedPress?: () => void;
-  allowAdd?: boolean;
   minPhotos?: number;
 };
 
@@ -27,12 +23,12 @@ const GAP = 10;
 
 export default function PhotoPicker({
   editable = true, photos, onAdd, onRemove, onCrop, onReorder, maxPhotos,
-  locked, onLockedPress, allowAdd = true, minPhotos = 0,
+  minPhotos = 0,
 }: Props) {
   const gallery = useRef<ScrollView>(null);
   const reduced = useReducedMotion();
   const [selected, setSelected] = useState<number | null>(null);
-  const canAdd = allowAdd && !locked && photos.length < maxPhotos;
+  const canAdd = photos.length < maxPhotos;
   const canRemove = photos.length > minPhotos;
 
   const addPhoto = () => {
@@ -99,25 +95,24 @@ export default function PhotoPicker({
           </PressableScale>
         )}
         {photos.map((photo, i) => {
-          const active = !locked && selected === i;
+          const active = selected === i;
           const hasActions = canRemove || !!onReorder || !!(onCrop && photo.original);
           return (
             <PressableScale
               key={photo.uri + i}
               style={styles.tile}
-              disabled={!editable || (!locked && !hasActions)}
-              accessibilityRole={locked || hasActions ? 'button' : 'image'}
+              disabled={!editable || !hasActions}
+              accessibilityRole={hasActions ? 'button' : 'image'}
               accessibilityLabel={`Photo ${i + 1} of ${photos.length}${i === 0 ? ', cover' : ''}`}
-              accessibilityHint={locked ? 'Requires review to change' : hasActions ? 'Show photo actions' : undefined}
+              accessibilityHint={hasActions ? 'Show photo actions' : undefined}
               accessibilityState={{ selected: active }}
               onPress={() => {
-                if (locked) return onLockedPress?.();
                 Keyboard.dismiss();
                 setSelected(active ? null : i);
               }}
             >
               <Image source={{ uri: photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-              {hasActions && !locked && (
+              {hasActions && (
                 <View style={styles.more}>
                   <Ionicons name="ellipsis-horizontal" color={COLORS.white} size={16} />
                 </View>
@@ -127,7 +122,7 @@ export default function PhotoPicker({
           );
         })}
       </ScrollView>
-      {editable && selected !== null && !locked && photos[selected] && (
+      {editable && selected !== null && photos[selected] && (
         <View style={styles.actions}>
           <Text style={styles.position} maxFontSizeMultiplier={1.4} accessibilityLiveRegion="polite">
             {selected === 0 ? 'Cover' : `Photo ${selected + 1}`}
@@ -152,12 +147,6 @@ export default function PhotoPicker({
               }} />
           )}
         </View>
-      )}
-      {locked && (
-        <PressableScale style={styles.hint} onPress={onLockedPress} accessibilityRole="button"
-          accessibilityLabel="Photos require review to change">
-          <LockedHint label="Photos require review to change" />
-        </PressableScale>
       )}
     </View>
   );
@@ -204,5 +193,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 4 },
   action: { height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
   position: { flex: 1, fontSize: SIZES.md, fontWeight: '600', color: COLORS.text },
-  hint: { paddingHorizontal: 20 },
 });
