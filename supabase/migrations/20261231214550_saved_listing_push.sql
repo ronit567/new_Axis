@@ -141,16 +141,26 @@ begin
        and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
        and private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
   ),
-  -- Leave in-flight jobs unlocked so the worker can finalize the send while
-  -- another seller edit is committing.
+  -- Serialize against a first claim that can still cancel for opt-out. The
+  -- row lock rechecks eligibility after a concurrent claim finishes. Jobs
+  -- already being sent stay unlocked so the worker can finalize them.
+  unsent as materialized (
+    select o.id, o.status
+      from public.push_outbox o
+      join targets t on o.notification_id = t.notification_id
+                    and o.installation_id = t.installation_id
+                    and o.installation_generation = t.installation_generation
+     where o.attempts = 0 and (o.status = 'queued'
+       or (o.status = 'cancelled' and o.last_error = 'preference_off'))
+     order by o.id
+     for update of o
+  ),
   requeued as (
     update public.push_outbox o
        set status = 'queued', next_attempt_at = now(), expires_at = now() + interval '1 hour',
            last_error = null, updated_at = now()
-      from targets t
-     where o.notification_id = t.notification_id
-       and o.installation_id = t.installation_id and o.installation_generation = t.installation_generation
-       and o.status = 'cancelled' and o.attempts = 0 and o.last_error = 'preference_off'
+      from unsent u
+     where o.id = u.id and u.status = 'cancelled'
     returning 1
   ),
   inserted as (
