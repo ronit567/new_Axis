@@ -12,7 +12,9 @@ The first OTA-capable binary is Axis 1.1. The installed 1.0 binary can keep usin
 
 The Expo fingerprint policy ties each update to the compatible native runtime on its platform. Native dependencies, native config, entitlements, or SDK changes require a new binary before distributing updates for the new runtime. Use OTA for small compatible JS and asset fixes. Updates download at launch without holding up the embedded or cached bundle. Quit and relaunch to pick up a downloaded update. [Expo runtime versions](https://docs.expo.dev/eas-update/runtime-versions/)
 
-### Publisher access
+#The OTA command clears the Metro transform cache and verifies the approved public Supabase URL and key in both exported bundles before invoking EAS. Deployment settings remain separate for preview and production.
+
+## Publisher access
 
 Before enabling OTA for release, the Expo project owner must record the two approved publishers by name and Expo account. The project currently points to `ronitttt`. If it is still personal, coordinate an approved transfer to an Axis organization or conversion so each publisher uses an individual account. Confirm the project ID and native credentials after the change. Give the two publishers the necessary Owner or Release Manager roles, require 2FA, and keep all other accounts at Runner or Viewer on the Axis organization. Expo Developers can publish to unprotected branches. Review personal access tokens, robot accounts, and GitHub-driven workflows for publishing access too. [Expo account roles](https://docs.expo.dev/accounts/account-types/#manage-access)
 

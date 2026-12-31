@@ -309,20 +309,20 @@ export default function App() {
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
       <ListingNavigationProvider>
-        <AuthProvider>
-          <QueryProvider>
-            <SafeAreaProvider>
-              <NotificationBannerProvider>
-                <PushNotificationsBridge />
-                <NavigationContainer ref={navigationRef}>
-                  <ReleaseControlsGate>
+        <SafeAreaProvider>
+          <ReleaseControlsGate>
+            <AuthProvider>
+              <QueryProvider>
+                <NotificationBannerProvider>
+                  <PushNotificationsBridge />
+                  <NavigationContainer ref={navigationRef}>
                     <RootNavigator />
-                  </ReleaseControlsGate>
-                </NavigationContainer>
-              </NotificationBannerProvider>
-            </SafeAreaProvider>
-          </QueryProvider>
-        </AuthProvider>
+                  </NavigationContainer>
+                </NotificationBannerProvider>
+              </QueryProvider>
+            </AuthProvider>
+          </ReleaseControlsGate>
+        </SafeAreaProvider>
       </ListingNavigationProvider>
     </ErrorBoundary>
   );
