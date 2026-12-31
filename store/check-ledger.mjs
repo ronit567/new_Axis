@@ -33,7 +33,7 @@ function validEvidence(date, reference, summary) {
       !/^(?:www\.)?example\.(?:com|net|org)$/.test(url.hostname) &&
       !url.username && !url.password && url.pathname !== '/');
   return validDate && validReference && !placeholder.test(reference) &&
-    !placeholder.test(summary) && !/\bnot (?:tested|verified|checked)\b/i.test(summary) && !emptySummary.test(summary) && /\p{L}.*\s+.*\p{L}/u.test(summary);
+    !placeholder.test(summary) && !/\b(?:await(?:ing|s)?|not(?: yet)? (?:been )?(?:tested|verified|checked)|needs? verification)\b/i.test(summary) && !emptySummary.test(summary) && /\p{L}.*\s+.*\p{L}/u.test(summary);
 }
 
 for (const rawLine of ledger.split(/\r?\n/)) {

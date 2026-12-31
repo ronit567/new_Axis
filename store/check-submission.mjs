@@ -66,8 +66,11 @@ const privacySections = worksheet.split(/^## App Privacy[ \t]*\r?$/m);
 if (privacySections.length !== 2) problems.push('Expected exactly one App Privacy section');
 
 const privacySection = privacySections[1]?.split(/^## /m)[0] ?? '';
-const privacyLines = privacySection.split(/\r?\n/).map((line) => line.trim());
+const privacyLines = privacySection.split(/\r?\n/).map((line) => line.trimEnd());
 const tableStart = privacyLines.findIndex((line) => line.includes('|'));
+if (privacyLines.some((line) => /^\s*(?:```|~~~)/.test(line))) {
+  problems.push('The App Privacy worksheet must be a Markdown table outside code fences');
+}
 const header = '| App Store Connect data type | Manifest suffix | Linked | Tracking | Purpose | Source |';
 if (tableStart === -1 || privacyLines[tableStart] !== header ||
     privacyLines[tableStart + 1] !== '| --- | --- | --- | --- | --- | --- |') {
@@ -76,12 +79,12 @@ if (tableStart === -1 || privacyLines[tableStart] !== header ||
 const table = [];
 let insideTable = true;
 for (const line of privacyLines.slice(tableStart + 2)) {
-  if (!line.startsWith('|')) {
+  if (!line) {
     insideTable = false;
-  } else if (!insideTable) {
-    problems.push(`App Privacy rows must appear in one contiguous table: ${line}`);
-  } else {
+  } else if (insideTable) {
     table.push(line);
+  } else if (line.includes('|')) {
+    problems.push(`App Privacy rows must appear in one contiguous table: ${line}`);
   }
 }
 const declarations = new Map();
