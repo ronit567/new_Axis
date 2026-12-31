@@ -53,6 +53,6 @@ revoke all on function public.enforce_listing_category() from public, anon, auth
 
 drop trigger if exists trg_listings_category on public.listings;
 create trigger trg_listings_category
-  before insert or update of title, description, pickup, category, condition, price, is_free, is_trade, image_urls
+  before insert or update of title, description, pickup, category, condition, price, is_free, is_trade, image_urls, thumb_urls
   on public.listings
   for each row execute function public.enforce_listing_category();

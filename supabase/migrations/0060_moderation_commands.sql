@@ -10,6 +10,7 @@
 --   select mod.lift('<user>', 'your name', 'why');
 --   select mod.resolve('<report>', 'your name', 'resolved', 'what was done');
 --   select * from mod.lookup('name@uwo.ca');
+--   select * from mod.photo_status();
 --
 -- The schema is not exposed by the API and no API role can use it.
 --
@@ -18,8 +19,9 @@
 -- is deleted. A suspension carries an end date and stops applying by itself.
 -- While one applies the person can still read, tidy up, block people and delete
 -- their account, but cannot post, edit, message, react, save, follow, report or upload,
--- and nobody else sees their listings. That is checked on every write rather
--- than read from the access token, so it does not wait for a token to expire.
+-- and nobody else sees their listings. Their phones get no alerts. That is checked
+-- on every write, and again as each alert is sent, rather than read from the
+-- access token, so it does not wait for a token to expire.
 --
 -- REMOVED LISTINGS get a removed_at date rather than a new status: version 1.0
 -- shows any status other than 'sold' as active, and "relist" writes status.
@@ -130,6 +132,32 @@ $$;
 revoke all on function private.is_active_account() from public, anon;
 grant execute on function private.is_active_account() to authenticated;
 
+-- The rule for anything that runs on the server. Not granted to any API role.
+create or replace function private.is_sanctioned(p_user uuid)
+  returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.sanctions
+                  where user_id = p_user and (until is null or until > now()))
+$$;
+
+-- What the person is told, or null when nothing applies.
+create or replace function private.sanction_message(p_user uuid)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+as $$
+  select case kind
+    when 'banned' then 'Your account can no longer be used on Axis. Questions? Email axis.app@outlook.com.'
+    else 'Your account is suspended until '
+      || to_char(until at time zone 'America/Toronto', 'FMMon FMDD, YYYY')
+      || '. Questions? Email axis.app@outlook.com.' end
+    from private.sanctions
+   where user_id = p_user and (until is null or until > now());
+$$;
+revoke all on function private.is_sanctioned(uuid), private.sanction_message(uuid)
+  from public, anon, authenticated, service_role;
+
 -- A trigger rather than a policy, so the person is told why instead of seeing a
 -- row level security error.
 create or replace function private.refuse_sanctioned()
@@ -139,18 +167,10 @@ create or replace function private.refuse_sanctioned()
   set search_path = ''
 as $$
 declare
-  v_kind  text;
-  v_until timestamptz;
+  v_message text := private.sanction_message(auth.uid());
 begin
-  select kind, until into v_kind, v_until
-    from private.sanctions
-   where user_id = auth.uid() and (until is null or until > now());
-
-  if v_kind = 'banned' then
-    raise exception 'Your account can no longer be used on Axis. Questions? Email axis.app@outlook.com.';
-  elsif v_kind = 'suspended' then
-    raise exception 'Your account is suspended until %. Questions? Email axis.app@outlook.com.',
-      to_char(v_until at time zone 'America/Toronto', 'FMMon FMDD, YYYY');
+  if v_message is not null then
+    raise exception '%', v_message;
   end if;
   return null;
 end;
@@ -177,6 +197,50 @@ create trigger trg_message_reactions_sanctioned
   after insert or update of emoji on public.message_reactions
   for each row when (new.emoji is not null)
   execute function private.refuse_sanctioned();
+
+-- Phones (0057). On the tables rather than in the functions, so it covers
+-- registering, confirming and every version of the send queue, including ones
+-- added later. Signing out and detaching a phone stay possible.
+create or replace function private.refuse_sanctioned_phone()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  v_message text := private.sanction_message(new.user_id);
+begin
+  if v_message is not null then
+    raise exception '%', v_message;
+  end if;
+  return new;
+end;
+$$;
+
+-- An alert is checked as it is handed out, so one queued before the decision, or
+-- a phone registered at the same moment, still gets nothing.
+create or replace function private.cancel_sanctioned_push()
+  returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if private.is_sanctioned(new.recipient_id) then
+    new.status := 'cancelled';
+    new.attempts := old.attempts;
+    new.lease_token := null;
+    new.lease_expires_at := null;
+    new.last_error := 'recipient_unavailable';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.refuse_sanctioned_phone(), private.cancel_sanctioned_push()
+  from public, anon, authenticated;
+
+drop trigger if exists axis_sanctioned_phone on public.push_installations;
+create trigger axis_sanctioned_phone
+  before insert or update on public.push_installations
+  for each row when (new.user_id is not null and new.disabled_at is null)
+  execute function private.refuse_sanctioned_phone();
+drop trigger if exists axis_sanctioned_push on public.push_outbox;
+create trigger axis_sanctioned_push
+  before update of status on public.push_outbox
+  for each row when (new.status = 'sending')
+  execute function private.cancel_sanctioned_push();
 
 -- Not views: opening someone's listing is reading it.
 drop trigger if exists trg_listings_sanctioned_update on public.listings;
@@ -258,8 +322,6 @@ as $$
 declare
   v_email    text := lower(coalesce(p_email, ''));
   v_base     text := private.base_email(p_email);
-  v_until    timestamptz;
-  v_cooldown timestamptz;
 begin
   -- Outranks every rule: the App Review accounts get deleted and re-created
   -- between review cycles.
@@ -267,26 +329,18 @@ begin
     return null;
   end if;
 
-  select coalesce(s.until, 'infinity') into v_until
-    from private.sanctions s
-   where s.email_hash = public.hash_signup_email(v_base)
-     and (s.until is null or s.until > now())
-   order by s.until desc nulls first
-   limit 1;
-  if v_until = 'infinity' then
-    return 'This email can''t be used on Axis. Questions? Email axis.app@outlook.com.';
-  elsif v_until is not null then
-    return 'This email can''t be used on Axis until '
-      || to_char(v_until at time zone 'America/Toronto', 'FMMon FMDD, YYYY')
-      || '. Questions? Email axis.app@outlook.com.';
-  end if;
-
-  select max(c.deleted_at) + public.signup_cooldown_window() into v_cooldown
-    from public.deleted_account_cooldowns c
-   where c.email_hash in (public.hash_signup_email(v_email), public.hash_signup_email(v_base));
-  if v_cooldown > now() then
-    return 'This email had an Axis account that was deleted. You can sign up again after '
-      || to_char(v_cooldown, 'FMMon FMDD, YYYY') || '.';
+  -- One answer for all three. Anyone can type someone else's address here, so it
+  -- must not say whether that person was suspended, banned or left.
+  if exists (
+    select 1 from private.sanctions s
+     where s.email_hash = public.hash_signup_email(v_base)
+       and (s.until is null or s.until > now())
+  ) or exists (
+    select 1 from public.deleted_account_cooldowns c
+     where c.email_hash in (public.hash_signup_email(v_email), public.hash_signup_email(v_base))
+       and c.deleted_at + public.signup_cooldown_window() > now()
+  ) then
+    return 'This email can''t be used to join Axis right now. Questions? Email axis.app@outlook.com.';
   end if;
 
   -- Suffix match includes the leading '@', so x@uwo.ca.example.com does not pass.
@@ -357,17 +411,18 @@ create trigger axis_check_email_change
 
 -- Two ways to delete an account: version 1.0 calls delete_own_account() and the
 -- current app calls delete_current_account() (0054). Both record the cooldown for
--- the base address; that is the only change to 0047's and 0054's bodies.
+-- the base address, and both leave the photos to the photo worker. The older one
+-- goes ahead even when that worker is not configured: 1.0 has no way to explain a
+-- refusal, and the photos stay queued.
 create or replace function public.delete_own_account()
   returns void
   language plpgsql
   security definer
-  set search_path = public
+  set search_path = ''
 as $$
 declare
   uid uuid := auth.uid();
   user_email text;
-  prev_allow_delete text;
 begin
   if uid is null then
     raise exception 'delete_own_account: not signed in';
@@ -375,22 +430,10 @@ begin
 
   -- Read the address before the delete removes it. Hashed immediately; the
   -- plaintext never leaves this function.
-  select email into user_email from auth.users where id = uid;
-
-  -- Storage is outside the FK graph — see 0029. storage.protect_delete() — see
-  -- 0047 — rejects this unless the flag is set.
-  prev_allow_delete := current_setting('storage.allow_delete_query', true);
-  perform set_config('storage.allow_delete_query', 'true', true);
-
-  delete from storage.objects
-  where bucket_id in ('listing-images', 'avatars')
-    and (storage.foldername(name))[1] = uid::text;
-
-  perform set_config('storage.allow_delete_query', coalesce(prev_allow_delete, 'false'), true);
+  select email into user_email from auth.users where id = uid for update;
+  if not found then return; end if;
 
   if user_email is not null then
-    -- Opportunistic purge: expired rows are dead weight, and doing this on
-    -- write avoids needing pg_cron for a table that only grows on deletion.
     delete from public.deleted_account_cooldowns
     where deleted_at < now() - public.signup_cooldown_window();
 
@@ -400,9 +443,9 @@ begin
     on conflict (email_hash) do update set deleted_at = excluded.deleted_at;
   end if;
 
-  -- Cascades to listings, whose cleanup_deleted_listing_images() trigger
-  -- deletes from storage.objects again. It sets and restores the flag itself.
+  insert into private.account_photo_cleanup (user_id) values (uid) on conflict do nothing;
   delete from auth.users where id = uid;
+  perform private.request_photo_cleanup();
 end;
 $$;
 
@@ -442,8 +485,23 @@ begin
 end;
 $$;
 
--- Hides the listing from everyone, its seller included, and removes its photos.
--- There is no undo: the seller can post it again.
+-- A listing a moderator removed no longer keeps its photos (0059).
+create or replace function private.photo_in_use(p_bucket text, p_name text)
+  returns boolean language sql stable security definer set search_path = '' as $$
+  select case p_bucket
+    when 'avatars' then exists (
+      select 1 from public.profiles p
+       where p.id = private.as_uuid(split_part(p_name, '/', 1)) and p.avatar_url = p_name)
+    when 'listing-images' then exists (
+      select 1 from public.listings l, unnest(l.image_urls || l.thumb_urls) url
+       where l.id = private.as_uuid(split_part(p_name, '/', 2)) and l.removed_at is null
+         and substring(url from '/listing-images/([^?#]+)') = p_name)
+    else false end
+$$;
+
+-- Hides the listing from everyone, its seller included, and queues its photos for
+-- removal. Until a photo is removed its own address still opens, so the answer
+-- says how many are waiting and why. There is no undo: the seller can post again.
 create or replace function mod.remove_listing(
   p_listing uuid, p_by text, p_note text, p_report uuid default null
 ) returns text
@@ -453,7 +511,8 @@ as $$
 declare
   l        public.listings;
   v_photos integer;
-  v_prev   text := current_setting('storage.allow_delete_query', true);
+  v_held   integer;
+  v_asked  boolean := true;
 begin
   perform mod.assert_report(p_report);
   update public.listings set removed_at = coalesce(removed_at, now())
@@ -462,19 +521,93 @@ begin
     raise exception 'no listing with id %', p_listing;
   end if;
 
-  -- See 0047 for the flag.
-  perform set_config('storage.allow_delete_query', 'true', true);
-  delete from storage.objects o
-   where o.bucket_id = 'listing-images'
-     and o.path_tokens[1] = l.seller_id::text
-     and o.path_tokens[2] = l.id::text;
-  get diagnostics v_photos = row_count;
-  perform set_config('storage.allow_delete_query', coalesce(v_prev, 'false'), true);
+  with photos as (
+    select o.id from storage.objects o
+     where o.bucket_id = 'listing-images'
+       and o.path_tokens[1] = l.seller_id::text
+       and o.path_tokens[2] = l.id::text
+  ), queued as (
+    insert into private.deferred_photo_deletes (object_id) select id from photos on conflict do nothing
+  )
+  select count(*), count(*) filter (where private.photo_is_held(id)) into v_photos, v_held from photos;
+
+  if v_photos > v_held then v_asked := private.request_photo_cleanup(); end if;
+  if v_held > 0 then v_asked := private.request_report_worker() and v_asked; end if;
 
   insert into mod.actions (by_whom, action, user_id, listing_id, report_id, note, details)
   values (p_by, 'remove_listing', l.seller_id, l.id, p_report, p_note,
-          jsonb_build_object('title', l.title, 'category', l.category, 'price', l.price));
-  return format('Removed "%s" and %s photo file(s).', left(l.title, 60), v_photos);
+          jsonb_build_object('title', l.title, 'category', l.category, 'price', l.price,
+                             'photos_queued', v_photos, 'photos_held', v_held));
+  return format('Removed "%s". %s photo file(s) queued for removal', left(l.title, 60), v_photos)
+    || case when v_held > 0 then format(', %s after a report copy is made', v_held) else '' end
+    || case when v_asked then '.'
+            else '. The photo worker is NOT configured, so they are still online. See mod.photo_status().' end;
+end;
+$$;
+
+-- The state of photo work, in one row. Everything should be 0 or true within an
+-- hour of a report, a removal or a deletion.
+create or replace function mod.photo_status()
+  returns table (
+    held_for_copy bigint,        -- originals kept until a report has its copy
+    held_stalled bigint,         -- of those, tried three times or more
+    held_since timestamptz,      -- filing date of the oldest report still waiting
+    to_remove bigint,            -- free to go, not removed yet
+    to_remove_stalled bigint,    -- of those, waiting for more than an hour
+    reports_without_copy bigint, -- open reports whose copy was never saved
+    reports_not_listed bigint,   -- photo list not worked out yet; retried hourly
+    report_worker_ready boolean,
+    photo_worker_ready boolean)
+  language sql
+  stable
+  set search_path = ''
+as $$
+  with held as (
+    select j.object_id, j.attempts, r.created_at
+      from private.pending_report_photos j join public.reports r on r.id = j.report_id
+  ), going as (
+    select o.id, coalesce(d.queued_at, q.queued_at) as queued_at
+      from public.pending_account_photos p
+      join storage.objects o on o.bucket_id = p.bucket_id and o.name = p.name
+      left join private.deferred_photo_deletes d on d.object_id = o.id
+      left join private.account_photo_cleanup q on q.user_id::text = o.path_tokens[1]
+  ), ready as (
+    select array_agg(name) as names from vault.decrypted_secrets where nullif(decrypted_secret, '') is not null
+  )
+  select (select count(distinct object_id) from held),
+         (select count(distinct object_id) from held where attempts >= 3),
+         (select min(created_at) from held),
+         (select count(*) from going),
+         (select count(*) from going where queued_at < now() - interval '1 hour'),
+         (select count(*) from public.reports r where r.status in ('open', 'reviewing')
+             and not exists (select 1 from private.report_evidence e where e.report_id = r.id)),
+         (select count(*) from private.report_evidence where photos_listed_at is null),
+         coalesce(ready.names @> array['report_alert_url', 'report_alert_secret'], false),
+         coalesce(ready.names @> array['photo_cleanup_url', 'photo_cleanup_secret'], false)
+    from ready
+$$;
+
+-- For a copy that keeps failing: give up on it so that the original can go. The
+-- report then shows 'photos unavailable'. The copies already made stay.
+create or replace function mod.skip_photo_copies(p_report uuid, p_by text, p_note text)
+  returns text
+  language plpgsql
+  set search_path = ''
+as $$
+declare
+  v_skipped integer;
+begin
+  perform mod.assert_report(p_report);
+  delete from private.report_photos j using private.pending_report_photos p
+   where p.report_id = p_report and j.report_id = p.report_id and j.object_id = p.object_id;
+  get diagnostics v_skipped = row_count;
+  if v_skipped = 0 then
+    raise exception 'no photo copies are waiting for report %', p_report;
+  end if;
+  insert into mod.actions (by_whom, action, report_id, note, details)
+  values (p_by, 'skip_photo_copies', p_report, p_note, jsonb_build_object('photos', v_skipped));
+  perform private.request_photo_cleanup();
+  return format('Gave up on %s photo copy(ies).', v_skipped);
 end;
 $$;
 

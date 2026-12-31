@@ -61,7 +61,7 @@ export async function resolveListingPhotos(
       // A lost response may mean the listing or review request already
       // references these photos. Roll back only a definite database rejection.
       const code = (error as { code?: string } | null)?.code
-      if (uploaded.paths.length && code && /^(23...|42501|P0001)$/.test(code)) {
+      if (uploaded.paths.length && code && /^(23...|42501|P000[12])$/.test(code)) {
         await StorageRepository.deleteListingImages(uploaded.paths)
       }
     },

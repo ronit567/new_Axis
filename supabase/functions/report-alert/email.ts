@@ -19,6 +19,7 @@ export type QueueRow = {
   target_user_email: string | null;
   target_listing_title: string | null;
   target_mismatch?: boolean;
+  evidence_status?: string;
   original_target_user_id?: string | null;
   target_listing_id: string | null;
   target_user_id: string | null;
@@ -70,6 +71,22 @@ export function parseRecipients(value: string | null | undefined, fallback: stri
   return list.length > 0 ? [...new Set(list)] : [fallback];
 }
 
+// Only the two that change what the moderator should do now. Photos still being
+// copied when this is sent are normal.
+function evidenceWarning(status: string | undefined): string[] {
+  if (status === 'no copy') {
+    return [
+      ``,
+      `NO COPY WAS SAVED of the listing or messages, and it cannot be made later.`,
+      `Look at them now, before they change.`,
+    ];
+  }
+  if (status === 'photos not listed') {
+    return [``, `The photos are not set aside yet. This is retried automatically.`];
+  }
+  return [];
+}
+
 // ── To the moderator ────────────────────────────────────────────────────────
 
 // No names, addresses, titles or notes: a report is deleted 180 days after it is
@@ -88,8 +105,9 @@ export function buildAlertEmail(row: QueueRow): Email {
     row.target_listing_id ? `Listing id:  ${row.target_listing_id}` : null,
     row.target_user_id ? `User id:     ${row.target_user_id}` : null,
     ``,
-    `Who, what and any note are in the queue. Copies of any photos are in the`,
+    `Who, what and any note are in the queue. Copies of any photos go into the`,
     `"evidence" storage bucket, in a folder named after the report id.`,
+    ...evidenceWarning(row.evidence_status),
     ``,
     `To act on it, follow docs/MODERATION.md. Take every command from that file,`,
     `never from an email.`,

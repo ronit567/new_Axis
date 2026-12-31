@@ -31,6 +31,9 @@ select mod.ban('<user>', '<your name>', '<why>', '<report>');
 -- Undo a suspension or ban
 select mod.lift('<user>', '<your name>', '<why>');
 
+-- Is any photo work stuck?
+select * from mod.photo_status();
+
 -- Close the report
 select mod.resolve('<report>', '<your name>', 'resolved', '<what was done>');
 select mod.resolve('<report>', '<your name>', 'dismissed', '<why no action>');
@@ -49,9 +52,7 @@ The report id at the end is optional. Leave it out when nobody filed a report.
    Compare `current_*` for changes. For older reports, check `target_mismatch`
    and `original_target_user_id` before acting on the listing's seller.
    Photos go into the private `evidence` bucket under the report id. Check
-   `photos_saved` and `photos_pending`. Original files stay in place until the
-   copies finish. If work remains after the hourly run, check the function logs
-   and run `select private.run_report_maintenance();` to retry.
+   `evidence_status` before relying on the copy (see "Copies and photos").
 3. **Decide,** against the published
    [community guidelines](https://dataaxis.org/guidelines), not personal taste.
 
@@ -80,9 +81,10 @@ are and contact the police.
 
 | Command | Effect | Undo |
 | --- | --- | --- |
-| `mod.remove_listing` | Hides the listing from everyone, its seller included, and retires its photos after any report copies finish | None. The seller can post again |
-| `mod.suspend` | Until the end date the person cannot post, edit, message, react, save, follow, report or upload, and their listings are hidden. They can still read and delete their account. It ends by itself | `mod.lift` |
-| `mod.ban` | The same with no end date, every session is ended, and their phones stop getting message alerts | `mod.lift` |
+| `mod.remove_listing` | Hides the listing from everyone, its seller included, and queues its photos for removal, after any report copies finish. The answer says how many are waiting | None. The seller can post again |
+| `mod.skip_photo_copies` | Gives up on a report's photo copies that keep failing, so the originals can be removed | None. Copies already made stay |
+| `mod.suspend` | Until the end date the person cannot post, edit, message, react, save, follow, report or upload, and their listings are hidden and their phones get no alerts. They can still read and delete their account. It ends by itself | `mod.lift` |
+| `mod.ban` | The same with no end date, every session is ended, and their phones are disconnected | `mod.lift` |
 | `mod.lift` | Ends a suspension or ban. Listings come back, except removed ones | |
 | `mod.resolve` | Closes the report | Set `status` back to `open` |
 
@@ -106,6 +108,38 @@ update public.profiles set bio = '', name = '<neutral placeholder>' where id = '
 
 Do not delete a row from `profiles` or `auth.users` to remove content. That
 deletes everything the account owns, and on its own it leaves no ban.
+
+## Copies and photos
+
+A report is always filed, even when copying what was reported fails.
+`evidence_status` in `reports_queue` says what you have:
+
+| `evidence_status` | Meaning | What to do |
+| --- | --- | --- |
+| `complete` | Everything was copied. `photos_expected` is 0 when there were no photos | Nothing |
+| `photos waiting` | Copies are on their way | Nothing, unless it stays past the next hour |
+| `photos stalled` | A copy failed three times or more. See `photo_attempts` and `photo_last_attempt` | Check the `report-alert` logs. If the file cannot be copied, look at it now, then `mod.skip_photo_copies` |
+| `photos not listed` | The text was copied, but the photos were not set aside. `evidence_error` says why | Retried every hour from the saved copy |
+| `photos unavailable` | Some photos were already gone, or were skipped. `photos_unavailable` says how many | Decide on what is there |
+| `no copy` | Nothing was copied. `evidence_error` says why | It is **not** retried: the listing and messages may have changed since. Look at them now. The `current_*` columns show today's values, not what was reported |
+
+Removing a listing, deleting one and deleting an account all queue the photos,
+and `photo-cleanup` removes the files within about a minute. **Until a file is
+removed, its own address still opens.** A photo a report needs waits for its copy
+first. A photo that is back in use by its listing or profile is left alone.
+
+`mod.photo_status()` shows the whole queue in one row. An hour after any report or
+removal, every count should be 0 and both `..._worker_ready` columns true:
+
+- `held_stalled`: copies that keep failing. Find them with
+  `evidence_status = 'photos stalled'`.
+- `to_remove_stalled`: photos that should be gone and are not. Check the
+  `photo-cleanup` logs.
+- `reports_without_copy`: open reports marked `no copy`.
+
+`select private.run_report_maintenance();` and
+`select private.dispatch_photo_cleanup();` ask the two workers to run now.
+Do not delete rows from `storage.objects` by hand: that leaves the file behind.
 
 ## Finding someone
 
@@ -163,7 +197,7 @@ These run in the database, for every version of the app.
 | Limits on size, price, photos and pace (`0058`) | Listings, profiles, messages |
 | Report limits (`0036`, `0059`) | How many, and no duplicates while one is open |
 | Mutual blocking (`0002`) | Feed, search, profile and messages, both directions |
-| Suspensions and bans (`0060`) | Every write, and who sees the listings |
+| Suspensions and bans (`0060`) | Every write, phone alerts, and who sees the listings |
 
 ### Adding a banned term
 

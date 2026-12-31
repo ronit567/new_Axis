@@ -95,6 +95,7 @@ select pg_temp.assert(
   'only the removal may be stored');
 
 -- ── Scenario 4: a ban disconnects that person's phones and nobody else's.
+select mod.lift(pg_temp.uid(1), 'Tester', 'test');
 insert into public.push_installations (expo_push_token, user_id, capability_hash, confirmed_at, platform) values
   ('ExponentPushToken[inter-one]', pg_temp.uid(1), 'x', now(), 'ios'),
   ('ExponentPushToken[inter-two]', pg_temp.uid(2), 'x', now(), 'ios');
@@ -103,9 +104,58 @@ select pg_temp.assert(
   (select user_id is null and disabled_reason = 'revoked' from public.push_installations where expo_push_token = 'ExponentPushToken[inter-one]')
   and (select user_id = pg_temp.uid(2) and disabled_at is null from public.push_installations where expo_push_token = 'ExponentPushToken[inter-two]'),
   'a ban must detach only the banned person''s phones');
-select mod.lift(pg_temp.uid(1), 'Tester', 'test');
 
--- ── Scenario 5: deleting an account while its photos are being copied.
+-- ── Scenario 5: a session that is still open cannot bring a phone back, and an
+--    alert that is already queued is not handed out. A lift ends both.
+create function pg_temp.register(token text) returns text
+  language sql as $$ select pg_temp.attempt(format('select * from public.register_push_installation(%L, ''ios'')', token)) $$;
+create function pg_temp.told(kind text) returns boolean
+  language plpgsql as $$
+begin
+  return pg_temp.register('ExponentPushToken[inter-one]') like kind and pg_temp.register('ExponentPushToken[inter-new]') like kind;
+end;
+$$;
+select pg_temp.act_as(1);
+select pg_temp.assert(pg_temp.told('P0001 Your account can no longer be used%'), 'a banned person must not register a phone');
+reset role;
+select mod.lift(pg_temp.uid(1), 'Tester', 'test');
+select pg_temp.act_as(1);
+create temp table phone as select * from public.register_push_installation('ExponentPushToken[inter-one]', 'ios');
+reset role;
+insert into private.sanctions (user_id, email_hash, kind) values (pg_temp.uid(1), 'x', 'banned');
+select pg_temp.act_as(1);
+select pg_temp.assert((select pg_temp.attempt(format('select public.confirm_push_installation(%L, %s, %L)',
+    installation_id, installation_generation, capability)) like 'P0001 Your account can no longer be used%' from phone),
+  'nor confirm one registered just before the ban');
+reset role;
+delete from private.sanctions where user_id = pg_temp.uid(1);
+select pg_temp.act_as(1);
+select pg_temp.assert((select public.confirm_push_installation(installation_id, installation_generation, capability) from phone),
+  'a phone must be confirmable again once nothing applies');
+reset role;
+
+select pg_temp.act_as(2);
+insert into public.messages (id, listing_id, sender_id, receiver_id, body)
+values (pg_temp.uid(22), pg_temp.uid(10), pg_temp.uid(2), pg_temp.uid(1), 'One'),
+       (pg_temp.uid(23), pg_temp.uid(10), pg_temp.uid(2), pg_temp.uid(1), 'Two');
+reset role;
+select pg_temp.assert((select count(*) = 2 from public.push_outbox where recipient_id = pg_temp.uid(1) and status = 'queued'), 'both alerts must be queued');
+update public.push_outbox set next_attempt_at = now() + interval '1 minute' where message_id = pg_temp.uid(23);
+select mod.suspend(pg_temp.uid(1), 7, 'Tester', 'test');
+select pg_temp.assert((select count(*) = 0 from public.push_claim_send_batch()), 'no alert may be handed out during a suspension');
+select pg_temp.assert(
+  (select status = 'cancelled' and last_error = 'recipient_unavailable' and attempts = 0 and lease_token is null
+     from public.push_outbox where message_id = pg_temp.uid(22)), 'the alert must be cancelled, with a reason');
+select mod.lift(pg_temp.uid(1), 'Tester', 'test');
+update public.push_outbox set next_attempt_at = now() where message_id = pg_temp.uid(23);
+select pg_temp.assert((select array_agg(message_id) = array[pg_temp.uid(23)] from public.push_claim_send_batch()),
+  'after a lift the next alert must go out');
+select pg_temp.assert(not exists (
+    select 1 from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['is_sanctioned', 'sanction_message']) f
+     where has_function_privilege(r, 'private.' || f || '(uuid)', 'EXECUTE')),
+  'no API role may ask whether someone is suspended');
+
+-- ── Scenario 6: deleting an account while its photos are being copied.
 delete from vault.secrets where name in ('photo_cleanup_url', 'photo_cleanup_secret');
 select vault.create_secret('https://example.invalid/cleanup', 'photo_cleanup_url');
 select vault.create_secret('test-fixture', 'photo_cleanup_secret');
@@ -116,7 +166,7 @@ select pg_temp.assert(not exists (select 1 from auth.users where id = pg_temp.ui
 select pg_temp.assert(exists (
     select 1 from public.deleted_account_cooldowns where email_hash = public.hash_signup_email('inter1@uwo.ca')),
   'the current app''s deletion must record the address without its "+" part');
-select pg_temp.assert(private.email_refusal('inter1@uwo.ca') like 'This email had an Axis account%',
+select pg_temp.assert(private.email_refusal('inter1@uwo.ca') like 'This email can''t be used%',
   'the cooldown must hold for the plain address');
 
 create function pg_temp.queued() returns text[]

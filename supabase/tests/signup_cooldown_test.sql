@@ -43,8 +43,8 @@ select pg_temp.assert(
   (pg_temp.hook('recent@uwo.ca') -> 'error' ->> 'http_code') = '403',
   'the cooldown rejection must carry http_code 403');
 select pg_temp.assert(
-  (pg_temp.hook('recent@uwo.ca') -> 'error' ->> 'message') like '%deleted%',
-  'the cooldown message must explain why, not reuse the domain message');
+  (pg_temp.hook('recent@uwo.ca') -> 'error' ->> 'message') like 'This email can''t be used to join Axis right now.%axis.app@outlook.com.',
+  'the message must not reveal that an account was deleted, and must say who to ask');
 
 -- ── Case-insensitivity: the hash is over the lowercased address ─────────────
 select pg_temp.assert(

@@ -68,6 +68,10 @@ insert into public.notifications (id, user_id, type) values
 insert into public.blocks (blocker_id, blocked_id) values
   ('66666666-6666-6666-6666-666666666666', '77777777-7777-7777-7777-777777777777');
 
+-- What the photo worker would be given.
+create function pg_temp.offered(folder text) returns bigint
+  language sql as $$ select count(*) from public.pending_account_photos where name like folder || '/%' $$;
+
 create function pg_temp.assert(cond boolean, msg text) returns void
   language plpgsql as $$
 begin
@@ -215,11 +219,10 @@ reset role;
 -- Back to the privileged role to inspect everything, including auth.users
 -- (authenticated has no direct select on it either way).
 
--- 0047 sets storage.allow_delete_query only around its own deletes. If it
--- leaked, every later statement in the transaction could bypass the guard.
+-- Nothing here needs storage.allow_delete_query any more. If it were left on, every later statement in the transaction could bypass the guard.
 select pg_temp.assert(
   coalesce(current_setting('storage.allow_delete_query', true), 'false') <> 'true',
-  'delete_own_account() must restore storage.allow_delete_query when it is done');
+  'delete_own_account() must leave storage.allow_delete_query off');
 
 select pg_temp.assert(
   not exists (select 1 from auth.users where id = '66666666-6666-6666-6666-666666666666'),
@@ -249,18 +252,13 @@ select pg_temp.assert(
         or blocked_id = '66666666-6666-6666-6666-666666666666'),
   'blocks involving the deleted account (either direction) must be gone');
 
-select pg_temp.assert(
-  not exists (
-    select 1 from storage.objects
-     where bucket_id = 'listing-images'
-       and (storage.foldername(name))[1] = '66666666-6666-6666-6666-666666666666'),
-  'listing images uploaded by the deleted account must be gone (no FK reaches storage)');
-select pg_temp.assert(
-  not exists (
-    select 1 from storage.objects
-     where bucket_id = 'avatars'
-       and (storage.foldername(name))[1] = '66666666-6666-6666-6666-666666666666'),
-  'the deleted account''s avatar must be gone — it stayed publicly fetchable before 0029');
+-- No FK reaches storage, and deleting the rows in SQL would leave the files, so
+-- both photos go to the worker (0060). It is not configured here: the deletion
+-- has to go through anyway, with the photos still queued.
+select pg_temp.assert(pg_temp.offered('66666666-6666-6666-6666-666666666666') = 2,
+  'the deleted account''s listing photo and avatar must both be queued for removal');
+select pg_temp.assert(pg_temp.offered('77777777-7777-7777-7777-777777777777') = 0,
+  'an unrelated user''s photos must not be queued');
 
 -- ── SURVIVOR's own, unrelated rows must be completely untouched.
 select pg_temp.assert(
@@ -297,8 +295,8 @@ select set_config('request.jwt.claims',
 select public.delete_own_account();
 reset role;
 
--- ── Scenario 4: deleting a single listing (0030's trigger, fixed in 0047)
---    removes that listing's images and leaves the guard armed afterwards.
+-- ── Scenario 4: deleting a single listing queues that listing's images (0059)
+--    and leaves the guard armed.
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', true);
@@ -309,11 +307,11 @@ select pg_temp.assert(
   not exists (select 1 from public.listings where id = '77777777-1111-1111-1111-111111111111'),
   'a seller must be able to delete their own listing');
 select pg_temp.assert(
-  not exists (select 1 from storage.objects where id = 'aaaaaaaa-0000-0000-0000-000000000003'),
-  'deleting a listing must remove its images');
+  pg_temp.offered('77777777-7777-7777-7777-777777777777/77777777-1111-1111-1111-111111111111') = 1,
+  'deleting a listing must queue its images for removal');
 select pg_temp.assert(
   coalesce(current_setting('storage.allow_delete_query', true), 'false') <> 'true',
-  'cleanup_deleted_listing_images() must restore storage.allow_delete_query when it is done');
+  'cleanup_deleted_listing_images() must leave storage.allow_delete_query off');
 
 select 'ALL ACCOUNT-DELETION TESTS PASSED' as result;
 

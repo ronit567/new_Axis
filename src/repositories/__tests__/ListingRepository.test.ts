@@ -1002,7 +1002,7 @@ describe('ListingRepository.incrementViews', () => {
 
 describe('ListingRepository.markSold', () => {
   it('updates status to sold scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1028,7 +1028,7 @@ describe('ListingRepository.markSold', () => {
 
 describe('ListingRepository.relist', () => {
   it('updates status to active scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1054,7 +1054,7 @@ describe('ListingRepository.relist', () => {
 
 describe('ListingRepository.updateListing', () => {
   it('updates the given patch scoped to the owner', async () => {
-    const listingsBuilder = makeQueryBuilder({ data: null, error: null });
+    const listingsBuilder = makeQueryBuilder({ data: [{ id: 'l1', image_urls: [], thumb_urls: [] }], error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'listings') return listingsBuilder;
       throw new Error(`Unexpected table: ${table}`);
@@ -1091,6 +1091,19 @@ describe('ListingRepository.updateListing', () => {
   });
 });
 
+describe('an update that matches no listing', () => {
+  const missing = { message: 'This listing is no longer available.', code: 'P0002' };
+  it.each([
+    ['a text edit', () => ListingRepository.updateListing('l1', seller.id, { price: 5 })],
+    ['a photo edit', () => ListingRepository.updateListing('l1', seller.id, { image_urls: [], thumb_urls: [] }, [])],
+    ['mark sold', () => ListingRepository.markSold('l1', seller.id)],
+    ['relist', () => ListingRepository.relist('l1', seller.id)],
+  ])('is reported for %s', async (_name, save) => {
+    mockFrom.mockReturnValue(makeQueryBuilder({ data: [], error: null }));
+    await expect(save()).rejects.toMatchObject(missing);
+  });
+});
+
 describe('ListingRepository.deleteListing', () => {
   it('hard-deletes scoped to the owner', async () => {
     const listingsBuilder = makeQueryBuilder({ data: null, error: null });
@@ -1121,7 +1134,7 @@ it('cleans up only removed photos after the saved row confirms the edit', async 
   const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
   const kept = base + '1.jpg';
   const updated = makeQueryBuilder({
-    data: { image_urls: [kept], thumb_urls: [kept] }, error: null,
+    data: [{ image_urls: [kept], thumb_urls: [kept] }], error: null,
   });
   const requests = makeQueryBuilder({ data: [], error: null });
   mockFrom.mockImplementation(table => table === 'listing_edit_requests' ? requests : updated);
@@ -1140,7 +1153,7 @@ it('keeps originals and thumbnails referenced by pending edits', async () => {
   const base = 'https://cdn.test/storage/v1/object/public/listing-images/seller-1/l1/';
   const photos = [base + 'old.jpg', base + 'old_thumb.jpg', base + 'unused.jpg'];
   const patch = { image_urls: [base + 'new.jpg'], thumb_urls: [] };
-  const updated = makeQueryBuilder({ data: patch, error: null });
+  const updated = makeQueryBuilder({ data: [patch], error: null });
   const requests = makeQueryBuilder({ data: [{
     proposed_image_urls: [photos[0]], proposed_thumb_urls: [photos[1]],
   }], error: null });

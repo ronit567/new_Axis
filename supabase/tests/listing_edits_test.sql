@@ -68,6 +68,10 @@ create function pg_temp.told() returns text
      and listing_id = '58aaaaaa-0000-4000-8000-000000000001'
 $$;
 
+insert into storage.objects (bucket_id, name)
+select 'listing-images', pg_temp.uid(1) || '/58aaaaaa-0000-4000-8000-000000000001/' || f
+  from unnest(array['0.jpg', '0_thumb.jpg']) f;
+
 -- ── Scenario 1: with nobody interested, an edit is just an edit.
 select pg_temp.act_as(pg_temp.uid(1));
 select pg_temp.assert(pg_temp.edit($q$title = 'Old desk', price = 45$q$) = 'ok', 'a seller must be able to edit');
@@ -123,6 +127,19 @@ reset role;
 select pg_temp.assert(pg_temp.told() = '2:price+description+pickup 3:title+photos+category+condition+price+pickup',
   'an edit after a block must not reach the person across it: ' || pg_temp.told());
 delete from public.blocks where blocker_id = pg_temp.uid(3);
+
+-- The grid shows the small version, so changing only that is a photo change too.
+delete from public.notifications where type = 'listing_edited';
+alter table public.listings disable trigger trg_note_listing_edit;
+update public.listings set edited_at = null where id = '58aaaaaa-0000-4000-8000-000000000001';
+alter table public.listings enable trigger trg_note_listing_edit;
+select pg_temp.act_as(pg_temp.uid(1));
+select pg_temp.assert(pg_temp.edit($q$thumb_urls = array[
+    'http://127.0.0.1:54321/storage/v1/object/public/listing-images/58000000-0000-4000-8000-000000000001/58aaaaaa-0000-4000-8000-000000000001/0_thumb.jpg']$q$) = 'ok',
+  'a small photo must be editable');
+reset role;
+select pg_temp.assert(pg_temp.edited() and pg_temp.told() = '2:photos 3:photos',
+  'changing only the small photo must be marked and announced: ' || pg_temp.told());
 
 -- ── Scenario 4: nothing is announced for a listing that is not for sale.
 delete from public.notifications where type = 'listing_edited';

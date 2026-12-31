@@ -59,13 +59,15 @@ select '00000000-0000-0000-0000-000000000000', pg_temp.uid(n), 'authenticated', 
 from generate_series(1, 3) n;
 insert into public.profiles (id, name)
 select pg_temp.uid(n), 'Person ' || n from generate_series(1, 3) n;
-insert into public.listings (id, seller_id, title) values
-  ('56aaaaaa-0000-4000-8000-000000000001', pg_temp.uid(1), 'Kept'),
-  ('56aaaaaa-0000-4000-8000-000000000002', pg_temp.uid(1), 'Removed'),
-  ('56aaaaaa-0000-4000-8000-000000000003', pg_temp.uid(2), 'Buyer''s own');
+insert into public.listings (id, seller_id, title, image_urls) values
+  ('56aaaaaa-0000-4000-8000-000000000001', pg_temp.uid(1), 'Kept', '{}'),
+  ('56aaaaaa-0000-4000-8000-000000000002', pg_temp.uid(1), 'Removed', array[
+    'http://127.0.0.1:54321/storage/v1/object/public/listing-images/56000000-0000-4000-8000-000000000001/56aaaaaa-0000-4000-8000-000000000002/0.jpg']),
+  ('56aaaaaa-0000-4000-8000-000000000003', pg_temp.uid(2), 'Buyer''s own', '{}');
 insert into storage.objects (bucket_id, name) values
   ('listing-images', '56000000-0000-4000-8000-000000000001/56aaaaaa-0000-4000-8000-000000000001/0.jpg'),
-  ('listing-images', '56000000-0000-4000-8000-000000000001/56aaaaaa-0000-4000-8000-000000000002/0.jpg');
+  ('listing-images', '56000000-0000-4000-8000-000000000001/56aaaaaa-0000-4000-8000-000000000002/0.jpg'),
+  ('listing-images', '56000000-0000-4000-8000-000000000001/56aaaaaa-0000-4000-8000-000000000002/1.jpg');
 insert into public.reports (id, reporter_id, target_type, target_user_id, target_listing_id, reason) values
   ('56bbbbbb-0000-4000-8000-000000000001', pg_temp.uid(2), 'listing', pg_temp.uid(1), '56aaaaaa-0000-4000-8000-000000000002', 'scam');
 insert into public.reports (id, reporter_id, target_type, target_user_id, reason) values
@@ -89,11 +91,37 @@ select pg_temp.assert(not exists (
   'no API role may read sanctions');
 
 -- ── Scenario 2: removing a listing.
-select mod.remove_listing('56aaaaaa-0000-4000-8000-000000000002', 'Tester', 'scam', '56bbbbbb-0000-4000-8000-000000000001');
+--    Its photos go to the worker, once the report has its copy. The removed
+--    listing still names its photo, and that must not keep it.
+create function pg_temp.offered() returns text[]
+  language sql as $$ select array_agg(split_part(name, '/', 2) || '/' || split_part(name, '/', 3) order by name) from public.pending_account_photos $$;
+delete from vault.secrets where name in ('photo_cleanup_url', 'photo_cleanup_secret', 'report_alert_url', 'report_alert_secret');
+create temp table answer as
+  select mod.remove_listing('56aaaaaa-0000-4000-8000-000000000002', 'Tester', 'scam', '56bbbbbb-0000-4000-8000-000000000001') as said;
 select pg_temp.assert(
-  not exists (select 1 from storage.objects where name like '%/56aaaaaa-0000-4000-8000-000000000002/%')
-  and exists (select 1 from storage.objects where name like '%/56aaaaaa-0000-4000-8000-000000000001/%'),
-  'only the removed listing''s photos may go');
+  (select said like 'Removed "Removed". 2 photo file(s) queued for removal, 1 after a report copy is made.%NOT configured%' from answer),
+  'the moderator must be told what is still waiting, and that no worker is set up: ' || (select said from answer));
+select pg_temp.assert(pg_temp.offered() = array['56aaaaaa-0000-4000-8000-000000000002/1.jpg'],
+  'only the removed listing''s photo that no report needs may be offered yet');
+select pg_temp.assert(
+  (select held_for_copy = 1 and held_stalled = 0 and held_since is not null and to_remove = 1 and to_remove_stalled = 0
+          and reports_without_copy = 0 and reports_not_listed = 0 and not report_worker_ready and not photo_worker_ready
+     from mod.photo_status()), 'the status must count held and removable photos apart');
+select public.next_report_photos('56bbbbbb-0000-4000-8000-000000000001') from generate_series(1, 3);
+update private.deferred_photo_deletes set queued_at = now() - interval '2 hours';
+select pg_temp.assert(
+  (select evidence_status = 'photos stalled' and photos_expected = 1 and photos_pending = 1 and photos_stalled = 1 and photo_attempts = 3
+          and photo_last_attempt is not null and photos_unavailable = 0
+     from public.reports_queue where id = '56bbbbbb-0000-4000-8000-000000000001')
+  and (select held_stalled = 1 and to_remove_stalled = 1 from mod.photo_status()),
+  'a copy tried three times and a removal an hour old must show as stalled');
+select mod.skip_photo_copies('56bbbbbb-0000-4000-8000-000000000001', 'Photos', 'file is damaged');
+select pg_temp.assert(cardinality(pg_temp.offered()) = 2
+  and (select evidence_status = 'photos unavailable' and photos_unavailable = 1 and photos_pending = 0
+         from public.reports_queue where id = '56bbbbbb-0000-4000-8000-000000000001'),
+  'giving up on a copy must free the original and stay visible on the report');
+select pg_temp.assert(pg_temp.attempt($q$select mod.skip_photo_copies('56bbbbbb-0000-4000-8000-000000000001', 'Photos', 'again')$q$) like 'P0001%',
+  'there must be nothing left to give up on');
 select pg_temp.act_as_guest();
 select pg_temp.assert(pg_temp.sees('56aaaaaa-0000-4000-8000-000000000001') and not pg_temp.sees('56aaaaaa-0000-4000-8000-000000000002'),
   'a guest must not see a removed listing');
@@ -217,7 +245,9 @@ values ('00000000-0000-0000-0000-000000000000', pg_temp.uid(4), 'authenticated',
 select pg_temp.act_as(pg_temp.uid(4));
 select public.delete_own_account();
 reset role;
-select pg_temp.assert(pg_temp.hook('mod4@uwo.ca') like '%was deleted%', 'the cooldown must compare addresses without the "+" part');
+select pg_temp.assert(pg_temp.hook('mod4@uwo.ca') like 'This email can''t be used%', 'the cooldown must compare addresses without the "+" part');
+select pg_temp.assert(pg_temp.hook('mod4@uwo.ca') = pg_temp.hook('mod3@uwo.ca'),
+  'a deleted account and a banned one must get the same answer');
 
 -- ── Scenario 7: changing an account's address follows the same rules.
 create function pg_temp.change(col text, email text) returns text

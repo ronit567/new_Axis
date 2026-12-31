@@ -149,6 +149,14 @@ select pg_temp.assert(
     'listing-images:55000000-0000-4000-8000-000000000001/55aaaaaa-0000-4000-8000-000000000001/1.jpg'],
   'the listing''s photos and the seller''s profile photo must be named');
 
+select pg_temp.assert(
+  (select evidence_status = 'photos unavailable' and photos_expected = 3 and photos_unavailable = 3 and photos_pending = 0 and evidence_error is null
+     from public.reports_queue where reason = 'prohibited_item'),
+  'photos that were not in storage must show as unavailable, not as waiting');
+select pg_temp.assert(
+  (select evidence_status = 'complete' and photos_expected = 0 from public.reports_queue where reason = 'scam'),
+  'a report about someone without photos must be complete with none expected');
+
 -- ── Scenario 7: the report survives the listing and both accounts.
 select pg_temp.act_as(pg_temp.uid(1));
 delete from public.listings where id = '55aaaaaa-0000-4000-8000-000000000001';
@@ -224,7 +232,34 @@ reset role;
 alter table private.report_evidence add constraint force_failure check (false) not valid;
 select pg_temp.act_as(pg_temp.uid(3));
 select pg_temp.assert(pg_temp.report('user', 4, null, 'threat', null, 3) = 'ok', 'a report must be kept when its copy fails');
+select pg_temp.assert(pg_temp.attempt('select capture_error from public.reports') like '42501%', 'a reporter must not see why');
 reset role;
+alter table private.report_evidence drop constraint force_failure;
+select private.run_report_maintenance();
+select pg_temp.assert(
+  (select evidence_status = 'no copy' and evidence_error like '23514 %' and photos_expected is null and photos_pending = 0
+     from public.reports_queue where reporter_id = pg_temp.uid(3) and reason = 'threat'),
+  'a missing copy must be named as missing, with the reason, and never filled in later');
+
+-- ── Scenario 11: the copy is made but its photos cannot be set aside. That is not
+--    the same as having no photos, and the next run finishes it.
+insert into storage.objects (bucket_id, name) values ('avatars', pg_temp.uid(3) || '/1735500000000.jpg');
+update public.profiles set avatar_url = id || '/1735500000000.jpg' where id = pg_temp.uid(3);
+alter table private.report_photos add constraint force_failure check (false) not valid;
+select pg_temp.act_as(pg_temp.uid(4));
+select pg_temp.assert(pg_temp.report('user', 3, null, 'threat', null, 4) = 'ok', 'a report must be kept when its photos cannot be listed');
+reset role;
+create function pg_temp.state() returns text
+  language sql as $$
+  select concat_ws('|', evidence_status, photos_expected, photos_pending, left(evidence_error, 5))
+    from public.reports_queue where reporter_id = pg_temp.uid(4) and reason = 'threat'
+$$;
+select pg_temp.assert(pg_temp.state() = 'photos not listed|0|23514', 'the failure must show: ' || pg_temp.state());
+select private.run_report_maintenance();
+select pg_temp.assert(pg_temp.state() = 'photos not listed|0|23514', 'a second failure must not stop the run: ' || pg_temp.state());
+alter table private.report_photos drop constraint force_failure;
+select private.run_report_maintenance();
+select pg_temp.assert(pg_temp.state() = 'photos waiting|1|1', 'the next run must list the photo: ' || pg_temp.state());
 
 select 'ALL DURABLE REPORTS TESTS PASSED' as result;
 

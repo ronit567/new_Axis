@@ -71,7 +71,9 @@ create or replace function private.listing_changes(o public.listings, n public.l
 as $$
   select array_remove(array[
     case when private.squash(n.title)       is distinct from private.squash(o.title)       then 'title' end,
-    case when n.image_urls                  is distinct from o.image_urls                  then 'photos' end,
+    -- The grid shows thumb_urls, so changing only those is a photo change too.
+    case when n.image_urls is distinct from o.image_urls
+           or n.thumb_urls is distinct from o.thumb_urls                                   then 'photos' end,
     case when n.category                    is distinct from o.category                    then 'category' end,
     case when n.condition                   is distinct from o.condition                   then 'condition' end,
     case when n.price is distinct from o.price
@@ -121,7 +123,7 @@ revoke all on function public.note_listing_edit() from public, anon, authenticat
 -- Sorts after trg_listings_rules, which can still adjust the price.
 drop trigger if exists trg_note_listing_edit on public.listings;
 create trigger trg_note_listing_edit
-  before update of title, image_urls, category, condition, price, is_free, is_trade, description, pickup
+  before update of title, image_urls, thumb_urls, category, condition, price, is_free, is_trade, description, pickup
   on public.listings
   for each row execute function public.note_listing_edit();
 
@@ -246,6 +248,7 @@ begin
           'That category isn''t available.',
           'A listing can have up to 8 photos.',
           'Photos must be uploaded through Axis. Please add them again.',
+          'One of these photos is no longer available. Please add it again.',
           'This listing contains language that isn''t allowed on Axis. Please reword it and try again.'
         ) then
           raise;

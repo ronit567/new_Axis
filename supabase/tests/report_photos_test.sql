@@ -27,9 +27,20 @@ begin
     raise exception 'Retire a photo removed by an edit after delivery';
   end if;
   update public.listings set image_urls = photos where id = pg_temp.uid(3);
-  if exists (select 1 from private.deferred_photo_deletes where object_id = source) then
+  if exists (select 1 from private.removable_photos where id = source) then
     raise exception 'Keep a photo used again by the listing';
   end if;
+  -- A worker that read its list before the photo came back, after the copy was
+  -- made: the removal itself has to leave the photo alone.
+  insert into storage.objects (bucket_id, name)
+    select 'evidence', destination from private.report_photos where object_id = source;
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.objects where id = source;
+  if not exists (select 1 from storage.objects where id = source) then
+    raise exception 'A late removal took a photo that is in use again';
+  end if;
+  delete from storage.objects where bucket_id = 'evidence' and name like pg_temp.uid(4) || '/%';
+  perform set_config('storage.allow_delete_query', 'false', true);
 end;
 $$;
 delete from public.listings where id = pg_temp.uid(3);

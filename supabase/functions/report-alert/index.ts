@@ -117,8 +117,10 @@ Deno.serve(async (req) => {
 
   const files = supabase as unknown as EvidenceClient;
   if (maintenance || !reportId) {
-    await maintainEvidence(files);
-    return new Response('ok');
+    // Counts only. A failure answers 502, so it stands out in net._http_response.
+    const work = await maintainEvidence(files);
+    const failed = Object.values(work).some((w) => w.failed > 0);
+    return Response.json(work, { status: failed ? 502 : 200 });
   }
   if (!RESEND_API_KEY) {
     await copyEvidence(files, reportId);
@@ -179,7 +181,7 @@ Deno.serve(async (req) => {
   }
 
   console.log(
-    `report-alert: alerted on report ${reportId}${confirmation ? ' and confirmed to the reporter' : ''}; ${copied} photo(s) copied`,
+    `report-alert: alerted on report ${reportId}${confirmation ? ' and confirmed to the reporter' : ''}; ${copied.done} photo(s) copied, ${copied.failed} to retry`,
   );
   return new Response('ok', { status: 200 });
 });

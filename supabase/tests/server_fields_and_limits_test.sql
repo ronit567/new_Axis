@@ -136,6 +136,11 @@ select pg_temp.assert(
   (select price = 0 from public.listings where title = 'Free sofa'), 'a free listing must be stored with a price of 0');
 
 -- ── Scenario 4: a photo has to be a file in this listing's own folder.
+reset role;
+insert into storage.objects (bucket_id, name)
+select 'listing-images', '54000000-0000-4000-8000-000000000001/54aaaaaa-0000-4000-8000-000000000001/' || n || '.jpg'
+  from generate_series(0, 1) n;
+select pg_temp.act_as(pg_temp.uid(1));
 create function pg_temp.photo(url text) returns text
   language sql as $$
   select pg_temp.attempt(format('update public.listings set image_urls = array[%L] where id = %L',
@@ -153,6 +158,8 @@ select pg_temp.assert(pg_temp.photo(replace(pg_temp.own_photo('http://127.0.0.1:
 select pg_temp.assert(pg_temp.photo(pg_temp.own_photo('https://photos.example/x', '0.jpg')) like '23514%', 'a path prefix on the host must be refused');
 select pg_temp.assert(pg_temp.photo(pg_temp.own_photo('http://127.0.0.1:54321', repeat('a', 101) || '.jpg')) like '23514%', 'an over-long file name must be refused');
 select pg_temp.assert(pg_temp.photo(pg_temp.own_photo('http://127.0.0.1:54321', '0.jpg')) = 'ok', 'the listing''s own photo must be accepted');
+select pg_temp.assert(pg_temp.photo(pg_temp.own_photo('http://127.0.0.1:54321', '7.jpg')) like '23514 One of these photos is no longer available%',
+  'a photo that is not in storage must be refused');
 select pg_temp.assert(pg_temp.attempt(format('update public.listings set image_urls = %L where id = %L',
     (select array_agg(pg_temp.own_photo('http://127.0.0.1:54321', n || '.jpg')) from generate_series(1, 9) n),
     '54aaaaaa-0000-4000-8000-000000000001')) like '23514%', 'more than 8 photos must be refused');

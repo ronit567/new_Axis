@@ -64,6 +64,8 @@ create function pg_temp.hide(list text) returns void
 select pg_temp.hide('');
 insert into public.listings (seller_id, title, price, category) values (pg_temp.uid(1), 'Two seats', 20, 'Tickets');
 select pg_temp.hide('Tickets');
+insert into storage.objects (bucket_id, name)
+select 'listing-images', seller_id || '/' || id || '/0_thumb.jpg' from public.listings where title = 'Two seats';
 
 -- ── Scenario 1: nothing new goes into a hidden category.
 select pg_temp.act_as(pg_temp.uid(1));
@@ -78,6 +80,8 @@ select pg_temp.assert((select count(*) = 1 from public.listings where title = 'T
 select pg_temp.assert(pg_temp.edit($q$status = 'sold'$q$) = 'ok' and pg_temp.edit($q$status = 'active'$q$) = 'ok', 'it must be possible to sell and relist it');
 select pg_temp.assert(pg_temp.edit('price = 15') like '23514%' and pg_temp.edit($q$description = 'Row 3'$q$) like '23514%'
   and pg_temp.edit($q$condition = 'Good'$q$) like '23514%', 'an edit must not keep the hidden category');
+select pg_temp.assert(pg_temp.edit($q$thumb_urls = array['http://127.0.0.1:54321/storage/v1/object/public/listing-images/'
+    || seller_id || '/' || id || '/0_thumb.jpg']$q$) like '23514 The category%', 'nor must a change to only the small photo');
 select pg_temp.assert(pg_temp.edit($q$category = 'Tickets', price = 20$q$) = 'ok', 'a write that changes nothing must pass');
 select pg_temp.assert(pg_temp.edit($q$category = 'Other', price = 15$q$) = 'ok', 'an edit that picks another category must be accepted');
 

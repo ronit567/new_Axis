@@ -135,3 +135,11 @@ Deno.test('the alert can go to several people', () => {
   assertEquals(parseRecipients(undefined, 'x@uwo.ca'), ['x@uwo.ca']);
   assertEquals(parseRecipients(' , not-an-address', 'x@uwo.ca'), ['x@uwo.ca']);
 });
+
+Deno.test('the moderator is told when no copy was saved, and only then', () => {
+  assertStringIncludes(buildAlertEmail({ ...row, evidence_status: 'no copy' }).text, 'NO COPY WAS SAVED');
+  assertStringIncludes(buildAlertEmail({ ...row, evidence_status: 'photos not listed' }).text, 'photos are not set aside yet');
+  for (const evidence_status of ['complete', 'photos waiting', undefined]) {
+    assertEquals(buildAlertEmail({ ...row, evidence_status }).text, buildAlertEmail(row).text);
+  }
+});
