@@ -19,7 +19,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { NotificationBannerProvider } from './src/context/NotificationBannerContext';
 import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
-import { ListingContinuation, useListingNavigation } from './src/hooks/useListingNavigation';
+import { ListingNavigationProvider, useListingNavigation } from './src/hooks/useListingNavigation';
 import { DURATION } from './src/constants/motion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
@@ -93,10 +93,10 @@ function RootNavigator() {
     refetch: refetchProfile,
   } = useCurrentProfile();
 
-  const browseState = loading || restoreFailed || signup || (isSignedIn && !profile)
+  const browseState = loading || restoreFailed || signup || signupReturn || (isSignedIn && !profile)
     ? 'loading'
     : isSignedIn ? 'account' : isGuest ? 'guest' : 'welcome';
-  const rememberListing = useListingNavigation(browseState, browseAsGuest);
+  useListingNavigation(browseState, browseAsGuest);
 
   useEffect(() => {
     if (signupReturn && !signup && !isSignedIn) navigationRef.navigate(signupReturn.screen);
@@ -186,7 +186,7 @@ function RootNavigator() {
     </>
   );
 
-  const navigator = (
+  return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: pushAnimation }}
     >
@@ -259,8 +259,6 @@ function RootNavigator() {
       )}
     </Stack.Navigator>
   );
-
-  return <ListingContinuation.Provider value={rememberListing}>{navigator}</ListingContinuation.Provider>;
 }
 
 /**
@@ -309,18 +307,20 @@ export default function App() {
     // catch. SafeAreaProvider is the one thing the fallback needs, so the
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
-      <AuthProvider>
-        <QueryProvider>
-          <SafeAreaProvider>
-            <NotificationBannerProvider>
-              <PushNotificationsBridge />
-              <NavigationContainer ref={navigationRef}>
-                <RootNavigator />
-              </NavigationContainer>
-            </NotificationBannerProvider>
-          </SafeAreaProvider>
-        </QueryProvider>
-      </AuthProvider>
+      <ListingNavigationProvider>
+        <AuthProvider>
+          <QueryProvider>
+            <SafeAreaProvider>
+              <NotificationBannerProvider>
+                <PushNotificationsBridge />
+                <NavigationContainer ref={navigationRef}>
+                  <RootNavigator />
+                </NavigationContainer>
+              </NotificationBannerProvider>
+            </SafeAreaProvider>
+          </QueryProvider>
+        </AuthProvider>
+      </ListingNavigationProvider>
     </ErrorBoundary>
   );
 }
