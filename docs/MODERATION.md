@@ -81,8 +81,8 @@ are and contact the police.
 | Command | Effect | Undo |
 | --- | --- | --- |
 | `mod.remove_listing` | Hides the listing from everyone, its seller included, and retires its photos after any report copies finish | None. The seller can post again |
-| `mod.suspend` | Until the end date the person cannot post, edit, message, save, follow, report or upload, and their listings are hidden. They can still read and delete their account. It ends by itself | `mod.lift` |
-| `mod.ban` | The same with no end date, and every session is ended | `mod.lift` |
+| `mod.suspend` | Until the end date the person cannot post, edit, message, react, save, follow, report or upload, and their listings are hidden. They can still read and delete their account. It ends by itself | `mod.lift` |
+| `mod.ban` | The same with no end date, every session is ended, and their phones stop getting message alerts | `mod.lift` |
 | `mod.lift` | Ends a suspension or ban. Listings come back, except removed ones | |
 | `mod.resolve` | Closes the report | Set `status` back to `open` |
 
