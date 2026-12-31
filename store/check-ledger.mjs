@@ -21,18 +21,19 @@ const fail = (message) => {
   failed = true;
 };
 
-const placeholder = /<[^>]+>|\b(?:todo\w*|tbd|placeholder|replace\w*|fill[_ -]?me|xxx)\b/i;
+const placeholder = /<[^>]+>|\b(?:todo\w*|tbd|pending|placeholder|replace\w*|fill[_ -]?me|xxx)\b/i;
 const emptySummary = /^(?:pending|unknown|none|n\/?a|done|verified|passed|proof added|looks good)[.!]?$/i;
 function validEvidence(date, reference, summary) {
   const parsed = new Date(date);
-  const validDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date;
+  const validDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date
+    && date <= new Date().toISOString().slice(0, 10);
   const url = URL.parse(reference);
   const validReference = /^private:[A-Za-z0-9][A-Za-z0-9._/-]{2,}$/.test(reference) ||
     (url?.protocol === 'https:' && url.hostname.includes('.') &&
       !/^(?:www\.)?example\.(?:com|net|org)$/.test(url.hostname) &&
       !url.username && !url.password && url.pathname !== '/');
   return validDate && validReference && !placeholder.test(reference) &&
-    !placeholder.test(summary) && !emptySummary.test(summary) && /\p{L}.*\s+.*\p{L}/u.test(summary);
+    !placeholder.test(summary) && !/\bnot (?:tested|verified|checked)\b/i.test(summary) && !emptySummary.test(summary) && /\p{L}.*\s+.*\p{L}/u.test(summary);
 }
 
 for (const rawLine of ledger.split(/\r?\n/)) {

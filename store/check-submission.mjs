@@ -76,8 +76,13 @@ if (tableStart === -1 || privacyLines[tableStart] !== header ||
 const table = [];
 let insideTable = true;
 for (const line of privacyLines.slice(tableStart + 2)) {
-  if (!line) insideTable = false;
-  else if (insideTable || line.includes('|')) table.push(line);
+  if (!line.startsWith('|')) {
+    insideTable = false;
+  } else if (!insideTable) {
+    problems.push(`App Privacy rows must appear in one contiguous table: ${line}`);
+  } else {
+    table.push(line);
+  }
 }
 const declarations = new Map();
 for (const line of table) {
@@ -128,7 +133,7 @@ const privateLoginReserve = 200;
 const notes = read('REVIEW_NOTES.md');
 const divider = /^---[ \t]*\r?$/m.exec(notes);
 const reviewNotes = divider && notes.slice(divider.index + divider[0].length).trim();
-if (!reviewNotes || /<[^>]+>|\b(?:TODO|REPLACE)(?:_\w+)?\b/i.test(reviewNotes)) {
+if (!reviewNotes || /<[^>]+>|\b(?:TODO|REPLACE|TBD|FIXME)(?:_\w+)?\b/i.test(reviewNotes)) {
   problems.push('Review Notes need a paste-ready section without unresolved placeholders');
 } else if (Buffer.byteLength(reviewNotes) > appleNotesLimit - privateLoginReserve) {
   problems.push(`Review Notes must reserve ${privateLoginReserve} bytes for the private second demo login`);
