@@ -58,7 +58,7 @@ instructions. Keep the headings and table columns as written.
 | R27 | Support | you | open | Verify mail to the published support address and the separate report-alert mailbox reaches the person responsible for each. |
 | R28 | Diagnostics | you | open | Confirm source-map upload and crash symbolication for the signed candidate. Inspect a privacy-safe failed-request event and verify only the operation, code and permitted event/build metadata are attached. |
 | R31 | Content rights | you | open | Confirm the Terms cover displaying user submissions and verify the Connect answer for any third-party content. |
-| R34 | Server safety | agent | open | Verify the server-safety changes are integrated with unique migrations and Tickets are hidden in the 1.1 client. Review existing Tickets listing behavior on 1.0 and 1.1. |
+| R34 | Server safety | agent | done | Verify the server-safety changes are integrated with unique migrations and Tickets are hidden in the 1.1 client. Review existing Tickets listing behavior on 1.0 and 1.1. |
 | R35 | Production | you | open | Verify production migration parity for the intended candidate, deploy the verified sequence through the release process, and check all workers, queues and old-client compatibility. Record the rollback or forward-fix plan. |
 | R36 | EAS / APNs | you | open | Confirm EAS access, signed profiles, bundle and team. Verify the APNs key and signed production entitlement, then demonstrate two-account push and tap routing on hardware. |
 | R37 | TestFlight | you | open | Upload the exact store build and run the Western pilot on TestFlight. Check tester installs, task results and triaged feedback before clearing App Review. |
@@ -75,6 +75,8 @@ the referenced artifact. Use redacted summaries; keep personal data, accounts,
 tokens and credentials in the appropriate private system. Reopen affected rows
 after candidate or environment changes. Record fixes and rerun the corresponding
 matrix before selecting a replacement build.
+
+- R34 2026-12-31 | private:axis-1.1/candidate-verification | Merged migrations 0058–0063 use unique versions. Local compatibility and hidden-category suites cover legacy Tickets listings, and the candidate omits Tickets from posting categories.
 
 ## History
 
