@@ -48,14 +48,16 @@ export function useUpsertProfile() {
       const profile = await ProfileRepository.upsert(user.id, input)
       // The profile write has committed even if removing the previous file fails.
       let removalPending = false
+      let retryReplacement: (() => Promise<void>) | undefined
       if ((photo || removePhoto) && previousAvatar && previousAvatar !== input.avatar_url) {
         try {
           await StorageRepository.removeAvatar(user.id, previousAvatar)
         } catch {
-          removalPending = !photo
+          if (photo) retryReplacement = () => StorageRepository.removeAvatar(user.id, previousAvatar)
+          else removalPending = true
         }
       }
-      return { profile, removalPending }
+      return { profile, removalPending, retryReplacement }
     },
     onSuccess: ({ profile }) => {
       // Set the cache directly (not just invalidate) so RootNavigator's

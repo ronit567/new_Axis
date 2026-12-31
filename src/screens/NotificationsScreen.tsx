@@ -130,7 +130,7 @@ export default function NotificationsScreen({ navigation }: Props) {
   const stackAction = width < 354 || fontScale > 1.1;
   // The count includes unread notifications older than this list, which only
   // this button can clear.
-  const markAllButton = (countFailed || (unreadCount ?? 0) > 0 || data.some(n => !n.read)) && (
+  const markAllButton = (countFailed || unreadCount === undefined || unreadCount > 0 || data.some(n => !n.read)) && (
     <PressableScale
       style={styles.markAllButton}
       onPress={() => {

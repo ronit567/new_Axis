@@ -30,6 +30,7 @@ import {
   useUpdateListing,
   useCreateEditRequest,
   resolveListingPhotos,
+  type ResolvedListingPhotos,
   photosChanged,
 } from '../hooks/useListingEdits';
 import type { UpdateListingInput } from '../repositories/ListingRepository';
@@ -155,6 +156,7 @@ function EditListingForm({
     const scamFieldsChanged = titleChanged || categoryChanged || conditionChanged || photosDidChange;
 
     let lowRiskSaved = false;
+    let resolvedPhotos: ResolvedListingPhotos | undefined;
 
     try {
       // Low-risk fields are never guarded — write them unconditionally first,
@@ -172,7 +174,7 @@ function EditListingForm({
       // Resolved once, up front, so both the direct-update attempt and the
       // race-fallback edit-request reuse the same uploaded URLs instead of
       // uploading the photo set twice.
-      const resolvedPhotos = photosDidChange
+      resolvedPhotos = photosDidChange
         ? await resolveListingPhotos(user.id, listing.id, form.photos)
         : undefined;
 
@@ -219,6 +221,7 @@ function EditListingForm({
       );
       closeAfterSave();
     } catch (error) {
+      await resolvedPhotos?.rollbackRejected(error);
       if (lowRiskSaved) {
         Alert.alert(
           'Some changes saved',

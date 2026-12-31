@@ -299,3 +299,27 @@ it('removes rejected uploads on discard only after confirming no live listing', 
   expect(StorageRepository.removeDraftImages).toHaveBeenCalledWith(['unused']);
   expect(where(nav)).toBe('Home');
 });
+
+it.each(['retry', 'discard'])('reports a committed post after its response was lost on %s', async action => {
+  await savedPost();
+  const lookup = ListingRepository.findOwned as jest.Mock;
+  lookup.mockResolvedValue(null);
+  (ListingRepository.create as jest.Mock).mockImplementationOnce(async (_user, id, fields) => {
+    lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id, ...fields });
+    throw new Error('lost response');
+  });
+  const { view } = await open();
+  await type(view, 'Bookshelf');
+  const post = () => act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  await post();
+  expect(alert).toHaveBeenCalledWith("Couldn't post listing", expect.any(String));
+  if (action === 'retry') await post();
+  else {
+    await act(async () => { fireEvent.press(view.getByLabelText('Close')); });
+    await choose('Discard');
+  }
+  expect(alert).toHaveBeenLastCalledWith('Already posted', expect.stringContaining('My listings'));
+  expect(ListingRepository.create).toHaveBeenCalledTimes(1);
+  expect(StorageRepository.removeDraftImages).not.toHaveBeenCalled();
+  expect(await AsyncStorage.getItem('listing-draft:me')).toBeNull();
+});

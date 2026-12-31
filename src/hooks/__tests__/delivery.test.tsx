@@ -292,9 +292,12 @@ it('drops cached history through the hide mark received from another device', as
   const old = row('old');
   const reply = { ...row('reply'), createdAt: '2026-07-01T10:01:00Z' };
   client.setQueryData(queryKeys.messages('me', 'p', null), [old]);
+  const outbox = ['outbox', 'me', 'p', null];
+  client.setQueryData(outbox, [{ ...old, delivery: 'failed' }, { ...reply, delivery: 'failed' }]);
   (MessageRepository.getMessages as jest.Mock).mockResolvedValue({ hiddenAt: old.createdAt, messages: [reply] });
   const view = renderHook(() => useMessages('p', null), { wrapper });
   await waitFor(() => expect(view.result.current.data).toEqual([reply]));
+  expect(client.getQueryData(outbox)).toEqual([]);
 });
 
 it('does not restore a deleted chat when a send completes late', async () => {

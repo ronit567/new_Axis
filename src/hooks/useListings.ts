@@ -170,15 +170,19 @@ export function useCreateListing() {
       const sources = photos.map(photo => photo.uri)
       let upload = previous
       if (!upload || JSON.stringify(upload.sources) !== JSON.stringify(sources)) {
-        const images = await StorageRepository.uploadListingImageAdditions(user.id, listingId, photos)
+        if (previous?.paths.length && !found) {
+          // Do not reuse a batch after a partial cleanup.
+          await record.write({ ...previous, sources: [] })
+          await StorageRepository.removeDraftImages(previous.paths)
+        }
+        // Persist every intended object path before the first byte is sent.
+        // Empty sources mean an interrupted batch must be cleaned up, never reused.
+        const checkpoint = (paths: string[]) => record.write({ paths, urls: [], thumbUrls: [], sources: [] })
+        const images = await StorageRepository.uploadListingImageAdditions(
+          user.id, listingId, photos, found ? undefined : checkpoint,
+        )
         upload = { ...images, sources }
         try {
-          if (previous?.paths.length && !found) {
-            // If removal or the next checkpoint fails, never reuse this
-            // manifest as proof that its original files are still intact.
-            await record.write({ ...previous, sources: [] })
-            await StorageRepository.removeDraftImages(previous.paths)
-          }
           await record.write(upload)
         } catch (error) {
           await StorageRepository.deleteListingImages(images.paths)

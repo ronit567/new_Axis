@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import { useNavigation, usePreventRemove } from '@react-navigation/native'
 import { useAuth } from '../context/AuthContext'
-import { useListingForm } from '../components/listing/useListingForm'
+import { useListingForm, type ListingFormInitial } from '../components/listing/useListingForm'
 import { parsePrice } from '../lib/formatPrice'
 import { StorageRepository } from '../repositories/StorageRepository'
 import { errorMessage } from '../lib/errors'
@@ -10,17 +10,17 @@ import { ListingRepository } from '../repositories/ListingRepository'
 import { openDraft, uploadRecord, type ListingDraft } from '../repositories/ListingDraft'
 
 export type LoadedDraft = ListingDraft & {
-  alreadyPosted: () => Promise<false | { changed: boolean }>
+  alreadyPosted: (saved?: ListingFormInitial) => Promise<false | { changed: boolean }>
   discard: () => Promise<void>
 }
 
 async function loadDraft(userId: string, active: () => boolean): Promise<LoadedDraft> {
   const draft = await openDraft(userId)
   const record = uploadRecord(userId, draft.id)
-  const upload = draft.initial && await record.read()
-  async function alreadyPosted() {
-    const saved = draft.initial
-    if (!saved || !upload) return false
+  async function alreadyPosted(saved = draft.initial) {
+    if (!saved) return false
+    const upload = await record.read()
+    if (!upload) return false
     const listing = await ListingRepository.findOwned(userId, draft.id)
     if (!listing) return false
     // A lost response can be followed by edits and "Keep draft". Compare
@@ -38,11 +38,13 @@ async function loadDraft(userId: string, active: () => boolean): Promise<LoadedD
   }
   async function discard() {
     const batch = await record.read()
-    if (batch?.paths.length && !await ListingRepository.findOwned(userId, draft.id)) {
+    const live = batch && await ListingRepository.findOwned(userId, draft.id)
+    if (batch?.paths.length && !live) {
       await record.write({ ...batch, sources: [] })
       await StorageRepository.removeDraftImages(batch.paths)
     }
     await draft.clear()
+    if (live && active()) notifyPosted(false)
   }
   // A connection failure keeps the saved draft and defers this check to Post.
   const posted = await alreadyPosted().catch(() => null)
@@ -143,5 +145,5 @@ export function useDraftForm(draft: LoadedDraft) {
       } },
     ])
   })
-  return { form, fields, busy, done, error, discarding, edited: original.current !== snapshot }
+  return { form, fields, busy, done, error, discarding }
 }

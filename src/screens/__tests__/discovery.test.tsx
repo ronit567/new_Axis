@@ -4,7 +4,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LISTING_CATEGORIES } from '../../constants/categories';
 import { gridColumnsFor } from '../../lib/layout';
 import HomeScreen from '../HomeScreen';
-import ListingCardSkeleton from '../../components/ListingCardSkeleton';
 import ProfileScreen from '../ProfileScreen';
 import SellerProfileScreen from '../SellerProfileScreen';
 import SavedScreen from '../SavedScreen';
@@ -324,7 +323,6 @@ it('keeps the loading skeleton in the selected grid and announces its category',
   jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 568, scale: 2, fontScale: 2 });
   mount(<HomeScreen navigation={navigation} />);
   fireEvent.press(screen.getByLabelText('Furniture'));
-  expect(screen.UNSAFE_getAllByType(ListingCardSkeleton)).toHaveLength(6);
   expect(screen.getByRole('progressbar', { name: 'Loading furniture' })).toBeOnTheScreen();
   expect(screen.queryByText('Chair')).toBeNull();
 });

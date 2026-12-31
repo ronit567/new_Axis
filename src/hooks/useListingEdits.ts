@@ -24,7 +24,11 @@ export type EditablePhoto = LocalPhoto & {
   original?: { uri: string; width: number; height: number }
 }
 
-export type ResolvedListingPhotos = { imageUrls: string[]; thumbUrls: string[] }
+export type ResolvedListingPhotos = {
+  imageUrls: string[]
+  thumbUrls: string[]
+  rollbackRejected: (error: unknown) => Promise<void>
+}
 
 // Splits a mixed photo list, uploads only the local entries (via the
 // timestamped-filename edit path — never the index-named create path, so an
@@ -59,7 +63,17 @@ export async function resolveListingPhotos(
       thumbUrls.push(p.thumbUri ?? p.uri)
     }
   }
-  return { imageUrls, thumbUrls }
+  return {
+    imageUrls, thumbUrls,
+    async rollbackRejected(error) {
+      // A lost response may mean the listing or review request already
+      // references these photos. Roll back only a definite database rejection.
+      const code = (error as { code?: string } | null)?.code
+      if (uploaded.paths.length && code && /^(23...|42501|P0001)$/.test(code)) {
+        await StorageRepository.deleteListingImages(uploaded.paths)
+      }
+    },
+  }
 }
 
 // EditListingScreen's UX-only "has this listing already got outside

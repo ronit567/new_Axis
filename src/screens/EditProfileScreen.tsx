@@ -143,6 +143,14 @@ function EditProfileForm({
         photo: pickedPhoto,
         removePhoto,
       });
+      if (saved?.retryReplacement) {
+        const retry = saved.retryReplacement;
+        const warn = () => Alert.alert('Profile saved', "Your new photo is live. We couldn't remove the previous file.", [
+          { text: 'Close', style: 'cancel' },
+          { text: 'Retry removal', onPress: () => void retry().catch(warn) },
+        ]);
+        warn();
+      }
       if (saved?.removalPending) {
         Alert.alert('Profile saved', 'Tap Save again to finish removing the photo.');
         return;

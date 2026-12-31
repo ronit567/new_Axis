@@ -194,12 +194,12 @@ export const StorageRepository = {
     sellerId: string,
     listingId: string,
     photos: LocalPhoto[],
+    beforeUpload?: (paths: string[]) => Promise<void>,
   ): Promise<UploadedListingImages> {
     const batch = Date.now()
-    return uploadListingPhotoSet(
-      photos,
-      (i, suffix) => `${sellerId}/${listingId}/${batch}-${i}${suffix}.jpg`,
-    )
+    const pathFor = (i: number, suffix: '' | '_thumb') => `${sellerId}/${listingId}/${batch}-${i}${suffix}.jpg`
+    if (beforeUpload) await beforeUpload(photos.flatMap((_, i) => [pathFor(i, ''), pathFor(i, '_thumb')]))
+    return uploadListingPhotoSet(photos, pathFor)
   },
 
   // Discard must keep its manifest if the storage request fails.

@@ -48,7 +48,7 @@ export default function CreateListingScreen({ navigation }: Props) {
 }
 
 function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & { draft: LoadedDraft; reload: () => void }) {
-  const { form, busy, done, fields, error, discarding, edited } = useDraftForm(draft);
+  const { form, busy, done, fields, error, discarding } = useDraftForm(draft);
   const createListing = useCreateListing();
   const [posting, setPosting] = useState(false);
 
@@ -58,16 +58,17 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
     setPosting(true);
     Keyboard.dismiss();
     try {
-      const posted = await draft.alreadyPosted();
+      // Compare this attempt's checkpoint, including the durable photo paths.
+      const photos = await draft.save(fields);
+      const posted = await draft.alreadyPosted({ ...fields, photos });
       if (posted) {
-        const keep = edited || posted.changed;
+        const keep = posted.changed;
         await draft.startFresh(keep ? fields : undefined);
         done.current = true;
         reload();
         notifyPosted(keep);
         return;
       }
-      const photos = await draft.save(fields);
       await createListing.mutateAsync({
         listingId: draft.id,
         title: form.title.trim(),

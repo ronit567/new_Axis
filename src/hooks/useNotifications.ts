@@ -121,14 +121,16 @@ export function useMarkNotificationRead() {
       queryClient.setQueryData<Notification[]>(listKey, (old = []) =>
         old.map((n) => (n.id === id ? { ...n, read: true } : n)),
       )
-      if (wasUnread) {
-        queryClient.setQueryData<number>(countKey, (old) => Math.max(0, (old ?? 0) - 1))
+      if (wasUnread && previousCount !== undefined && queryClient.getQueryState(countKey)?.status !== 'error') {
+        queryClient.setQueryData(countKey, Math.max(0, previousCount - 1))
       }
 
       return { listKey, countKey, previousList, previousCount }
     },
-    // On success the optimistic state is exactly what the server now holds, so
-    // there is nothing to fetch. Only a failure needs the server's view.
+    // A tap can cancel the initial count or race a read from another device.
+    onSuccess: (_data, _id, context) => {
+      if (context) void queryClient.invalidateQueries({ queryKey: context.countKey })
+    },
     onError: (_err, _id, context) => {
       if (!context) return
       queryClient.setQueryData(context.listKey, context.previousList)

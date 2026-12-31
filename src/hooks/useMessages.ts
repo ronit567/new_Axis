@@ -138,9 +138,15 @@ export function useMessages(partnerId: string, listingId: string | null, focused
   const historyKey = queryKeys.messages(user?.id ?? '', partnerId, listingId)
   const history = useQuery<Message[]>({
     queryKey: historyKey,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!user) return []
       const { messages, hiddenAt } = await MessageRepository.getMessages(partnerId, user.id, listingId)
+      if (signal.aborted) return []
+      // History can confirm delivery even when both the send response and
+      // realtime echo were lost. Retire those entries and respect remote hides.
+      const confirmed = new Set(messages.map(m => m.id))
+      client.setQueryData<Message[]>(key, old => old?.filter(m =>
+        !confirmed.has(m.id) && (!hiddenAt || compareTime(m.createdAt, hiddenAt) > 0)))
       // Keep realtime deliveries during the fetch, respecting deletes on other devices.
       const cached = client.getQueryData<Message[]>(historyKey)
       const visible = hiddenAt ? cached?.filter(m => compareTime(m.createdAt, hiddenAt) > 0) : cached
