@@ -301,7 +301,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sold = listing.status === 'sold';
   const condition = listing.condition === 'Good' || listing.condition === 'Fair'
     ? `${listing.condition} condition` : listing.condition;
-  const meta = [sold && 'Sold', condition, listing.courseCode, listing.postedAgo && `Posted ${listing.postedAgo}`]
+  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`]
     .filter(Boolean).join(' · ');
 
   // Cancel the scroll offset for the gallery until the sheet covers it.
@@ -424,7 +424,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             <Animated.View style={!reducedMotion && entrance.summary}>
               <Text style={styles.price} maxFontSizeMultiplier={1.5}>{formatPrice(listing)}</Text>
               <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{listing.title}</Text>
-              <Text style={styles.meta}>{meta}</Text>
+              <Text style={styles.meta}>{meta}{listing.courseCode ? ` · ${listing.courseCode}` : ""}</Text>
             </Animated.View>
             {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 

@@ -103,7 +103,7 @@ export function toSeller(row: ProfileRow): Seller {
 // seller_id, which anon has no grant on — so a guest read must name its columns,
 // since `select('*')` would ask for seller_id and fail. Keep in step with the
 // GRANT in 0053_guest_browse.sql.
-export type GuestListingRow = Omit<ListingRow, 'seller_id' | 'course_code'> & { course_code?: string | null };
+export type GuestListingRow = Omit<ListingRow, 'seller_id'>;
 export const GUEST_LISTING_COLUMNS =
   'id, title, description, price, is_free, is_trade, condition, category, pickup, image_urls, thumb_urls, status, views, created_at, edited_at';
 
