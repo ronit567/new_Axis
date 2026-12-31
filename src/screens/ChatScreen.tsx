@@ -571,12 +571,13 @@ function ChatThread({ navigation, route }: Props) {
         target="chat"
         targetName={partner.name}
         onClose={() => setReportVisible(false)}
-        onSubmit={(reason) =>
+        onSubmit={(reason, note) =>
           createReport.mutateAsync({
             targetType: 'chat',
             targetUserId: partnerId,
             targetListingId: listingId ?? undefined,
             reason,
+            note,
           })
         }
         onBlock={() => blockUser.mutateAsync(partnerId)}

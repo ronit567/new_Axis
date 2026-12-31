@@ -91,9 +91,18 @@ set local role authenticated;
 select pg_temp.assert((select unread_count from public.conversation_list
   where listing_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff') = 199,
   'the latest 200 rows include one read message');
+-- The server stamps the hide (0058), whatever clock the phone sends.
 insert into public.conversation_hides (user_id, partner_id, listing_id, hidden_at)
 values (auth.uid(), '44444444-4444-4444-4444-444444444444',
         'ffffffff-ffff-ffff-ffff-ffffffffffff', now() - interval '36 hours');
+select pg_temp.assert(not exists (select 1 from public.conversation_list
+  where listing_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff'),
+  'a hidden conversation must leave the inbox');
+reset role;
+insert into public.messages (listing_id, sender_id, receiver_id, body, created_at)
+values ('ffffffff-ffff-ffff-ffff-ffffffffffff', '44444444-4444-4444-4444-444444444444',
+        '55555555-5555-5555-5555-555555555555', 'one more', now() + interval '1 second');
+set local role authenticated;
 select pg_temp.assert((select unread_count from public.conversation_list
   where listing_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff') = 1,
   'hidden messages must not contribute to the badge');

@@ -13,13 +13,11 @@ type Props = {
   form: ReturnType<typeof useListingForm>;
   posting?: boolean;
   editing?: boolean;
-  locked?: boolean;
-  onLockedPress?: () => void;
 };
 
 type Field = 'title' | 'price' | 'description';
 
-export default function ListingFields({ form, posting = false, editing, locked, onLockedPress }: Props) {
+export default function ListingFields({ form, posting = false, editing }: Props) {
   const price = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
   const reduced = useReducedMotion();
@@ -79,9 +77,6 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           onCrop={editing ? undefined : form.handleCropPhoto}
           onReorder={editing ? undefined : form.setPhotos}
           maxPhotos={MAX_PHOTOS}
-          locked={locked}
-          onLockedPress={onLockedPress}
-          allowAdd={!editing}
           minPhotos={editing ? 1 : 0}
         />
       </View>
@@ -92,8 +87,6 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           onChange={form.setTitle}
           onNext={() => price.current?.focus()}
           editable={!posting}
-          locked={locked}
-          onLockedPress={onLockedPress}
           {...focusEvents('title')}
         />
       </View>
@@ -114,9 +107,9 @@ export default function ListingFields({ form, posting = false, editing, locked, 
       <View>
         <Text style={fieldStyles.label} accessibilityRole="header">Details</Text>
         <DetailPicker label="Category" value={form.category} onChange={form.setCategory}
-          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
+          editable={!posting} />
         <DetailPicker label="Condition" value={form.condition} onChange={form.setCondition}
-          editable={!posting} locked={locked} onLockedPress={onLockedPress} />
+          editable={!posting} />
         <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} editable={!posting} />
       </View>
       <View style={styles.field} onLayout={e => layout('description', e.nativeEvent.layout)}>

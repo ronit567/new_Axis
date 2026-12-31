@@ -1,6 +1,7 @@
 // Single source of truth for listing categories. Both the Home browse filter
 // and the CreateListing picker derive from this, so a category can never be
-// browsable-but-not-creatable (or vice versa).
+// browsable-but-not-creatable (or vice versa). An older listing can still have
+// a category that is no longer here; the server refuses new ones (0063).
 export const LISTING_CATEGORIES = [
   'Textbooks',
   'Furniture',

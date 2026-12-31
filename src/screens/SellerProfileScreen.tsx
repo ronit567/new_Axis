@@ -71,8 +71,8 @@ export default function SellerProfileScreen({ navigation, route }: Props) {
         target="user"
         targetName={seller.name}
         onClose={() => setReportVisible(false)}
-        onSubmit={reason =>
-          createReport.mutateAsync({ targetType: 'user', targetUserId: seller.id, reason })
+        onSubmit={(reason, note) =>
+          createReport.mutateAsync({ targetType: 'user', targetUserId: seller.id, reason, note })
         }
         onBlock={() => blockUser.mutateAsync(seller.id)}
         onBlocked={() => navigation.goBack()}

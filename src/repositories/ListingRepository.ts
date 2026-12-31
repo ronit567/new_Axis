@@ -1,4 +1,4 @@
-import { asError } from '../lib/errors'
+import { asError, DisplayError } from '../lib/errors'
 import { StorageRepository } from './StorageRepository'
 import { supabase } from '../lib/supabase'
 import { GUEST_LISTING_COLUMNS, toListing, toMyListing, type GuestListingRow } from './mappers'
@@ -24,6 +24,15 @@ export type CreateListingInput = {
 // price/description/is_free/is_trade) — both CreateListingScreen and
 // EditListingScreen can set it directly.
 export type UpdateListingInput = CreateListingInput
+
+// An update that matches no row is not an error to Postgres, but nothing was
+// saved: the listing was deleted, or a moderator removed it. The code is what
+// Postgres itself uses for "no data found".
+function assertSaved(rows: unknown[] | null): void {
+  if (!rows?.length) {
+    throw Object.assign(new DisplayError('This listing is no longer available.'), { code: 'P0002' })
+  }
+}
 
 export type GetAllListingsOptions = {
   category?: string
@@ -396,21 +405,25 @@ export const ListingRepository = {
   // and keeps the call testable. soldFor is derived from price by toMyListing —
   // there is no separate sale-price column, so status is the only field to change.
   async markSold(listingId: string, sellerId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('listings')
       .update({ status: 'sold' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
+      .select('id')
     if (error) throw asError(error)
+    assertSaved(data)
   },
   // AX-304: relist a sold item back to active.
   async relist(listingId: string, sellerId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('listings')
       .update({ status: 'active' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
+      .select('id')
     if (error) throw asError(error)
+    assertSaved(data)
   },
   // AX-304: hard delete (roadmap "delete with confirm"). saved_listings/messages
   // cascade, notifications null out via the FKs in 0001. Orphaned storage images
@@ -423,28 +436,22 @@ export const ListingRepository = {
       .eq('seller_id', sellerId)
     if (error) throw asError(error)
   },
-  // 0021: low-risk edits (price/description/is_free/is_trade) go straight
-  // through here regardless of engagement — those fields are never guarded.
-  // A patch that also touches a scam-vector field (title/category/condition/
-  // image_urls) only reaches here when the caller has already confirmed the
-  // listing isn't engaged; guard_engaged_listing_edit (0021) is the real
-  // authority and rejects the write server-side if that turns out to be
-  // stale, surfacing as a thrown 'listing_edit_requires_review' error.
+  // Writes any subset of a listing's own fields, live at once (0062). The limits
+  // on each field are the server's (0058); a refusal arrives as a sentence the
+  // screen can show.
   async updateListing(
     listingId: string,
     sellerId: string,
     patch: Partial<UpdateListingInput>,
     previousPhotos?: string[],
   ): Promise<void> {
-    const update = supabase.from('listings').update(patch)
+    const { data: rows, error } = await supabase.from('listings').update(patch)
       .eq('id', listingId).eq('seller_id', sellerId)
-    if (!patch.image_urls || !previousPhotos) {
-      const { error } = await update
-      if (error) throw asError(error)
-      return
-    }
-    const { data, error } = await update.select('image_urls, thumb_urls').single()
+      .select('image_urls, thumb_urls')
     if (error) throw asError(error)
+    assertSaved(rows)
+    if (!patch.image_urls || !previousPhotos) return
+    const data = rows[0]
     const prefix = `${sellerId}/${listingId}/`
     const paths = (urls: string[]) => urls.flatMap(url => {
       const path = url.split('/storage/v1/object/public/listing-images/')[1]?.split(/[?#]/)[0]
@@ -465,16 +472,5 @@ export const ListingRepository = {
     }
     const unused = removed.filter(path => !kept.has(path))
     if (unused.length) await StorageRepository.deleteListingImages(unused)
-  },
-  // 0021: UX-only client check — is the caller's listing already engaged
-  // (saved or messaged about by someone else)? Determines whether
-  // EditListingScreen offers a direct save or files a review request. The
-  // guard_engaged_listing_edit trigger, not this call, is the real authority.
-  async isEngaged(listingId: string): Promise<boolean> {
-    const { data, error } = await supabase.rpc('is_listing_engaged', {
-      p_listing_id: listingId,
-    })
-    if (error) throw asError(error)
-    return !!data
   },
 }

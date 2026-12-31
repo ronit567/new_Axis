@@ -93,20 +93,44 @@ select pg_temp.assert(
       and read = false) = 1,
   'a second message on the same unread thread must not create a duplicate notification');
 
--- ── Scenario 3: A saving B's listing notifies B exactly once.
+-- ── Scenario 3: A saving B's listing notifies B exactly once, without saying
+--    who (0061). Saving it again while that is unread adds nothing.
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated"}', true);
 insert into public.saved_listings (user_id, listing_id) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
+delete from public.saved_listings where listing_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+insert into public.saved_listings (user_id, listing_id) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
 reset role;
 
 select pg_temp.assert(
-  (select count(*) from public.notifications
+  (select count(*) = 1 and bool_and(actor_id is null) from public.notifications
     where user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
       and type = 'listing_saved'
-      and actor_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 1,
-  'A saving B''s listing must notify B exactly once');
+      and listing_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'),
+  'A saving B''s listing must notify B once, without naming A');
+do $$
+begin
+  insert into public.notifications (user_id, type, actor_id, listing_id) values
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'listing_saved',
+     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
+  raise exception 'NOTIFICATIONS TEST FAILED: a save notification that names the saver was stored';
+exception
+  when check_violation then null; -- expected
+end;
+$$;
+
+-- The unread slot is unique across transactions as well as repeated saves.
+do $$
+begin
+  insert into public.notifications (user_id, type, listing_id) values
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'listing_saved', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
+  raise exception 'Keep one unread save per listing';
+exception when unique_violation then null;
+end;
+$$;
 
 -- ── Scenario 4: B saving their own listing (self-save) must not notify.
 set local role authenticated;
@@ -120,18 +144,27 @@ select pg_temp.assert(
   (select count(*) from public.notifications where type = 'listing_saved') = 1,
   'a self-save must not generate a new listing_saved notification (still only the one from scenario 3)');
 
--- ── Scenario 5: B blocks A; A saving B's other listing must not notify —
---    blocked relationships suppress the saved-listing trigger just like a
---    self-save.
+-- ── Scenario 5: B blocks A; A can no longer save B's other listing (0058), so
+--    nothing reaches B. A save that already existed is written as the owner, to
+--    show that the trigger itself also stays silent across a block.
 insert into public.blocks (blocker_id, blocked_id) values
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 
 set local role authenticated;
 select set_config('request.jwt.claims',
        '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated"}', true);
+do $$
+begin
+  insert into public.saved_listings (user_id, listing_id) values
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dddddddd-dddd-dddd-dddd-dddddddddddd');
+  raise exception 'NOTIFICATIONS TEST FAILED: a save across a block was accepted';
+exception
+  when insufficient_privilege then null; -- expected: the listing is not visible to A
+end;
+$$;
+reset role;
 insert into public.saved_listings (user_id, listing_id) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dddddddd-dddd-dddd-dddd-dddddddddddd');
-reset role;
 
 select pg_temp.assert(
   (select count(*) from public.notifications

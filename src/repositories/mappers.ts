@@ -10,7 +10,6 @@ import type {
   Contact,
   Conversation,
   Listing,
-  ListingEditRequest,
   Message,
   MyListing,
   Notification,
@@ -20,7 +19,6 @@ import type {
 } from '../types';
 import type {
   BlockedUserRow,
-  ListingEditRequestRow,
   ListingRow,
   MessageRow,
   NotificationRow,
@@ -45,7 +43,7 @@ const DEFAULT_DOT_COLOR = '#9E9EAE';
 // (`year` has no fallback: null is meaningful — it's a grad student — so the
 // mappers surface it as the 'Grad' sentinel rather than fabricating a year.)
 const DEFAULT_CATEGORY = 'Other';
-const DEFAULT_CONDITION = 'N/A'; // matches the mock's tickets (no condition).
+const DEFAULT_CONDITION = 'N/A';
 
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -104,10 +102,10 @@ export function toSeller(row: ProfileRow): Seller {
 // What a signed-out guest may read from a listing (0053): every column except
 // seller_id, which anon has no grant on — so a guest read must name its columns,
 // since `select('*')` would ask for seller_id and fail. Keep in step with the
-// GRANT in 0053_guest_browse.sql.
+// GRANTs in 0053_guest_browse.sql and 0062_edits_without_review.sql.
 export type GuestListingRow = Omit<ListingRow, 'seller_id'>;
 export const GUEST_LISTING_COLUMNS =
-  'id, title, description, price, is_free, is_trade, condition, category, pickup, image_urls, thumb_urls, status, views, created_at';
+  'id, title, description, price, is_free, is_trade, condition, category, pickup, image_urls, thumb_urls, status, views, created_at, edited_at';
 
 // `seller` is null only for a guest read, which has no access to profiles.
 export function toListing(
@@ -128,9 +126,9 @@ export function toListing(
     // this is all the card shows, so it must stay stable per id.
     imageColor: pickImageColor(row.id),
     imageUrls: row.image_urls,
-    // Positional fallback to the detail image (0023): pre-thumb rows and
-    // review-applied photo edits (which clear thumb_urls) render full-res
-    // rather than breaking or mispairing.
+    // Positional fallback to the detail image (0023): pre-thumb rows, and
+    // photo edits stored without thumbs, render full-res rather than breaking
+    // or mispairing.
     thumbUrls: row.image_urls.map((url, i) => row.thumb_urls[i] ?? url),
     // No `badge` column exists in the schema yet (the mock's "Price ↓" was
     // fabricated). Always null until a badge/price-history feature is designed.
@@ -138,6 +136,7 @@ export function toListing(
     description: row.description ?? '',
     views: row.views,
     postedAgo: timeAgo(row.created_at),
+    isEdited: !!row.edited_at,
     pickup: row.pickup ?? '',
     isFree: row.is_free,
     isTrade: row.is_trade,
@@ -165,21 +164,6 @@ export function toMyListing(row: ListingRow, saves: number): MyListing {
     soldFor: row.status === 'sold' ? row.price : undefined,
     isFree: row.is_free,
     isTrade: row.is_trade,
-  };
-}
-
-// 0021: a proposed change to the scam-vector fields of an engaged listing.
-// status is always one of the three DB-checked values, so the cast is safe.
-export function toListingEditRequest(row: ListingEditRequestRow): ListingEditRequest {
-  return {
-    id: row.id,
-    listingId: row.listing_id,
-    status: row.status as ListingEditRequest['status'],
-    proposedTitle: row.proposed_title,
-    proposedCategory: row.proposed_category,
-    proposedCondition: row.proposed_condition,
-    proposedImageUrls: row.proposed_image_urls,
-    createdAt: row.created_at,
   };
 }
 
@@ -325,22 +309,44 @@ type NotificationParts = {
   listing: ListingSummaryRow | null;
 };
 
+// notifications.changes (0062), in words: "the price and photos". Null for a row
+// from before 0062, and for anything this version has no word for.
+const CHANGE_LABEL: Record<string, string> = {
+  title: 'title',
+  photos: 'photos',
+  category: 'category',
+  condition: 'condition',
+  price: 'price',
+  description: 'description',
+  pickup: 'pickup spot',
+};
+
+function describeChanges(changes: string[] | null): string | null {
+  const words = (changes ?? []).map((c) => CHANGE_LABEL[c]).filter(Boolean);
+  if (words.length === 0) return null;
+  if (words.length > 3) return 'several details';
+  const last = words[words.length - 1];
+  return words.length === 1 ? `the ${last}` : `the ${words.slice(0, -1).join(', ')} and ${last}`;
+}
+
 export function toNotification(parts: NotificationParts): Notification {
   const { row, actor, listing } = parts;
   const actorName = actor?.name ?? 'Someone';
   const title = listing?.title ?? null;
+  const changes = describeChanges(row.changes);
   const message =
     row.type === 'message'
       ? title
         ? `${actorName} sent you a message about "${title}"`
         : `${actorName} sent you a message`
       : row.type === 'listing_edited'
-        ? title
-          ? `${actorName} updated "${title}"`
-          : `${actorName} updated a listing you saved`
-        : title
-          ? `${actorName} saved your listing "${title}"`
-          : `${actorName} saved your listing`;
+        ? changes
+          ? `${actorName} changed ${changes} of ${title ? `"${title}"` : 'a listing you saved or asked about'}`
+          : `${actorName} updated ${title ? `"${title}"` : 'a listing you saved or asked about'}`
+        : // Never says who, even for a row written before 0061 removed the saver.
+          title
+          ? `Someone saved your listing "${title}"`
+          : 'Someone saved your listing';
   return {
     id: row.id,
     type: row.type as NotificationType,

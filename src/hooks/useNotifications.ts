@@ -75,14 +75,13 @@ export function useNotificationsRealtime(onNotify?: (row: NotificationRow) => vo
         refresh()
         onNotifyRef.current?.(row)
       },
-      // A read made on this device was already applied optimistically, so its
-      // echo carries nothing new. Only a row the cache disagrees with (a read
-      // from another device) is worth a refetch.
+      // Local reads already appear in the cache. A listing edit may also
+      // change the notification text while leaving its read state alone.
       onUpdate: (row) => {
         const cached = queryClient
           .getQueryData<Notification[]>(listKey)
           ?.find((n) => n.id === row.id)
-        if (cached && cached.read === row.read) return
+        if (cached && cached.read === row.read && row.type !== 'listing_edited') return
         refresh()
       },
       onResubscribed: () => scheduleCatchUp(queryClient, userId),
