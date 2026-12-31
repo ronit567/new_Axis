@@ -377,9 +377,10 @@ Push dispatch depends on the existing `push-dispatch-tick` schedule. The app ref
 the REST feed, which serves the new notification type to compatible clients
 with the usual account and listing permissions.
 
-To pause matching, run `select cron.unschedule('axis-search-alert-match');`.
-This stops new matches. Already queued alerts can still dispatch through the
-shared worker. Resume matching with:
+Use the role that owns the cron job (`postgres` on hosted Supabase) for
+both commands. To pause matching, run
+`select cron.unschedule('axis-search-alert-match');`. Already queued alerts
+can still dispatch through the shared worker. Resume matching with:
 
 ```sql
 select cron.schedule('axis-search-alert-match', '* * * * *',
