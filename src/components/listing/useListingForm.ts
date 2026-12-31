@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { normalizeCourseCode } from '../../lib/courseCode';
 import { parsePrice } from '../../lib/formatPrice';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
@@ -21,6 +22,7 @@ export const DEFAULT_CONDITION = 'Like new';
 export type ListingFormInitial = {
   title?: string;
   description?: string;
+  courseCode?: string;
   category?: string;
   condition?: string;
   price?: string;
@@ -36,10 +38,15 @@ export type ListingFormInitial = {
 // wizard and EditListingScreen's single-scroll form (0021's shared form
 // core), so neither screen re-implements the Free/Trade exclusivity or the
 // camera/library picker flow.
-export function useListingForm(initial?: ListingFormInitial) {
+export function useListingForm(initial?: ListingFormInitial, supportsCourseCode = false) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
-  const [category, setCategory] = useState(initial?.category ?? DEFAULT_CATEGORY);
+  const [courseCode, setCourseCode] = useState(initial?.courseCode ?? '');
+  const [category, setCategoryValue] = useState(initial?.category ?? DEFAULT_CATEGORY);
+  const setCategory = (value: string) => {
+    if (value !== 'Textbooks') setCourseCode('');
+    setCategoryValue(value);
+  };
   const [condition, setCondition] = useState(initial?.condition ?? DEFAULT_CONDITION);
   const [price, setAmount] = useState(initial?.isFree || initial?.isTrade ? '' : initial?.price ?? '');
   const [mode, setMode] = useState<'price' | 'free' | 'trade'>(
@@ -174,7 +181,10 @@ export function useListingForm(initial?: ListingFormInitial) {
   };
 
   const photosValid = photos.length > 0;
-  const detailsValid = title.trim().length > 0;
+  const showCourseCode = supportsCourseCode && category === 'Textbooks';
+  const normalizedCourseCode = showCourseCode ? normalizeCourseCode(courseCode) : null;
+  const courseCodeValid = !showCourseCode || !courseCode.trim() || normalizedCourseCode !== null;
+  const detailsValid = title.trim().length > 0 && courseCodeValid;
   const parsedPrice = mode === 'price' ? parsePrice(price) : 0;
   const priceValid = parsedPrice !== null;
   const canPost = photosValid && detailsValid && priceValid;
@@ -184,6 +194,11 @@ export function useListingForm(initial?: ListingFormInitial) {
     setTitle,
     description,
     setDescription,
+    courseCode,
+    setCourseCode,
+    normalizedCourseCode,
+    courseCodeValid,
+    showCourseCode,
     category,
     setCategory,
     condition,

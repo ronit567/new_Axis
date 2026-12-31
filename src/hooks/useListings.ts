@@ -110,17 +110,36 @@ export function useListing(id: string) {
 //
 // Offset-paginated like useListings, so a broad search isn't capped at one
 // page with no way to see more — onEndReached loads the next page instead.
+export function useListingCategoryCounts(active: boolean) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['listingCategoryCounts', user?.id ?? null],
+    queryFn: ListingRepository.getCategoryCounts,
+    enabled: canBrowse && active,
+  })
+}
+
+export function useDiscoveryListings(category?: string, excludeId?: string, enabled = true) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['discoveryListings', user?.id ?? null, category, excludeId],
+    queryFn: async () => (await ListingRepository.getAll(user?.id ?? null, { category, excludeId, limit: 4 })).items,
+    enabled: canBrowse && enabled,
+  })
+}
+
 export function useSearchListings(query: string, filters: ListingSearchFilters) {
   const { user, canBrowse } = useAuth()
-  const [debounced, setDebounced] = useState({ query, filters })
   const filtersKey = JSON.stringify(filters)
+  const [debounced, setDebounced] = useState({ query, filters, filtersKey })
+  const isDebouncing = query !== debounced.query || filtersKey !== debounced.filtersKey
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced({ query, filters }), SEARCH_DEBOUNCE_MS)
+    const timer = setTimeout(() => setDebounced({ query, filters, filtersKey }), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [query, filtersKey])
 
-  return useInfiniteQuery({
+  const result = useInfiniteQuery({
     queryKey: queryKeys.search(debounced.query, debounced.filters),
     queryFn: ({ pageParam }) => {
       if (!canBrowse) return { items: [], rawCount: 0 }
@@ -140,6 +159,7 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
     // churn; `isPlaceholderData` tells the screen it is showing the old set.
     placeholderData: keepPreviousData,
   })
+  return { ...result, isDebouncing }
 }
 
 // Form input: image_urls/thumb_urls don't exist yet at submit time, only the

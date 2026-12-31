@@ -57,6 +57,7 @@ export type Listing = {
   thumbUrls: string[];
   badge: string | null;
   description: string;
+  courseCode?: string | null;
   views: number;
   postedAgo: string;
   // Changed after other people had saved it or messaged about it (0062).

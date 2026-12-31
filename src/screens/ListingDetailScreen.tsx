@@ -41,6 +41,7 @@ import {
   shareMessage,
 } from '../lib/formatPrice';
 import { useAuth } from '../context/AuthContext';
+import DiscoveryListings from '../components/DiscoveryListings';
 import { useListing, useMarkListingSold, useRelistListing, useDeleteListing } from '../hooks/useListings';
 import { useToggleSaved } from '../hooks/useSavedListings';
 import { useProfile } from '../hooks/useProfile';
@@ -424,7 +425,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
             <Animated.View style={!reducedMotion && entrance.summary}>
               <Text style={styles.price} maxFontSizeMultiplier={1.5}>{formatPrice(listing)}</Text>
               <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{listing.title}</Text>
-              <Text style={styles.meta}>{meta}</Text>
+              <Text style={styles.meta}>{meta}{listing.courseCode ? ` · ${listing.courseCode}` : ""}</Text>
             </Animated.View>
             {!!listing.description?.trim() && <Text style={styles.description}>{listing.description}</Text>}
 
@@ -488,6 +489,17 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   <Text style={styles.rowDetail}>Campus pickup</Text>
                 </View>
               </View>
+            )}
+            {listing.category && (
+              <DiscoveryListings
+                title={`More in ${listing.category}`}
+                category={listing.category}
+                excludeId={listing.id}
+                onOpen={item => navigation.push('ListingDetail', { listingId: item.id })}
+                onSave={item => {
+                  if (requireAccount('save')) toggleSavedMutation.mutate(item);
+                }}
+              />
             )}
           </View>
         </Animated.ScrollView>

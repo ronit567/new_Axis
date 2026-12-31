@@ -13,6 +13,7 @@ export type CreateListingInput = {
   is_trade: boolean
   condition: 'Like new' | 'Good' | 'Fair'
   category: string
+  course_code?: string | null
   pickup: string
   image_urls: string[]
   // Grid variants, index-parallel to image_urls (0023). Always written
@@ -36,6 +37,7 @@ function assertSaved(rows: unknown[] | null): void {
 
 export type GetAllListingsOptions = {
   category?: string
+  excludeId?: string
   limit?: number
   offset?: number
 }
@@ -47,15 +49,20 @@ export type GetAllListingsOptions = {
 export type ListingsPage = {
   items: Listing[]
   rawCount: number
+  fuzzy?: boolean
 }
 
 // AX-201: one page of the home feed. Kept in sync with useListings' getNextPageParam.
 export const LISTINGS_PAGE_SIZE = 20
 
+export type ListingSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc'
+
 export type ListingSearchFilters = {
   categories?: string[]
+  priceMin?: number
   priceMax?: number
   condition?: ListingCondition
+  sort?: ListingSort
 }
 
 export type SearchOptions = {
@@ -112,6 +119,10 @@ async function getSavedIds(userId: string, listingIds: string[]): Promise<Set<st
 // are named because `*` would include seller_id.
 const WITH_SELLER = '*, seller:profiles!listings_seller_id_fkey(*)'
 
+function missingSearchRpc(error: { code?: string } | null): boolean {
+  return error?.code === 'PGRST202' || error?.code === '42883'
+}
+
 function listingsSelect(viewerId: string | null): string {
   return viewerId ? WITH_SELLER : GUEST_LISTING_COLUMNS
 }
@@ -144,7 +155,7 @@ async function toListingsPage(data: unknown[] | null, viewerId: string | null): 
 export const ListingRepository = {
   // userId is null for a signed-out guest (0053): active listings, no sellers.
   async getAll(userId: string | null, options: GetAllListingsOptions = {}): Promise<ListingsPage> {
-    const { category, limit = LISTINGS_PAGE_SIZE, offset = 0 } = options
+    const { category, excludeId, limit = LISTINGS_PAGE_SIZE, offset = 0 } = options
 
     let query = supabase
       .from('listings')
@@ -161,6 +172,8 @@ export const ListingRepository = {
     if (category) {
       query = query.eq('category', category)
     }
+
+    if (excludeId) query = query.neq('id', excludeId)
 
     const { data, error } = await query
       .order('created_at', { ascending: false })
@@ -180,11 +193,16 @@ export const ListingRepository = {
   // active listings, and never their seller.
   async getById(id: string, userId: string | null): Promise<Listing | null> {
     if (!userId) {
-      const { data: guestRow, error: guestError } = await supabase
+      let { data: guestRow, error: guestError } = await supabase
         .from('listings')
-        .select(GUEST_LISTING_COLUMNS)
+        .select(`${GUEST_LISTING_COLUMNS}, course_code`)
         .eq('id', id)
         .maybeSingle()
+      if (guestError?.code === '42703') {
+        const legacy = await supabase.from('listings').select(GUEST_LISTING_COLUMNS).eq('id', id).maybeSingle()
+        guestRow = legacy.data as typeof guestRow
+        guestError = legacy.error
+      }
       if (guestError) throw guestError
       return guestRow ? toListing(guestRow as unknown as GuestListingRow, null, false) : null
     }
@@ -346,11 +364,23 @@ export const ListingRepository = {
       return acc
     }, [])
   },
-  // Server-side text/category/price/condition search (AX-204). All filters
-  // are optional and combine with AND — an unset filter is simply omitted
-  // from the query rather than matched against a wildcard. Text matches the
-  // title OR description (see buildTextFilter); results are offset-paginated
-  // and ordered newest-first, same shape as getAll.
+  async supportsCourseCode(): Promise<boolean> {
+    const { error } = await supabase.from('listings').select('course_code').limit(0)
+    if (error?.code === '42703' || error?.code === 'PGRST204') return false
+    if (error) throw asError(error)
+    return true
+  },
+
+  async getCategoryCounts(): Promise<Record<string, number> | null> {
+    const { data, error } = await supabase.rpc('listing_category_counts')
+    if (missingSearchRpc(error)) return null
+    if (error) throw asError(error)
+    return Object.fromEntries((data ?? []).map(row => [row.category, row.item_count]))
+  },
+
+  // Use the ranked IDs from the RPC and hydrate them through the same
+  // guest/signed-in listing reads as the feed. Retain RPC order and use its
+  // row count for pagination if any listings disappear between the reads.
   async search(
     query: string,
     filters: ListingSearchFilters = {},
@@ -358,11 +388,41 @@ export const ListingRepository = {
     options: SearchOptions = {},
   ): Promise<ListingsPage> {
     const { limit = SEARCH_PAGE_SIZE, offset = 0 } = options
-    const trimmed = query.trim()
-
-    // A signed-out search (no currentUserId) is a guest read (0053): same
-    // filters, no sellers, nothing saved.
+    const trimmed = query.trim().slice(0, 120)
     const viewerId = currentUserId ?? null
+    const { data: matches, error: searchError } = await supabase.rpc('search_listings', {
+      p_query: trimmed,
+      p_categories: filters.categories,
+      p_price_min: filters.priceMin,
+      p_price_max: filters.priceMax,
+      p_condition: filters.condition,
+      p_sort: filters.sort,
+      p_limit: limit,
+      p_offset: offset,
+    })
+
+    if (!missingSearchRpc(searchError)) {
+      if (searchError) throw asError(searchError)
+      if (!matches?.length) return { items: [], rawCount: 0 }
+
+      const { data, error } = await supabase.from('listings')
+        .select(listingsSelect(viewerId))
+        .eq('status', 'active')
+        .in('id', matches.map(match => match.listing_id))
+      if (error) throw asError(error)
+
+      const hydrated = await toListingsPage(data, viewerId)
+      const byId = new Map(hydrated.items.map(item => [item.id, item]))
+      const items = matches.flatMap(match => {
+        const item = byId.get(match.listing_id)
+        if (!item) return []
+        return [{ ...item, courseCode: item.category === 'Textbooks' ? match.course_code ?? undefined : undefined }]
+      })
+      return { items, rawCount: matches.length, fuzzy: matches[0].fuzzy }
+    }
+
+    // Older deployments can still serve the original listing reads until the
+    // migration reaches them. Guest columns stay compatible with both schemas.
     let request = supabase
       .from('listings')
       .select(listingsSelect(viewerId))
@@ -376,11 +436,17 @@ export const ListingRepository = {
 
     if (trimmed) request = request.or(buildTextFilter(trimmed))
     if (filters.categories?.length) request = request.in('category', filters.categories)
+    if (filters.priceMin != null || filters.priceMax != null) request = request.eq('is_trade', false)
+    if (filters.priceMin != null) request = request.gte('price', filters.priceMin)
     if (filters.priceMax != null) request = request.lte('price', filters.priceMax)
     if (filters.condition) request = request.eq('condition', filters.condition)
 
+    if (filters.sort === 'price_asc' || filters.sort === 'price_desc') {
+      request = request.order('price', { ascending: filters.sort === 'price_asc' })
+    }
     const { data, error } = await request
       .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(offset, offset + limit - 1)
     if (error) throw asError(error)
 

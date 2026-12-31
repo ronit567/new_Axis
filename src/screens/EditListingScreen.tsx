@@ -71,6 +71,7 @@ function EditListingForm({ navigation, listing }: { navigation: Props['navigatio
   const form = useListingForm({
     title: listing.title,
     description: listing.description,
+    courseCode: listing.courseCode ?? undefined,
     category: listing.category,
     condition: originalCondition,
     price: listing.isFree ? '' : String(listing.price),
@@ -83,7 +84,7 @@ function EditListingForm({ navigation, listing }: { navigation: Props['navigatio
       isLocal: false,
       thumbUri: listing.thumbUrls[i],
     })),
-  });
+  }, listing.courseCode !== undefined);
 
   const closeAfterSave = useEditClose(form, saving);
 
@@ -97,6 +98,9 @@ function EditListingForm({ navigation, listing }: { navigation: Props['navigatio
     const patch: Partial<UpdateListingInput> = {};
     if (priceNum !== listing.price) patch.price = priceNum;
     if (form.description.trim() !== listing.description) patch.description = form.description.trim();
+    if (form.showCourseCode && form.normalizedCourseCode !== (listing.courseCode ?? null)) {
+      patch.course_code = form.normalizedCourseCode;
+    }
     if (form.isFree !== listing.isFree) patch.is_free = form.isFree;
     if (form.isTrade !== listing.isTrade) patch.is_trade = form.isTrade;
     if (form.pickup.trim() !== listing.pickup) patch.pickup = form.pickup.trim();

@@ -134,6 +134,7 @@ export function toListing(
     // fabricated). Always null until a badge/price-history feature is designed.
     badge: null,
     description: row.description ?? '',
+    ...(row.course_code !== undefined ? { courseCode: row.category === 'Textbooks' ? row.course_code : null } : {}),
     views: row.views,
     postedAgo: timeAgo(row.created_at),
     isEdited: !!row.edited_at,
@@ -319,6 +320,7 @@ const CHANGE_LABEL: Record<string, string> = {
   price: 'price',
   description: 'description',
   pickup: 'pickup spot',
+  course_code: 'course code',
 };
 
 function describeChanges(changes: string[] | null): string | null {
