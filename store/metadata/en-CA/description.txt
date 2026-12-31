@@ -1,9 +1,9 @@
 Buy, sell and trade with the Western University community in London, Ontario. Browse listings without an account. Sign in with a verified Western-issued email to post, save listings and message sellers.
 
-- Find textbooks by course code and narrow results by category, condition and price.
+- Find textbooks by course code, and filter furniture, electronics, clothing and more by category, condition and price.
 - Post items with photos and a price, give them away or offer a trade.
 - Ask questions or make an offer in a message. Reply to a specific message or add a reaction.
-- Turn on optional alerts for messages, changes to saved listings and new matches for a saved search.
+- Turn on optional alerts for messages and saved listing changes. If a search has no results, ask to be notified about new matches.
 - Share a listing link and get tips for meeting safely on campus.
 - Report listings, profiles or conversations, block accounts or delete your account in Settings.
 

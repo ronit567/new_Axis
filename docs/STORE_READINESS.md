@@ -46,7 +46,7 @@ instructions. Keep the headings and table columns as written.
 | R03 | Review | you | open | Verify both private review logins against the signed build, with confirmed Auth users, profiles, sample listings with photos and a conversation. Recheck both logins after tests that delete an account. |
 | R04 | Auth | you | open | Verify signup hook, campus email restrictions and exceptions, confirmation, password reset, cooldown and production email delivery with test accounts. |
 | R13 | Export | you | open | Verify the signed build's export answers and Connect storefront settings against the Canada-only release plan. |
-| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
+| R14 | Privacy | you | open | Inspect the signed app and dependency manifests. Publish and read back App Privacy answers including linked Device ID and Search History and unlinked Other Diagnostic Data for App Functionality, with tracking disabled. |
 | R15 | Age rating | you | open | Record truthful Connect questionnaire answers and verify the Canadian 16+ rating on the current OS scale and the separate legacy result. |
 | R16 | Screenshots | you | open | Capture signed 1.1.0 screenshots for the accepted iPhone and 13-inch iPad slots. Upload and inspect each localized set in Connect. |
 | R17 | Devices | you | open | Complete the signed-device matrix below on a real iPhone and iPad, including accessibility and resizing. Verify published listing-link endpoints, the signed entitlement and the listing journeys below. |
@@ -88,11 +88,11 @@ is recorded in the [public release plan](redesign/PUBLIC_RELEASE_PLAN.md).
 Current screenshots, dashboard settings, migration parity, workers and signed
 device behavior have their own rows above.
 
-The 1.1 copy covers the refreshed marketplace, guest browsing, posting and
-messaging. Tickets are hidden. Recheck the copy against the selected build if
-search work lands before release. Course-code search, typo tolerance, search
-alerts and OTA update controls are outside the current copy. The refreshed app
-also shares listing links. Include their hosted and signed-build checks in R17.
+The 1.1 copy covers the redesigned marketplace, guest browsing, course-code
+search, messages, saved listing alerts and alerts for searches with no
+results. Tickets are hidden. Verify listing links and campus meetup tips
+against the signed build and website in R17. Confirm the published copy
+matches the selected build in R38.
 
 ## Staging and signed builds
 
