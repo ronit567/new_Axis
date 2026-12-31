@@ -153,6 +153,53 @@ insert into public.listings (seller_id, title, category)
 values (auth.uid(), 'Cables', 'Electronics');
 reset role;
 
+-- Simulate a grandfathered Tickets listing before the 0063 hide.
+do $$
+declare
+  hidden_before text;
+begin
+  if to_regprocedure('public.enforce_listing_category()') is not null then
+    select value into hidden_before from private.settings where key = 'hidden_categories';
+    update private.settings set value = '' where key = 'hidden_categories';
+  end if;
+
+  insert into public.listings (id, seller_id, title, category, status) values
+    ('63000000-0000-4000-8000-000000000012', '63000000-0000-4000-8000-000000000001',
+     'Legacy admission', 'Tickets', 'sold');
+
+  if hidden_before is not null then
+    update private.settings set value = hidden_before where key = 'hidden_categories';
+  end if;
+end;
+$$;
+
+update private.release_controls set paused_categories = array['tickets'] where singleton;
+set local role authenticated;
+select pg_temp.expect_pause(
+  $$update public.listings set status = 'active' where id = '63000000-0000-4000-8000-000000000012'$$,
+  'Posting in this category is temporarily paused.'
+);
+do $test$
+begin
+  if to_regprocedure('public.enforce_listing_category()') is not null then
+    perform pg_temp.expect_pause(
+      $$insert into public.listings (seller_id, title, category) values (auth.uid(), 'New admission', 'Tickets')$$,
+      'The category "Tickets" isn''t available any more. Please choose another one.'
+    );
+  end if;
+end;
+$test$;
+reset role;
+
+update private.release_controls set paused_categories = '{}' where singleton;
+set local role authenticated;
+update public.listings set status = 'active' where id = '63000000-0000-4000-8000-000000000012';
+select pg_temp.assert(
+  (select status = 'active' from public.listings where id = '63000000-0000-4000-8000-000000000012'),
+  'lifting the Tickets pause restores the safety migration’s legacy republication behavior'
+);
+reset role;
+
 -- A missing operator row must never silently disable the server controls.
 delete from private.release_controls where singleton;
 do $$

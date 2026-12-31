@@ -12,7 +12,8 @@
     "check:store": "sh scripts/store-readiness.sh",
     "check:store:submit": "sh scripts/store-readiness.sh --submit",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "ota": "node scripts/ota-release.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",

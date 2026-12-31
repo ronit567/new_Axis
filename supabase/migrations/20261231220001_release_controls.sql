@@ -10,7 +10,7 @@ create table private.release_controls (
   paused_categories text[] not null default '{}'
     check (
       array_position(paused_categories, null) is null
-      and paused_categories <@ array['textbooks', 'furniture', 'electronics', 'clothing', 'sports', 'other']
+      and paused_categories <@ array['textbooks', 'furniture', 'electronics', 'clothing', 'sports', 'other', 'tickets']
     )
 );
 
@@ -90,6 +90,7 @@ create function private.guard_listing_publication()
 as $$
 declare
   publishing boolean;
+  category_key text;
   controls private.release_controls;
 begin
   publishing := tg_op = 'INSERT';
@@ -105,7 +106,11 @@ begin
   if publishing and controls.posting_paused then
     raise exception 'Posting is temporarily paused.' using errcode = '23514';
   end if;
-  if lower(regexp_replace(new.category, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = any (controls.paused_categories) then
+  category_key := lower(regexp_replace(new.category, '^[[:space:]]+|[[:space:]]+$', '', 'g'));
+  -- The safety migration disallows new Tickets listings and edits into
+  -- Tickets. The operator's Tickets switch only adds a republication pause.
+  if category_key = any (controls.paused_categories)
+     and (category_key <> 'tickets' or (tg_op = 'UPDATE' and publishing)) then
     raise exception 'Posting in this category is temporarily paused.' using errcode = '23514';
   end if;
   return new;
