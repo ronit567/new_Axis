@@ -84,8 +84,23 @@ set local role service_role;
 select pg_temp.assert(not exists(select 1 from public.push_claim_send_batch_v2()), 'opt-out stops an already queued update');
 reset role;
 select pg_temp.assert(
-  exists(select 1 from public.push_outbox where status = 'cancelled' and notification_id is not null),
+  exists(select 1 from public.push_outbox where status = 'cancelled' and last_error = 'preference_off'
+    and notification_id is not null),
   'the opt-out cancels the job rather than delaying it');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated"}';
+select public.set_saved_listing_push_enabled(true);
+reset role;
+set local request.jwt.claims = '';
+select pg_temp.assert(not exists(select 1 from public.push_outbox where status = 'queued'),
+  'opt-in does not replay earlier edits');
+update public.listings set price = 15.50 where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+set local role service_role;
+select pg_temp.assert(
+  exists(select 1 from public.push_claim_send_batch_v2() where notification_id is not null),
+  'a later edit after opting back in can alert even while the earlier notice is unread');
+reset role;
 
 create function pg_temp.current_listing_jobs()
 returns setof public.push_outbox language sql as $$

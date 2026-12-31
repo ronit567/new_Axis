@@ -122,14 +122,17 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.push_outbox (notification_id, installation_id, installation_generation, recipient_id)
+  insert into public.push_outbox as queued (notification_id, installation_id, installation_generation, recipient_id)
   select n.id, i.id, i.generation, n.user_id
     from listing_notice_rows n
     join public.push_installations i on i.user_id = n.user_id
    where n.type = 'listing_edited' and not n.read
      and i.disabled_at is null and i.confirmed_at is not null and i.listing_payload_supported
      and private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
-  on conflict on constraint push_outbox_notification_once do nothing;
+  on conflict on constraint push_outbox_notification_once do update
+    set status = 'queued', next_attempt_at = now(), expires_at = excluded.expires_at,
+        last_error = null, updated_at = now()
+  where queued.status = 'cancelled' and queued.attempts = 0 and queued.last_error = 'preference_off';
   if found then
     perform public.push_kick_worker();
   end if;
@@ -212,6 +215,8 @@ begin
                or (o.notification_id is not null and not i.listing_payload_supported)
                                                                    then 'installation_changed'
              when o.recipient_id = any (private.sanctioned_users()) then 'recipient_unavailable'
+             when o.notification_id is not null and not coalesce(pp.saved_listing_push_enabled, false)
+                                                                   then 'preference_off'
              when o.notification_id is not null
                and not private.saved_listing_push_allowed(n.user_id, n.listing_id, n.actor_id)
                                                                    then 'listing_unavailable'
