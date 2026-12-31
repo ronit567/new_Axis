@@ -20,8 +20,8 @@ import { NavigationProp } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, FONTS, SIZES } from "../constants/theme";
-import { RootStackParamList, Listing, ListingCondition } from "../types";
-import { useSearchListings } from "../hooks/useListings";
+import { RootStackParamList, Listing } from "../types";
+import { useListingCategoryCounts, useSearchListings } from "../hooks/useListings";
 import { useToggleSaved } from "../hooks/useSavedListings";
 import { useAccountGate } from "../hooks/useAccountGate";
 import { useReducedMotion } from "../hooks/useReducedMotion";
@@ -31,10 +31,13 @@ import ListingCard from "../components/ListingCard";
 import ListingCardSkeleton from "../components/ListingCardSkeleton";
 import ErrorState from "../components/ErrorState";
 import EmptyState from "../components/EmptyState";
-import BottomSheet from "../components/layout/BottomSheet";
 import ScreenHeader from "../components/layout/ScreenHeader";
 import PressableScale from "../components/PressableScale";
-import PriceFilter, { PRICE_ANY } from "../components/PriceFilter";
+import DiscoveryListings from "../components/DiscoveryListings";
+import { useRecentSearches } from "../hooks/useRecentSearches";
+import SearchFilterSheet, {
+  FILTER_GROUPS, SORTS, SearchChip, priceLabel, useFilters, type FilterGroup,
+} from "../components/search/SearchFilterSheet";
 import { haptics } from "../lib/haptics";
 import { withGridSpacer, isGridSpacer, GridSpacer } from "../lib/gridSpacer";
 import { useGridColumns } from "../lib/layout";
@@ -57,37 +60,22 @@ type Props = {
   visible?: boolean;
 };
 
-const CONDITIONS = ["Any", "Like new", "Good", "Fair"];
 const SEARCH_TITLE_HEIGHT = 50;
 const COLLAPSE_OFFSET = 54;
 const EXPAND_OFFSET = 14;
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
-function useFilters(openOnMount: boolean) {
-  const [filterMounted, setFilterMounted] = useState(openOnMount);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [condition, setCondition] = useState("Any");
-  const [priceMax, setPriceMax] = useState(PRICE_ANY);
-  const reset = () => {
-    setSelectedCategories([]);
-    setCondition("Any");
-    setPriceMax(PRICE_ANY);
-  };
-  return {
-    filterMounted, setFilterMounted, selectedCategories, setSelectedCategories,
-    condition, setCondition, priceMax, setPriceMax, reset,
-  };
-}
-
 export default function SearchScreen({ navigation, request, visible = true }: Props) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const history = useRecentSearches();
   const [showUnfiltered, setShowUnfiltered] = useState(false);
   const [keepFilterSheet, setKeepFilterSheet] = useState(request?.entry === "filters");
   const onClosed = useCallback(() => setKeepFilterSheet(false), []);
   const input = useRef<TextInput>(null);
   const filters = useFilters(request?.entry === "filters");
-  const { setFilterMounted } = filters;
+  const { setFilterMounted, setSheet } = filters;
   const reduced = useReducedMotion();
   const [titleHeight, setTitleHeight] = useState(SEARCH_TITLE_HEIGHT);
   const [collapsed, setCollapsed] = useState(false);
@@ -95,18 +83,22 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
   useEffect(() => {
     if (request?.entry === "search") input.current?.focus();
     if (request?.entry === "filters") {
+      setSheet("Filters");
       setKeepFilterSheet(true);
       setFilterMounted(true);
     }
-  }, [request, setFilterMounted]);
-  const openFilters = () => {
+  }, [request, setFilterMounted, setSheet]);
+  const openFilters = (group: FilterGroup) => {
     Keyboard.dismiss();
+    setFocused(false);
     haptics.tap();
+    setSheet(group);
     setKeepFilterSheet(true);
-    filters.setFilterMounted(true);
+    setFilterMounted(true);
   };
-  const browsing = !showUnfiltered && !query.trim() && !filters.filterMounted && !filters.selectedCategories.length
-    && filters.condition === "Any" && filters.priceMax === PRICE_ANY;
+  const browsing = !query.trim() && !filters.filterMounted &&
+    (focused || (!showUnfiltered && !filters.hasFilters && filters.sort === "relevance"));
+  const { data: categoryCounts } = useListingCategoryCounts(browsing && visible);
   useEffect(() => { setCollapsed(false); }, [browsing]);
 
   useEffect(() => {
@@ -134,8 +126,23 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
   };
   const browseCategories = () => {
     Keyboard.dismiss();
+    setFocused(false);
     filters.reset();
     changeQuery("");
+  };
+  const selectCategory = (category: string) => {
+    Keyboard.dismiss();
+    setFocused(false);
+    haptics.tap();
+    changeQuery("");
+    filters.setSelectedCategories([category]);
+  };
+  const submitQuery = (value: string) => {
+    Keyboard.dismiss();
+    setFocused(false);
+    setQuery(value);
+    if (value.trim()) history.remember(value);
+    else setShowUnfiltered(true);
   };
 
   return (
@@ -161,6 +168,11 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
             ref={input}
             value={query}
             onChangeText={changeQuery}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onSubmitEditing={() => submitQuery(query)}
+            autoCorrect={false}
+            maxLength={120}
             placeholder="Search items"
             accessibilityLabel="Search items"
             placeholderTextColor={COLORS.textSecondary}
@@ -180,7 +192,7 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
           <View style={styles.searchDivider} />
           <PressableScale
             style={styles.filterBtn}
-            onPress={openFilters}
+            onPress={() => openFilters("Filters")}
             accessibilityRole="button"
             accessibilityLabel="Filters"
           >
@@ -198,6 +210,22 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
           testID="search-category-scroll"
           contentContainerStyle={styles.listContent}
         >
+          {history.entries.length > 0 && (
+            <View>
+              <View style={styles.historyHeader}>
+                <Text style={styles.browse} accessibilityRole="header">Recent searches</Text>
+                <PressableScale style={styles.backToBrowse} onPress={history.clear} accessibilityRole="button"
+                  accessibilityLabel="Clear recent searches">
+                  <Text style={styles.backToBrowseLabel}>Clear</Text>
+                </PressableScale>
+              </View>
+              <View style={styles.suggestions}>
+                {history.entries.map(entry => (
+                  <SearchChip key={entry} icon="time-outline" label={entry} onPress={() => submitQuery(entry)} />
+                ))}
+              </View>
+            </View>
+          )}
           <Text style={styles.browse} accessibilityRole="header" maxFontSizeMultiplier={1.4}>Browse</Text>
           <View style={styles.browseGrid}>
           {LISTING_CATEGORIES.map(category => (
@@ -205,16 +233,17 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
               key={category}
               style={styles.category}
               accessibilityRole="button"
-              accessibilityLabel={category}
-              onPress={() => {
-                Keyboard.dismiss();
-                haptics.tap();
-                filters.setSelectedCategories([category]);
-              }}
+              accessibilityLabel={categoryCounts ? `${category}, ${countLabel(categoryCounts[category] ?? 0)}` : category}
+              onPress={() => selectCategory(category)}
             >
               <Image source={CATEGORY_PHOTOS[category]} style={styles.categoryPhoto} contentFit="cover" accessible={false} />
               <View style={styles.categoryCaption}>
-                <Text style={styles.categoryName} maxFontSizeMultiplier={1.4}>{category}</Text>
+                <View style={styles.categoryTitle}>
+                  <Text style={styles.categoryName} maxFontSizeMultiplier={1.4}>{category}</Text>
+                  {categoryCounts && (
+                    <Text style={styles.categoryCount}>{countLabel(categoryCounts[category] ?? 0)}</Text>
+                  )}
+                </View>
                 <Ionicons name="chevron-forward" size={14} color={COLORS.primary} accessible={false} />
               </View>
             </PressableScale>
@@ -232,6 +261,11 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
           onApply={() => setShowUnfiltered(true)}
           onCriteriaChange={() => setShowUnfiltered(false)}
           onClear={browseCategories}
+          onSelectCategory={selectCategory}
+          onSubmitQuery={submitQuery}
+          onRemember={history.remember}
+          onOpenFilter={openFilters}
+          categoryCounts={categoryCounts}
           onClosed={onClosed}
           onScroll={onSearchScroll}
         />
@@ -249,13 +283,18 @@ type ResultsProps = Props & {
   onCriteriaChange: () => void;
   onClosed: () => void;
   onScroll: (event: ScrollEvent) => void;
+  onSelectCategory: (category: string) => void;
+  onSubmitQuery: (query: string) => void;
+  onRemember: (query: string) => void;
+  onOpenFilter: (group: FilterGroup) => void;
+  categoryCounts?: Record<string, number> | null;
 };
 
-function SearchResults({ navigation, query, filters, onClear, onApply, onCriteriaChange, onClosed, onScroll, visible, showResults }: ResultsProps) {
-  const {
-    filterMounted, setFilterMounted, selectedCategories, setSelectedCategories,
-    condition, setCondition, priceMax, setPriceMax,
-  } = filters;
+function SearchResults({
+  navigation, query, filters, onClear, onApply, onCriteriaChange, onClosed,
+  onScroll, visible, showResults, onSelectCategory, onSubmitQuery, onRemember, onOpenFilter, categoryCounts,
+}: ResultsProps) {
+  const { selectedCategories, setSelectedCategories, condition, setCondition, price, setPrice, sort, setSort } = filters;
 
   const {
     data,
@@ -270,8 +309,10 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
     isFetchingNextPage,
   } = useSearchListings(query, {
     categories: selectedCategories.length > 0 ? selectedCategories : undefined,
-    priceMax: priceMax < PRICE_ANY ? priceMax : undefined,
-    condition: condition === "Any" ? undefined : (condition as ListingCondition),
+    priceMin: price.min,
+    priceMax: price.max,
+    condition: condition === "Any" ? undefined : condition,
+    sort: sort === "relevance" ? undefined : sort,
   });
   // `mutate` is stable across renders; the object useMutation returns is not.
   const { mutate: toggleSaved } = useToggleSaved();
@@ -304,13 +345,29 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
       label: cat,
       onRemove: () => toggleCategory(cat),
     })),
-    ...(priceMax < PRICE_ANY
-      ? [{ key: "price", label: `Up to $${priceMax}`, onRemove: () => setPriceMax(PRICE_ANY) }]
+    ...(price.min != null || price.max != null
+      ? [{ key: "price", label: priceLabel(price), onRemove: () => setPrice({}) }]
       : []),
     ...(condition !== "Any"
       ? [{ key: "condition", label: condition, onRemove: () => setCondition("Any") }]
       : []),
+    ...(sort !== "relevance"
+      ? [{ key: "sort", label: SORTS.find(option => option.value === sort)!.label, onRemove: () => setSort("relevance") }]
+      : []),
   ];
+  const normalizedQuery = query.trim().toLowerCase();
+  const compactQuery = normalizedQuery.replace(/[\s-]/g, "");
+  const matchingCategories = normalizedQuery
+    ? LISTING_CATEGORIES.filter(category => category.toLowerCase().startsWith(normalizedQuery))
+    : [];
+  const matchingCourses = !isPlaceholderData && compactQuery
+    ? [...new Set(results.flatMap(item => {
+      const code = item.courseCode;
+      return code?.toLowerCase().replace(" ", "").includes(compactQuery) ? [code] : [];
+    }))].slice(0, 4)
+    : [];
+  const filterIndicators = [!!selectedCategories.length, price.min != null || price.max != null,
+    condition !== "Any", sort !== "relevance"];
 
   const loadMore = () => {
     // Not while the previous query's results are standing in: the next page
@@ -342,10 +399,12 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
 
   // Stable so the memoized ListingCard cells don't re-render on each keystroke.
   const keyExtractor = useCallback((item: Listing | GridSpacer) => item.id, []);
-  const openListing = useCallback(
-    (item: Listing) => navigation.navigate("ListingDetail", { listingId: item.id }),
-    [navigation],
-  );
+  const openListing = useCallback((item: Listing) => {
+    if (isPlaceholderData) return;
+    onRemember(query);
+    navigation.navigate("ListingDetail", { listingId: item.id });
+  }, [navigation, onRemember, query, isPlaceholderData]);
+  const openFreshListing = (item: Listing) => navigation.navigate("ListingDetail", { listingId: item.id });
   const renderItem = useCallback(
     ({ item }: { item: Listing | GridSpacer }) =>
       isGridSpacer(item) ? (
@@ -372,6 +431,17 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
   return (
     <>
       {showResults && <>
+      <View style={styles.filterGroups}>
+        {FILTER_GROUPS.map((group, index) => (
+          <SearchChip
+            key={group}
+            label={group}
+            icon="chevron-down"
+            selected={filterIndicators[index]}
+            onPress={() => onOpenFilter(group)}
+          />
+        ))}
+      </View>
       <View style={styles.resultsRow}>
         <Text style={styles.resultsCount} maxFontSizeMultiplier={1.5}>
           {isLoading || isPlaceholderData ? "Searching…" :
@@ -451,14 +521,34 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
           keyboardDismissMode="on-drag"
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <EmptyState
-              icon="search-outline"
-              title="No results found. Try a different search."
-              ctaLabel="Clear search"
-              onCta={onClear}
-            />
-          }
+          ListHeaderComponent={(matchingCategories.length > 0 || matchingCourses.length > 0 || data?.pages[0]?.fuzzy) ? (
+            <View>
+              {(matchingCategories.length > 0 || matchingCourses.length > 0) && (
+                <View style={styles.suggestions}>
+                  {matchingCategories.map(category => (
+                    <SearchChip key={category} icon="grid-outline"
+                      label={categoryCounts ? `${category} · ${countLabel(categoryCounts[category] ?? 0)}` : category}
+                      onPress={() => { onRemember(query); onSelectCategory(category); }} />
+                  ))}
+                  {matchingCourses.map(code => (
+                    <SearchChip key={code} icon="book-outline" label={code} onPress={() => onSubmitQuery(code)} />
+                  ))}
+                </View>
+              )}
+              {data?.pages[0]?.fuzzy && !isPlaceholderData && <Text style={styles.categoryCount}>Showing close matches</Text>}
+            </View>
+          ) : null}
+          ListEmptyComponent={!isPlaceholderData ? (
+            <View>
+              <EmptyState
+                icon="search-outline"
+                title="No matching items"
+                ctaLabel={filters.hasFilters ? "Clear filters" : query.trim() ? "Clear search" : "Browse categories"}
+                onCta={filters.hasFilters ? () => { filters.reset(); onApply(); } : onClear}
+              />
+              <DiscoveryListings title="New at Western" onOpen={openFreshListing} onSave={onSave} />
+            </View>
+          ) : null}
           ListFooterComponent={ListFooter}
           onEndReachedThreshold={0.4}
           onEndReached={loadMore}
@@ -466,114 +556,20 @@ function SearchResults({ navigation, query, filters, onClear, onApply, onCriteri
       )}
 
       </>}
-      <BottomSheet
-        visible={filterMounted}
+      <SearchFilterSheet
+        key={filters.sheet}
+        filters={filters}
+        toggleCategory={toggleCategory}
         onClosed={onClosed}
-        title="Filters"
-        onClose={() => setFilterMounted(false)}
-        action={
-          <TouchableOpacity
-            onPress={() => {
-              haptics.tap();
-              filters.reset();
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Reset filters"
-          >
-            <Text style={styles.resetText}>Reset</Text>
-          </TouchableOpacity>
-        }
-        footer={
-          <PressableScale
-            style={styles.showResultsBtn}
-            onPress={() => {
-              haptics.impact();
-              onApply();
-              setFilterMounted(false);
-            }}
-            scaleTo={0.97}
-            accessibilityRole="button"
-          >
-            <Text style={styles.showResultsText}>
-              {isLoading || isPlaceholderData ? "Searching…"
-                : results.length ? `Show ${itemsLabel}` : "No items"}
-            </Text>
-          </PressableScale>
-        }
-      >
-        {/* Category */}
-        <Text style={styles.filterLabel}>Category</Text>
-        <View style={styles.chipWrap}>
-          {LISTING_CATEGORIES.map((cat) => {
-            const selected = selectedCategories.includes(cat);
-            return (
-              <PressableScale
-                key={cat}
-                hitSlop={4}
-                style={[
-                  styles.filterChip,
-                  selected ? styles.filterChipActive : null,
-                ]}
-                onPress={() => {
-                  haptics.tap();
-                  toggleCategory(cat);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selected ? styles.filterChipTextActive : null,
-                  ]}
-                >
-                  {cat}
-                </Text>
-              </PressableScale>
-            );
-          })}
-        </View>
-
-        <View style={styles.price}>
-          <PriceFilter value={priceMax} onChange={setPriceMax} />
-        </View>
-
-        {/* Condition */}
-        <Text style={styles.filterLabel}>Condition</Text>
-        <View style={styles.chipWrap}>
-          {CONDITIONS.map((c) => {
-            const selected = condition === c;
-            return (
-              <PressableScale
-                key={c}
-                hitSlop={4}
-                style={[
-                  styles.filterChip,
-                  selected ? styles.filterChipActive : null,
-                ]}
-                onPress={() => {
-                  haptics.tap();
-                  setCondition(c);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selected ? styles.filterChipTextActive : null,
-                  ]}
-                >
-                  {c}
-                </Text>
-              </PressableScale>
-            );
-          })}
-        </View>
-      </BottomSheet>
+        onApply={onApply}
+        resultLabel={isLoading || isPlaceholderData ? "Searching…" : results.length ? `Show ${itemsLabel}` : "Show results"}
+      />
     </>
   );
+}
+
+function countLabel(count: number) {
+  return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
 const styles = StyleSheet.create({
@@ -591,6 +587,9 @@ const styles = StyleSheet.create({
     marginTop: 12, marginBottom: 12, fontSize: 22,
     fontFamily: FONTS.bold, color: COLORS.text, letterSpacing: -0.42,
   },
+  historyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  suggestions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  filterGroups: { flexDirection: "row", flexWrap: "wrap", gap: 7, paddingHorizontal: 16 },
   browseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   category: {
     flexGrow: 1, flexBasis: "46%",
@@ -601,6 +600,8 @@ const styles = StyleSheet.create({
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     gap: 3, minHeight: 41, paddingHorizontal: 11, paddingVertical: 7,
   },
+  categoryTitle: { flexShrink: 1 },
+  categoryCount: { color: COLORS.textSecondary, fontSize: SIZES.sm },
   categoryName: { flexShrink: 1, fontSize: 15, fontFamily: FONTS.semibold, color: COLORS.text },
   backToBrowse: { minHeight: 44, justifyContent: "center", paddingHorizontal: 7 },
   backToBrowseLabel: { color: COLORS.primary, fontSize: 14, fontFamily: FONTS.semibold },
@@ -625,36 +626,5 @@ const styles = StyleSheet.create({
   footerLoading: {
     paddingVertical: 20,
     alignItems: "center",
-  },
-  resetText: {
-    fontSize: SIZES.md,
-    color: COLORS.primary,
-    fontWeight: "500",
-  },
-  filterLabel: {
-    fontSize: SIZES.base, lineHeight: 20, fontFamily: FONTS.semibold, color: COLORS.text, marginBottom: 10,
-  },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 26 },
-  filterChip: {
-    minHeight: 36, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 12, borderCurve: "continuous", backgroundColor: COLORS.surfaceAlt,
-  },
-  filterChipActive: { backgroundColor: COLORS.primary },
-  filterChipText: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.text },
-  filterChipTextActive: { color: COLORS.white, fontWeight: "600" },
-  price: { marginBottom: 18 },
-  showResultsBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: SIZES.borderRadius,
-    borderCurve: 'continuous',
-    minHeight: SIZES.buttonHeight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  showResultsText: {
-    color: COLORS.white,
-    fontSize: SIZES.base,
-    fontFamily: FONTS.semibold,
   },
 });

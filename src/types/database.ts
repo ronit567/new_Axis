@@ -191,6 +191,8 @@ export type Database = {
       }
       listings: {
         Row: {
+          // Absent when reading from a deployment before ranked search.
+          course_code?: string | null
           category: string | null
           condition: string | null
           created_at: string
@@ -208,6 +210,7 @@ export type Database = {
           views: number
         }
         Insert: {
+          course_code?: string | null
           category?: string | null
           condition?: string | null
           created_at?: string
@@ -225,6 +228,7 @@ export type Database = {
           views?: number
         }
         Update: {
+          course_code?: string | null
           category?: string | null
           condition?: string | null
           created_at?: string
@@ -593,6 +597,23 @@ export type Database = {
       }
     }
     Functions: {
+      search_listings: {
+        Args: {
+          p_query?: string
+          p_categories?: string[]
+          p_price_min?: number
+          p_price_max?: number
+          p_condition?: string
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: { listing_id: string; course_code: string | null; fuzzy: boolean }[]
+      }
+      listing_category_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: { category: string; item_count: number }[]
+      }
       set_message_reaction: {
         Args: { p_message_id: string; p_emoji: string | null }
         Returns: undefined

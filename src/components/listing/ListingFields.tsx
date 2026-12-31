@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { COLORS, SIZES } from '../../constants/theme';
 import { fieldStyles } from './fieldStyles';
 import { MAX_PHOTOS, type useListingForm } from './useListingForm';
 import PhotoPicker from './PhotoPicker';
@@ -17,7 +18,7 @@ type Props = {
   onLockedPress?: () => void;
 };
 
-type Field = 'title' | 'price' | 'description';
+type Field = 'title' | 'price' | 'description' | 'courseCode';
 
 export default function ListingFields({ form, posting = false, editing, locked, onLockedPress }: Props) {
   const price = useRef<TextInput>(null);
@@ -119,6 +120,27 @@ export default function ListingFields({ form, posting = false, editing, locked, 
           editable={!posting} locked={locked} onLockedPress={onLockedPress} />
         <DetailPicker label="Pickup" value={form.pickup} onChange={form.setPickup} editable={!posting} />
       </View>
+      {form.category === 'Textbooks' && (
+        <View style={styles.field} onLayout={e => layout('courseCode', e.nativeEvent.layout)}>
+          <Text style={fieldStyles.label}>Course code (optional)</Text>
+          <TextInput
+            style={fieldStyles.input}
+            accessibilityLabel="Course code (optional)"
+            placeholder="CHEM 2213"
+            placeholderTextColor={COLORS.textMuted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={24}
+            editable={!posting}
+            value={form.courseCode}
+            onChangeText={form.setCourseCode}
+            {...focusEvents('courseCode')}
+          />
+          {!form.courseCodeValid && (
+            <Text style={styles.courseHint}>Enter a course code like CHEM 2213 or clear the field.</Text>
+          )}
+        </View>
+      )}
       <View style={styles.field} onLayout={e => layout('description', e.nativeEvent.layout)}>
         <Text style={fieldStyles.label}>Description</Text>
         <DescriptionField editable={!posting} value={form.description} onChange={form.setDescription}
@@ -129,6 +151,7 @@ export default function ListingFields({ form, posting = false, editing, locked, 
 }
 
 const styles = StyleSheet.create({
+  courseHint: { color: COLORS.textSecondary, fontSize: SIZES.sm },
   body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20, gap: 20 },
   photos: { marginHorizontal: -16 },
   field: { gap: 7 },

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { normalizeCourseCode } from '../../lib/courseCode';
 import { parsePrice } from '../../lib/formatPrice';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
@@ -21,6 +22,7 @@ export const DEFAULT_CONDITION = 'Like new';
 export type ListingFormInitial = {
   title?: string;
   description?: string;
+  courseCode?: string;
   category?: string;
   condition?: string;
   price?: string;
@@ -39,6 +41,7 @@ export type ListingFormInitial = {
 export function useListingForm(initial?: ListingFormInitial) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [courseCode, setCourseCode] = useState(initial?.courseCode ?? '');
   const [category, setCategory] = useState(initial?.category ?? DEFAULT_CATEGORY);
   const [condition, setCondition] = useState(initial?.condition ?? DEFAULT_CONDITION);
   const [price, setAmount] = useState(initial?.isFree || initial?.isTrade ? '' : initial?.price ?? '');
@@ -174,7 +177,9 @@ export function useListingForm(initial?: ListingFormInitial) {
   };
 
   const photosValid = photos.length > 0;
-  const detailsValid = title.trim().length > 0;
+  const normalizedCourseCode = category === 'Textbooks' ? normalizeCourseCode(courseCode) : null;
+  const courseCodeValid = category !== 'Textbooks' || !courseCode.trim() || normalizedCourseCode !== null;
+  const detailsValid = title.trim().length > 0 && courseCodeValid;
   const parsedPrice = mode === 'price' ? parsePrice(price) : 0;
   const priceValid = parsedPrice !== null;
   const canPost = photosValid && detailsValid && priceValid;
@@ -184,6 +189,10 @@ export function useListingForm(initial?: ListingFormInitial) {
     setTitle,
     description,
     setDescription,
+    courseCode,
+    setCourseCode,
+    normalizedCourseCode,
+    courseCodeValid,
     category,
     setCategory,
     condition,

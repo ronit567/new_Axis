@@ -102,6 +102,7 @@ function EditListingForm({
   const form = useListingForm({
     title: listing.title,
     description: listing.description,
+    courseCode: listing.courseCode,
     category: listing.category,
     condition: originalCondition,
     price: listing.isFree ? '' : String(listing.price),
@@ -144,6 +145,9 @@ function EditListingForm({
     if (priceNum !== listing.price) lowRiskPatch.price = priceNum;
     if (form.description.trim() !== listing.description) {
       lowRiskPatch.description = form.description.trim();
+    }
+    if (form.category === 'Textbooks' && form.normalizedCourseCode !== (listing.courseCode ?? null)) {
+      lowRiskPatch.course_code = form.normalizedCourseCode;
     }
     if (form.isFree !== listing.isFree) lowRiskPatch.is_free = form.isFree;
     if (form.isTrade !== listing.isTrade) lowRiskPatch.is_trade = form.isTrade;
@@ -225,7 +229,7 @@ function EditListingForm({
       if (lowRiskSaved) {
         Alert.alert(
           'Some changes saved',
-          `Your price, description, and pickup changes were saved, but the changes that need review couldn't be submitted. ${errorMessage(error)}`,
+          `Your other changes were saved, but the changes that need review couldn't be submitted. ${errorMessage(error)}`,
         );
       } else {
         Alert.alert(
