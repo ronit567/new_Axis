@@ -45,9 +45,9 @@ grant execute on function public.confirm_push_installation_v3(uuid, bigint, text
 
 alter table public.push_outbox add column is_search_alert boolean not null default false;
 create index push_outbox_source_due_idx on public.push_outbox (is_search_alert, next_attempt_at, id)
-  where status = 'queued';
+  where status in ('queued', 'ticketed');
 create index push_outbox_source_lease_idx on public.push_outbox (is_search_alert, lease_expires_at)
-  where status = 'sending';
+  where status in ('sending', 'checking');
 
 -- Per-search opt-in. An empty query is allowed with a matching filter.
 create table public.saved_search_alerts (
@@ -61,6 +61,8 @@ create table public.saved_search_alerts (
   created_at timestamptz not null default clock_timestamp(),
   unique nulls not distinct (user_id, query, categories, price_min, price_max, condition)
 );
+
+create index saved_search_alerts_scan_idx on public.saved_search_alerts (created_at, id);
 
 alter table public.saved_search_alerts enable row level security;
 revoke all on public.saved_search_alerts from public, anon, authenticated, service_role;
@@ -153,6 +155,7 @@ create table private.search_alert_queue (
   listing_id uuid primary key references public.listings(id) on delete cascade,
   queued_at timestamptz not null default clock_timestamp(),
   next_scan_at timestamptz not null default clock_timestamp(),
+  after_search_created_at timestamptz,
   after_search_id uuid
 );
 create index search_alert_queue_order_idx on private.search_alert_queue (next_scan_at, listing_id);
@@ -254,10 +257,11 @@ declare
   listing public.listings;
   document tsvector;
   subscription_ids uuid[];
+  page_end_created_at timestamptz;
   sanctioned_ids uuid[] := private.sanctioned_users();
 begin
   -- Publishing writes one queue row. Each scheduled run handles at most
-  -- 20 listings × 250 subscriptions and resumes large scans by primary key.
+  -- 20 listings × 250 subscriptions and resumes scans in publication-time order.
   for work in
     select * from private.search_alert_queue
     order by next_scan_at, listing_id limit 20 for update skip locked
@@ -273,12 +277,19 @@ begin
       continue;
     end if;
 
-    select array(
-      select a.id from public.saved_search_alerts a
-      where a.id > coalesce(work.after_search_id, '00000000-0000-0000-0000-000000000000')
+    select coalesce(array_agg(page.id order by page.created_at, page.id), '{}'),
+      max(page.created_at)
+      into subscription_ids, page_end_created_at
+    from (
+      select a.id, a.created_at from public.saved_search_alerts a
+      where (a.created_at, a.id) > (
+        coalesce(work.after_search_created_at, '-infinity'::timestamptz),
+        coalesce(work.after_search_id, '00000000-0000-0000-0000-000000000000')
+      )
         and a.created_at <= work.queued_at
-      order by a.id limit 250
-    ) into subscription_ids;
+      order by a.created_at, a.id
+      limit 250
+    ) page;
 
     document := listing_search.document(listing.title, listing.category, listing.course_code, listing.description);
 
@@ -309,7 +320,8 @@ begin
     if cardinality(subscription_ids) < 250 then
       delete from private.search_alert_queue where listing_id = work.listing_id;
     else
-      update private.search_alert_queue set after_search_id = subscription_ids[250],
+      update private.search_alert_queue set after_search_created_at = page_end_created_at,
+        after_search_id = subscription_ids[250],
         next_scan_at = clock_timestamp()
         where listing_id = work.listing_id;
     end if;
@@ -466,5 +478,69 @@ begin
     from updated u
     join evaluated e on e.id = u.id
    where u.status = 'sending';
+end;
+$$;
+
+-- Search receipts use the capacity left after due message and saved-listing receipts.
+create or replace function public.push_claim_receipt_batch(
+  p_limit         integer default 300,
+  p_lease_seconds integer default 60
+)
+returns table (job_id uuid, lease_token uuid, ticket_id text, expo_push_token text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lease         uuid    := gen_random_uuid();
+  v_limit         integer := greatest(1, least(coalesce(p_limit, 300), 1000));
+  v_lease_seconds integer := greatest(10, least(coalesce(p_lease_seconds, 60), 600));
+begin
+  return query
+  with existing_jobs as materialized (
+    select o.id
+      from public.push_outbox o
+     where not o.is_search_alert
+       and ((o.status = 'ticketed' and o.next_attempt_at <= now())
+         or (o.status = 'checking' and o.lease_expires_at <= now()))
+     order by o.next_attempt_at, o.id
+     limit v_limit
+       for update of o skip locked
+  ),
+  search_jobs as materialized (
+    select o.id
+      from public.push_outbox o
+     where o.is_search_alert
+       and ((o.status = 'ticketed' and o.next_attempt_at <= now())
+         or (o.status = 'checking' and o.lease_expires_at <= now()))
+     order by o.next_attempt_at, o.id
+     limit (v_limit - (select count(*) from existing_jobs))
+       for update of o skip locked
+  ),
+  candidates as (
+    select id from existing_jobs
+    union all
+    select id from search_jobs
+  ),
+  updated as (
+    update public.push_outbox o
+       set status = case when o.accepted_at <= now() - interval '24 hours'
+                         then 'receipt_unknown' else 'checking' end,
+           receipt_attempts = case when o.accepted_at <= now() - interval '24 hours'
+                                   then o.receipt_attempts else o.receipt_attempts + 1 end,
+           lease_token      = case when o.accepted_at <= now() - interval '24 hours'
+                                   then null else v_lease end,
+           lease_expires_at = case when o.accepted_at <= now() - interval '24 hours'
+                                   then null else now() + make_interval(secs => v_lease_seconds) end,
+           updated_at = now()
+      from candidates c
+     where o.id = c.id
+    returning o.id, o.status, o.lease_token, o.ticket_id, o.installation_id
+  )
+  select u.id, u.lease_token, u.ticket_id, i.expo_push_token
+    from updated u
+    left join public.push_installations i on i.id = u.installation_id
+   where u.status = 'checking';
 end;
 $$;

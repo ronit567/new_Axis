@@ -224,17 +224,17 @@ delete from public.saved_search_alerts;
 insert into auth.users (id, email, email_confirmed_at)
 select ('ab100000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
   'alert-page-' || i || '@uwo.ca', now()
-from generate_series(1, 13) i;
+from generate_series(1, 250) i;
 insert into public.profiles (id, name)
 select id, 'Page fixture' from auth.users where email like 'alert-page-%@uwo.ca';
 
-insert into public.saved_search_alerts (id, user_id, query, categories)
+insert into public.saved_search_alerts (id, user_id, query, categories, created_at)
 select ('01000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
   ('ab100000-0000-0000-0000-' || lpad((1 + (i - 1) / 20)::text, 12, '0'))::uuid,
-  'unrelated ' || i, '{}'
+  'unrelated ' || i, '{}', now()
 from generate_series(1, 250) i;
-insert into public.saved_search_alerts (id, user_id, query, categories)
-values ('fe000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000001', '2213', '{}');
+insert into public.saved_search_alerts (id, user_id, query, categories, created_at)
+values ('fe000000-0000-0000-0000-000000000001', 'ab000000-0000-0000-0000-000000000001', '2213', '{}', now());
 
 insert into public.listings (id, seller_id, title, category, course_code, price)
 values ('ac000000-0000-0000-0000-000000000011', 'ab000000-0000-0000-0000-000000000002',
@@ -247,16 +247,20 @@ from generate_series(1, 20) i;
 
 select private.match_search_alert_batch();
 select pg_temp.assert(
-  (select after_search_id from private.search_alert_queue where listing_id = 'ac000000-0000-0000-0000-000000000011')
-    = '01000000-0000-0000-0000-000000000250',
+  (select after_search_created_at = now() and after_search_id = '01000000-0000-0000-0000-000000000250'
+   from private.search_alert_queue where listing_id = 'ac000000-0000-0000-0000-000000000011'),
   'a full scan page records a cursor for bounded continuation');
 select pg_temp.assert(
   (select min(next_scan_at) from private.search_alert_queue where after_search_id is null)
     < (select min(next_scan_at) from private.search_alert_queue where after_search_id is not null),
   'unscanned listings run ahead of the next page of partially scanned listings');
 select private.match_search_alert_batch();
+select pg_temp.assert(
+  (select after_search_id is not null from private.search_alert_queue where listing_id = 'ac100000-0000-0000-0000-000000000020'),
+  'the waiting listing advances in the next batch');
+select private.match_search_alert_batch();
 select pg_temp.assert((select count(*) from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000011') = 1,
-  'the next page finds the eligible subscription');
+  'the next page finds the same-timestamp subscription once despite additional batch runs');
 
 delete from public.listings where id::text like 'ac100000-%';
 
@@ -270,10 +274,11 @@ insert into public.saved_search_alerts (id, user_id, query, categories)
 select ('01000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
   ('ab100000-0000-0000-0000-' || lpad((1 + (i - 1) / 20)::text, 12, '0'))::uuid,
   'unrelated ' || i, '{}'
-from generate_series(1, 250) i;
+from generate_series(1, 5000) i;
 select private.match_search_alert_batch();
 select pg_temp.assert(exists (select 1 from public.notifications where listing_id = 'ac000000-0000-0000-0000-000000000015'),
-  'later subscriptions do not consume the publication-time scan budget');
+  '5,000 later subscriptions do not consume the publication-time scan budget');
+delete from public.saved_search_alerts where id < 'fe000000-0000-0000-0000-000000000001';
 delete from public.listings where id = 'ac000000-0000-0000-0000-000000000015';
 
 insert into public.blocks (blocker_id, blocked_id)
@@ -330,6 +335,63 @@ select pg_temp.assert(exists (
   where n.listing_id = 'ac000000-0000-0000-0000-000000000014'
     and o.status = 'cancelled' and o.last_error = 'recipient_unavailable'
 ), 'search jobs use the shared recipient sanction check');
+
+-- Both original notification sources retain receipt capacity under a search
+-- backlog. Search receipts continue once those leases are held.
+with notices as (
+  insert into public.notifications (type, user_id, actor_id, listing_id)
+  select 'search_match', 'ab000000-0000-0000-0000-000000000001',
+    'ab000000-0000-0000-0000-000000000002', 'ac000000-0000-0000-0000-000000000011'
+  from generate_series(1, 300)
+  returning id, user_id
+)
+insert into public.push_outbox (
+  notification_id, recipient_id, installation_id, installation_generation,
+  is_search_alert, status, ticket_id, accepted_at, next_attempt_at
+)
+select id, user_id, current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  true, 'ticketed', id::text, now() - interval '1 hour', now() - interval '45 minutes'
+from notices;
+
+with notice as (
+  insert into public.notifications (type, user_id, actor_id, listing_id)
+  values ('listing_edited', 'ab000000-0000-0000-0000-000000000001',
+    'ab000000-0000-0000-0000-000000000002', 'ac000000-0000-0000-0000-000000000011')
+  returning id, user_id
+)
+insert into public.push_outbox (
+  notification_id, recipient_id, installation_id, installation_generation,
+  status, ticket_id, accepted_at, next_attempt_at
+)
+select id, user_id, current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  'ticketed', 'listing-receipt-fixture', now() - interval '20 minutes', now() - interval '5 minutes'
+from notice;
+
+insert into public.push_outbox (
+  message_id, recipient_id, installation_id, installation_generation,
+  status, ticket_id, accepted_at, next_attempt_at
+)
+select id, receiver_id, current_setting('axis_test.search_installation')::uuid,
+  current_setting('axis_test.search_generation')::bigint,
+  'ticketed', 'chat-receipt-fixture', now() - interval '20 minutes', now() - interval '5 minutes'
+from public.messages where body = 'Priority fixture';
+
+set local role service_role;
+select pg_temp.assert(
+  (select array_agg(ticket_id order by ticket_id) from public.push_claim_receipt_batch(2, 70))
+    = array['chat-receipt-fixture','listing-receipt-fixture'],
+  'due chat and listing receipts fill both slots ahead of 300 older search tickets');
+select pg_temp.assert(
+  (select count(*) = 1 and bool_and(ticket_id not like '%-receipt-fixture') from public.push_claim_receipt_batch(1)),
+  'search receipts use remaining capacity while existing leases are held');
+reset role;
+select pg_temp.assert(
+  (select count(*) = 2 and count(distinct lease_token) = 1
+    and bool_and(receipt_attempts = 1 and lease_expires_at = now() + interval '70 seconds')
+   from public.push_outbox where ticket_id in ('chat-receipt-fixture','listing-receipt-fixture')),
+  'prioritization preserves a shared lease and requested duration');
 
 select 'ALL SAVED SEARCH ALERT TESTS PASSED' as result;
 rollback;
