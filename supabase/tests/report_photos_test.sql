@@ -39,6 +39,13 @@ begin
   if not exists (select 1 from storage.objects where id = source) then
     raise exception 'A late removal took a photo that is in use again';
   end if;
+  -- The same for a photo nobody queued: the app removing what it thinks is unused.
+  delete from private.deferred_photo_deletes where object_id = source;
+  delete from storage.objects where id = source;
+  if not exists (select 1 from storage.objects where id = source)
+     or not exists (select 1 from private.deferred_photo_deletes where object_id = source) then
+    raise exception 'A photo in use must be kept and queued, whoever removes it';
+  end if;
   delete from storage.objects where bucket_id = 'evidence' and name like pg_temp.uid(4) || '/%';
   perform set_config('storage.allow_delete_query', 'false', true);
 end;

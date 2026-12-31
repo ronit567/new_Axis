@@ -64,6 +64,9 @@ The report id at the end is optional. Leave it out when nobody filed a report.
    | Fraud, serious harassment, or a second suspension | `mod.ban` |
    | Threat, or anything sexual involving a minor | `mod.ban` at once, then see below |
 
+   A suspension or ban hides listings but leaves their photos online. If a photo
+   is the problem, see "Taking photos offline".
+
 4. **Close it** with `mod.resolve`. The note is for the team; the person who
    reported cannot read it.
 5. **Never say who reported.** Reports are confidential, and the app says so.
@@ -98,7 +101,8 @@ their action was refused, and gives the contact address. The seller of a removed
 listing sees nothing, so email them if they should know.
 
 Someone who is banned cannot sign in to delete their account. If they ask by
-email, confirm the address and delete the user in the dashboard. The ban stays.
+email, confirm the address and delete the user in the dashboard. The ban stays,
+and their listing photos and profile photo are queued for removal.
 
 To change wording on a profile rather than act against the person:
 
@@ -119,14 +123,16 @@ A report is always filed, even when copying what was reported fails.
 | `complete` | Everything was copied. `photos_expected` is 0 when there were no photos | Nothing |
 | `photos waiting` | Copies are on their way | Nothing, unless it stays past the next hour |
 | `photos stalled` | A copy failed three times or more. See `photo_attempts` and `photo_last_attempt` | Check the `report-alert` logs. If the file cannot be copied, look at it now, then `mod.skip_photo_copies` |
-| `photos not listed` | The text was copied, but the photos were not set aside. `evidence_error` says why | Retried every hour from the saved copy |
+| `photos not listed` | The text was copied, but the list of photos failed. `evidence_error` says why | Retried every hour from the saved copy. Until then every original it names is kept, even if the listing or account is deleted |
 | `photos unavailable` | Some photos were already gone, or were skipped. `photos_unavailable` says how many | Decide on what is there |
 | `no copy` | Nothing was copied. `evidence_error` says why | It is **not** retried: the listing and messages may have changed since. Look at them now. The `current_*` columns show today's values, not what was reported |
 
 Removing a listing, deleting one and deleting an account all queue the photos,
 and `photo-cleanup` removes the files within about a minute. **Until a file is
 removed, its own address still opens.** A photo a report needs waits for its copy
-first. A photo that is back in use by its listing or profile is left alone.
+first. A photo that its listing or profile shows is never removed: the request is
+remembered, and the file goes when nothing shows it any more. That includes a file
+deleted in the Storage dashboard, so take it off the listing or profile first.
 
 `mod.photo_status()` shows the whole queue in one row. An hour after any report or
 removal, every count should be 0 and both `..._worker_ready` columns true:
@@ -140,6 +146,36 @@ removal, every count should be 0 and both `..._worker_ready` columns true:
 `select private.run_report_maintenance();` and
 `select private.dispatch_photo_cleanup();` ask the two workers to run now.
 Do not delete rows from `storage.objects` by hand: that leaves the file behind.
+
+### Taking photos offline
+
+**`mod.suspend` and `mod.ban` do not remove any photo.** They hide the listings in
+the app, and a lift brings them back complete. But listing photos have public
+addresses, so anyone who already has one can still open it. When the photo itself
+has to go, remove the listing as well. Removal cannot be undone.
+
+```sql
+-- One listing
+select mod.remove_listing('<listing>', '<your name>', '<why>', '<report>');
+
+-- Everything a banned person posted
+select mod.remove_listing(id, '<your name>', '<why>')
+  from public.listings where seller_id = '<user>' and removed_at is null;
+
+-- Their profile photo
+update public.profiles set avatar_url = null where id = '<user>';
+```
+
+Then check that it worked:
+
+1. `mod.photo_status()` shows `to_remove` and `held_for_copy` back at 0. A photo
+   waiting for a report copy stays online until the copy exists.
+2. Open the photo's address in a private window. A phone or browser that has
+   already loaded it can keep showing its own copy for about an hour, and nobody
+   can take back a copy someone saved.
+
+Profile photos have no public address. The app opens them through temporary links,
+which stop working once the file is removed.
 
 ## Finding someone
 

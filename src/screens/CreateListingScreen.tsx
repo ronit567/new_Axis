@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ListingRepository } from '../repositories/ListingRepository';
-import { errorMessage } from '../lib/errors';
+import { DisplayError, errorMessage } from '../lib/errors';
+import { useReleaseControls } from '../components/ReleaseControlsGate';
+import { postingPauseReason } from '../lib/releaseControls';
 import {
   View,
   Text,
@@ -56,6 +58,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
   });
   const { form, busy, done, fields, error, discarding } = useDraftForm(draft, supportsCourseCode);
   const createListing = useCreateListing();
+  const controls = useReleaseControls();
   const [posting, setPosting] = useState(false);
   const hasDraftCourse = form.category === 'Textbooks' && !!form.courseCode.trim();
   const checkingDraftCourse = hasDraftCourse && checkingCourseSupport;
@@ -77,6 +80,8 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         notifyPosted(keep);
         return;
       }
+      const pauseReason = postingPauseReason(controls, form.category);
+      if (pauseReason) throw new DisplayError(pauseReason);
       await createListing.mutateAsync({
         listingId: draft.id,
         title: form.title.trim(),

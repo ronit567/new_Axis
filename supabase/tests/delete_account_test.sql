@@ -313,6 +313,23 @@ select pg_temp.assert(
   coalesce(current_setting('storage.allow_delete_query', true), 'false') <> 'true',
   'cleanup_deleted_listing_images() must leave storage.allow_delete_query off');
 
+-- ── Scenario 5: an account deleted in the dashboard, not by its owner. Nothing in
+--    the database points at the profile photo or a leftover upload, so both have
+--    to be queued by the deletion itself (0059).
+insert into storage.objects (bucket_id, name) values
+  ('avatars', '77777777-7777-7777-7777-777777777777/17.jpg'),
+  ('listing-images', '77777777-7777-7777-7777-777777777777/leftover/0.jpg');
+update public.profiles set avatar_url = id || '/17.jpg' where id = '77777777-7777-7777-7777-777777777777';
+select pg_temp.assert(pg_temp.offered('77777777-7777-7777-7777-777777777777') = 1,
+  'before the deletion only the deleted listing''s photo may be queued');
+delete from auth.users where id = '77777777-7777-7777-7777-777777777777';
+select pg_temp.assert(pg_temp.offered('77777777-7777-7777-7777-777777777777') = 3,
+  'a deletion from the dashboard must queue the profile photo and every upload');
+insert into auth.users (id, email) values ('88888888-8888-8888-8888-888888888888', 'nophotos@test.uwo.ca');
+delete from auth.users where id = '88888888-8888-8888-8888-888888888888';
+select pg_temp.assert(not exists (select 1 from private.account_photo_cleanup where user_id = '88888888-8888-8888-8888-888888888888'),
+  'an account without photos must leave nothing behind');
+
 select 'ALL ACCOUNT-DELETION TESTS PASSED' as result;
 
 rollback;

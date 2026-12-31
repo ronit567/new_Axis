@@ -6,15 +6,17 @@ import PrimaryButton from './PrimaryButton';
 type Props = {
   message: string;
   onRetry: () => void;
+  action?: { title: string; onPress: () => void };
 };
 
-export default function ErrorState({ message, onRetry }: Props) {
+export default function ErrorState({ message, onRetry, action }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
         <Ionicons name="alert-circle-outline" size={56} color={COLORS.error} />
       </View>
       <Text style={styles.message}>{message}</Text>
+      {action && <PrimaryButton {...action} style={styles.action} />}
       <PrimaryButton title="Try again" onPress={onRetry} style={styles.button} />
     </View>
   );
@@ -43,6 +45,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 21,
     marginBottom: SIZES.lg,
+  },
+  action: {
+    minWidth: 160,
+    width: undefined,
+    marginBottom: SIZES.base,
   },
   button: {
     minWidth: 160,
