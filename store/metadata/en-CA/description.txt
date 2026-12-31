@@ -1,9 +1,10 @@
 Buy, sell and trade with the Western University community in London, Ontario. Browse listings without an account. Sign in with a verified Western-issued email to post, save listings and message sellers.
 
-- Find textbooks, furniture, electronics, clothing and more with category, condition and price filters.
+- Find textbooks by course code and narrow results by category, condition and price.
 - Post items with photos and a price, give them away or offer a trade.
 - Ask questions or make an offer in a message. Reply to a specific message or add a reaction.
-- Turn on optional message notifications to return to the conversation.
+- Turn on optional alerts for messages, changes to saved listings and new matches for a saved search.
+- Share a listing link and find ideas for meeting in a public place on campus.
 - Report listings, profiles or conversations, block accounts or delete your account in Settings.
 
 Buyers and sellers arrange pickup and payment directly. Axis does not process payments. You must be at least 16 to have an account.

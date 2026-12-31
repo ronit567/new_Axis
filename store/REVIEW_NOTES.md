@@ -17,8 +17,9 @@ London, Ontario. Buyers and sellers arrange in-person exchanges. Axis does
 not process payments or offer in-app purchases.
 
 This update refreshes Home, Search, Listings, Messages and Profile. Chat
-supports quoted replies and reactions. New messages can send an optional
-push notification with a generic preview. The Tickets category is hidden.
+supports quoted replies and reactions. Search supports textbook course codes.
+Optional alerts cover new messages, changes to saved listings and new matches
+for saved searches. The Tickets category is hidden.
 
 BROWSE WITHOUT AN ACCOUNT (GUIDELINE 5.1.1(v))
 
@@ -37,13 +38,18 @@ of these notes. The two accounts have sample listings and a conversation.
 1. Use Home or Search to open a listing. Use the centre "+" tab to post a
    listing with a photo. Camera or photo library access is requested when
    you choose that source.
-2. Open a listing from the other account and choose "Message seller." In
+2. Open a listing from the other account and choose "Message." In
    the conversation, press a message to reply or react.
 3. On the receiving device, open Profile → Settings → Notifications, choose
    "Turn on notifications" and allow notifications in iOS. Background Axis,
    then send a message from the other account. Tap "New message" to open
    the conversation as its recipient.
-4. In Profile → Settings → Account deletion, choose "Delete account" and
+4. In the Notifications section of Settings, enable "Saved listing updates."
+   Save a listing from the other account, then edit its price on that account.
+   For a saved search, search for an item with no results and choose "Notify
+   me about new matches." Post an item that matches from the other account.
+   Manage the alert in Settings → Saved search alerts.
+5. In Profile → Settings → Account deletion, choose "Delete account" and
    type DELETE. Try this after the other signed-in flows. Deletion removes
    account data subject to the safety retention described in the Privacy
    Policy. Use the other account to continue testing.
@@ -62,6 +68,7 @@ SERVICES AND PRIVACY
 
 Supabase provides sign-in, data and storage. Resend sends report emails.
 Sentry receives scrubbed crash and failed-request diagnostics. Expo and Apple
-Push Notification service deliver opted-in message notifications. Push previews omit names and
-message text. The retained delivery token is disclosed as Device ID for app
-functionality. Axis does not use these services for advertising or tracking.
+Push Notification service deliver optional alerts. Previews omit names,
+listing titles, saved search terms and message text. The delivery token is
+disclosed as Device ID. Saved search terms and filters are disclosed as Search
+History and are used to find matching listings. Axis does not use these services for advertising or tracking.
