@@ -5,6 +5,9 @@ import SettingsScreen from '../SettingsScreen';
 const mockDelete = jest.fn();
 const mockSignOut = jest.fn();
 const navigate = jest.fn();
+jest.mock('../../hooks/usePushNotifications', () => ({ usePushSettings: () => ({ supported: false }) }));
+jest.mock('../../lib/push/invitation', () => ({ PUSH_EXPLANATION: {} }));
+
 jest.mock('../../context/AuthContext', () => ({ useAuth: () => ({ signOut: mockSignOut }) }));
 jest.mock('../../hooks/useProfile', () => ({ useDeleteAccount: () => ({ mutateAsync: mockDelete }) }));
 

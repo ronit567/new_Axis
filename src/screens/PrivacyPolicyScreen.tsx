@@ -47,6 +47,26 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         report something.
       </Text>
 
+      <Text style={styles.sectionTitle}>Notifications</Text>
+      <Text style={styles.paragraph}>
+        Axis only sends notifications if you allow them. When you do, your phone
+        gives Axis a push token, an address that lets a notification reach that
+        device. We store the token with your account and use it only to tell you
+        about new messages. A notification only tells you that you have a new
+        message — never who sent it or what it says — and carries an internal
+        reference so the app can open the right conversation once you are signed
+        in.
+      </Text>
+      <Text style={styles.paragraph}>
+        Notifications travel through Expo's push service and then Apple Push
+        Notification service (on iPhone and iPad) or Firebase Cloud Messaging
+        (on Android), which process the token and the notification to deliver
+        it. You can turn message notifications off in Settings, or turn off
+        notifications for Axis in your device settings, at any time. Signing out
+        or deleting your account disconnects the device, and disconnected device
+        records are deleted within 30 days.
+      </Text>
+
       <Text style={styles.sectionTitle}>How we share information</Text>
       <Text style={styles.paragraph}>
         Your active listings, including their photos, title, description, price,
@@ -57,13 +77,13 @@ export default function PrivacyPolicyScreen({ navigation }: Props) {
         information, and we do not use it for advertising or tracking.
       </Text>
       <Text style={styles.paragraph}>
-        Three service providers process data on our behalf, and all are contractually
+        Four service providers process data on our behalf, and all are contractually
         required to protect it: Supabase hosts our database, file storage, and
         sign-in; Resend delivers our emails, including report alerts to our team and
         the confirmation sent to you when you file a report; and Sentry receives
-        crash reports when the app fails. They may store or process data outside
+        crash reports when the app fails. Expo relays notifications you enable to Apple's or Google's delivery service. These services may process data outside
         Canada. Crash reports contain the technical details of the failure and your device model — never
-        your name, email, messages, or listings. We share data otherwise only when
+        your name, email, messages, listings, or push token. We share data otherwise only when
         required by law or to protect the safety of our community.
       </Text>
 

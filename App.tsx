@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import { Alert } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -27,11 +27,21 @@ import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import { initCrashReporting } from './src/lib/sentry';
+import { configureForegroundPresentation } from './src/lib/push/native';
+import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Before anything renders, so a throw during the first mount is still reported.
 initCrashReporting();
+
+// A push that arrives while Axis is open stays silent at the OS level: the
+// in-app realtime banner (NotificationBannerContext) already covers it.
+configureForegroundPresentation();
+
+// If the bundled fonts fail to load — or never report back — the app starts on
+// the system font instead of sitting on the splash screen forever.
+const FONT_LOAD_TIMEOUT_MS = 4000;
 
 // ── Signed-out: auth & onboarding ──
 import WelcomeScreen from './src/screens/WelcomeScreen';
@@ -245,22 +255,42 @@ function RootNavigator() {
   );
 }
 
+/**
+ * Push notifications' two root responsibilities, mounted once inside every
+ * provider they need: keeping this device's registration in step with the
+ * session (never prompting), and routing a tapped notification once auth, the
+ * profile and the signed-in navigator are all ready. Renders nothing.
+ */
+function PushNotificationsBridge() {
+  usePushRegistration();
+  usePushTapRouting();
+  return null;
+}
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
     DMSans_700Bold,
     DMSans_800ExtraBold,
   });
+  const [fontWaitOver, setFontWaitOver] = useState(false);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    const timer = setTimeout(() => setFontWaitOver(true), FONT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const ready = fontsLoaded || !!fontError || fontWaitOver;
+
+  useEffect(() => {
+    if (ready) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded]);
+  }, [ready]);
 
-  if (!fontsLoaded) {
+  if (!ready) {
     return null;
   }
 
@@ -275,6 +305,7 @@ export default function App() {
         <QueryProvider>
           <SafeAreaProvider>
             <NotificationBannerProvider>
+              <PushNotificationsBridge />
               <NavigationContainer ref={navigationRef}>
                 <RootNavigator />
               </NavigationContainer>

@@ -29,6 +29,7 @@ import ActivitySpinner from '../components/ActivitySpinner';
 import ErrorState from '../components/ErrorState';
 import Avatar from '../components/Avatar';
 import RemoteImage from '../components/RemoteImage';
+import { invitePushPermission } from '../lib/push/invitation';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../context/AuthContext';
 import { useMessages, useSendMessage, useReadReceipts, useComposer, useMessageReactions, reactionsWithChoice } from '../hooks/useMessages';
@@ -185,10 +186,11 @@ function ChatThread({ navigation, route }: Props) {
     setInputText('');
     setReplyId(undefined);
     nearEnd.current = true;
+    const senderId = user?.id;
     sendMessage.mutate({
       id: Crypto.randomUUID(), listingId, receiverId: partnerId, body: text,
       ...(replyTarget && { replyToId: replyTarget.id }),
-    });
+    }, { onSuccess: () => { if (senderId) void invitePushPermission('message', senderId); } });
   };
 
   // Only offered when the thread has a listing we can still show (title

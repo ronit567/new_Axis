@@ -14,7 +14,7 @@ TypeScript, the architecture guard and 625 automated tests passed. The simulator
 
 Carry the quoted reply through the optimistic send and retry path. Show a neutral fallback for a message that is unavailable. Keep reactions scoped to conversation participants and preserve the existing behavior for blocks, reports, deleted accounts and signed-out devices. Keep older app versions able to read and send messages while new versions adopt the new fields.
 
-Reconcile the existing push notification branch with the release branch. Verify opt-in, device registration, sign-out, foreground and background delivery, and opening the exact conversation from a notification. Confirm notifications respect blocks and preferences. Use real iPhones for the final check. [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+The 1.1.0 candidate includes the push registration, dispatch and tap-routing code. Apply the staging setup in [Push notifications](../PUSH_NOTIFICATIONS.md), then verify opt-in, device registration, sign-out, foreground and background delivery, and opening the exact conversation from a notification. Confirm notifications respect blocks and preferences. Use real iPhones for the final check. [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
 **Done when** two seeded accounts can exchange messages, reply, react, reconnect and retry without duplicates or losing the draft, and a notification returns to the right conversation.
 

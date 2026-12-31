@@ -8,8 +8,11 @@ import {
 import { operationCode } from '../lib/errors'
 import { captureOperationFailure } from '../lib/sentry'
 import { clearDeviceSession, supabase } from '../lib/supabase'
+import { detachPushForSignOut } from '../lib/push/lifecycle'
 import { clearAvatarUrlCache } from '../lib/avatarUrls'
 import { isRetryableError, MAX_QUERY_RETRIES, retryDelayMs } from '../lib/retryPolicy'
+
+const PUSH_DETACH_TIMEOUT_MS = 2500
 
 function isUnauthorized(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false
@@ -34,6 +37,9 @@ export function setViewer(id: string | null) {
 async function endSession() {
   const client = queryClient
   try {
+    await detachPushForSignOut(PUSH_DETACH_TIMEOUT_MS)
+    // A different account can take over while an offline detach times out.
+    if (client !== queryClient) return
     const result = await supabase.auth.signOut().catch(error => ({ error }))
     if (result.error && client === queryClient) await clearDeviceSession()
   } finally {

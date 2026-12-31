@@ -9,6 +9,7 @@ const navigate = jest.fn();
 const mockSend = jest.fn();
 const mockReact = jest.fn();
 const mockMessages: Message[] = [];
+jest.mock('../../lib/push/invitation', () => ({ invitePushPermission: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'new-message' }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
@@ -76,7 +77,7 @@ it('quotes the selected message in the composer and sends its ID', () => {
   fireEvent.press(screen.getByRole('button', { name: 'Send message' }));
   expect(mockSend).toHaveBeenCalledWith({
     id: 'new-message', receiverId: 'p', listingId: null, body: 'Draft', replyToId: 'original',
-  });
+  }, expect.objectContaining({ onSuccess: expect.any(Function) }));
   expect(screen.queryByText('Replying to Alex')).toBeNull();
 });
 

@@ -388,6 +388,35 @@ export type Database = {
           },
         ]
       }
+      // MANUAL ADDITION (pending regen): 0056. SELECT-only for the owner;
+      // writes go through set_message_push_enabled(). push_installations and
+      // push_outbox are revoked from client roles and deliberately absent.
+      push_preferences: {
+        Row: {
+          message_push_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          message_push_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          message_push_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_color: string | null
@@ -603,6 +632,33 @@ export type Database = {
           avatar_color: string | null
           blocked_at: string
         }[]
+      }
+      // MANUAL ADDITION (pending regen): 0056's client RPCs. The worker RPCs
+      // (push_claim_*/push_finalize_*) are service_role only and left out.
+      register_push_installation: {
+        Args: {
+          p_expo_push_token: string
+          p_platform: string
+          p_installation_id?: string | null
+          p_capability?: string | null
+        }
+        Returns: {
+          installation_id: string
+          installation_generation: number
+          capability: string
+        }[]
+      }
+      confirm_push_installation: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      revoke_push_installation: {
+        Args: { p_installation_id: string; p_generation: number; p_capability: string }
+        Returns: boolean
+      }
+      set_message_push_enabled: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
       }
     }
     Enums: {
