@@ -102,8 +102,8 @@ export function toSeller(row: ProfileRow): Seller {
 // What a signed-out guest may read from a listing (0053): every column except
 // seller_id, which anon has no grant on — so a guest read must name its columns,
 // since `select('*')` would ask for seller_id and fail. Keep in step with the
-// GRANTs in 0053_guest_browse.sql and 0062_edits_without_review.sql.
-export type GuestListingRow = Omit<ListingRow, 'seller_id'>;
+// GRANT in 0053_guest_browse.sql.
+export type GuestListingRow = Omit<ListingRow, 'seller_id' | 'course_code'> & { course_code?: string | null };
 export const GUEST_LISTING_COLUMNS =
   'id, title, description, price, is_free, is_trade, condition, category, pickup, image_urls, thumb_urls, status, views, created_at, edited_at';
 
@@ -134,6 +134,7 @@ export function toListing(
     // fabricated). Always null until a badge/price-history feature is designed.
     badge: null,
     description: row.description ?? '',
+    ...(row.category === 'Textbooks' && row.course_code ? { courseCode: row.course_code } : {}),
     views: row.views,
     postedAgo: timeAgo(row.created_at),
     isEdited: !!row.edited_at,

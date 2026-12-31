@@ -41,6 +41,7 @@ import {
   shareMessage,
 } from '../lib/formatPrice';
 import { useAuth } from '../context/AuthContext';
+import DiscoveryListings from '../components/DiscoveryListings';
 import { useListing, useMarkListingSold, useRelistListing, useDeleteListing } from '../hooks/useListings';
 import { useToggleSaved } from '../hooks/useSavedListings';
 import { useProfile } from '../hooks/useProfile';
@@ -300,8 +301,7 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
   const sold = listing.status === 'sold';
   const condition = listing.condition === 'Good' || listing.condition === 'Fair'
     ? `${listing.condition} condition` : listing.condition;
-  const meta = [sold && 'Sold', condition, listing.postedAgo && `Posted ${listing.postedAgo}`,
-    listing.isEdited && 'Edited']
+  const meta = [sold && 'Sold', condition, listing.courseCode, listing.postedAgo && `Posted ${listing.postedAgo}`]
     .filter(Boolean).join(' · ');
 
   // Cancel the scroll offset for the gallery until the sheet covers it.
@@ -488,6 +488,17 @@ export default function ListingDetailScreen({ navigation, route }: Props) {
                   <Text style={styles.rowDetail}>Campus pickup</Text>
                 </View>
               </View>
+            )}
+            {listing.category && (
+              <DiscoveryListings
+                title={`More in ${listing.category}`}
+                category={listing.category}
+                excludeId={listing.id}
+                onOpen={item => navigation.push('ListingDetail', { listingId: item.id })}
+                onSave={item => {
+                  if (requireAccount('save')) toggleSavedMutation.mutate(item);
+                }}
+              />
             )}
           </View>
         </Animated.ScrollView>

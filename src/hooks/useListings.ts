@@ -110,6 +110,24 @@ export function useListing(id: string) {
 //
 // Offset-paginated like useListings, so a broad search isn't capped at one
 // page with no way to see more — onEndReached loads the next page instead.
+export function useListingCategoryCounts(active: boolean) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['listingCategoryCounts', user?.id ?? null],
+    queryFn: ListingRepository.getCategoryCounts,
+    enabled: canBrowse && active,
+  })
+}
+
+export function useDiscoveryListings(category?: string, excludeId?: string, enabled = true) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['discoveryListings', user?.id ?? null, category, excludeId],
+    queryFn: async () => (await ListingRepository.getAll(user?.id ?? null, { category, excludeId, limit: 4 })).items,
+    enabled: canBrowse && enabled,
+  })
+}
+
 export function useSearchListings(query: string, filters: ListingSearchFilters) {
   const { user, canBrowse } = useAuth()
   const [debounced, setDebounced] = useState({ query, filters })
@@ -199,6 +217,9 @@ export function useCreateListing() {
       const patch: Partial<CreateListingInput> = {}
       for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
         if (found[key] !== fields[key]) Object.assign(patch, { [key]: fields[key] })
+      }
+      if (fields.category === 'Textbooks' && found.course_code && fields.course_code === undefined) {
+        patch.course_code = null
       }
       if (JSON.stringify(found.image_urls) !== JSON.stringify(upload.urls) ||
           JSON.stringify(found.thumb_urls) !== JSON.stringify(upload.thumbUrls)) {

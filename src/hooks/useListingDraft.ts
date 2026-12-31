@@ -3,6 +3,7 @@ import { Alert } from 'react-native'
 import { useNavigation, usePreventRemove } from '@react-navigation/native'
 import { useAuth } from '../context/AuthContext'
 import { useListingForm, type ListingFormInitial } from '../components/listing/useListingForm'
+import { normalizeCourseCode } from '../lib/courseCode'
 import { parsePrice } from '../lib/formatPrice'
 import { StorageRepository } from '../repositories/StorageRepository'
 import { errorMessage } from '../lib/errors'
@@ -28,6 +29,7 @@ async function loadDraft(userId: string, active: () => boolean): Promise<LoadedD
     const names = (uris: string[]) => JSON.stringify(uris.map(uri => uri.split('/').pop()))
     const changed = saved.title?.trim() !== listing.title ||
       (saved.description ?? '').trim() !== (listing.description ?? '') ||
+      (saved.category === 'Textbooks' && normalizeCourseCode(saved.courseCode ?? '') !== (listing.course_code ?? null)) ||
       (saved.pickup ?? '').trim() !== (listing.pickup ?? '') ||
       !!saved.isFree !== !!listing.is_free || !!saved.isTrade !== !!listing.is_trade ||
       (!saved.isFree && !saved.isTrade && parsePrice(saved.price ?? '') !== listing.price) ||
@@ -82,8 +84,8 @@ export function useListingDraft() {
 }
 
 function listingFields(form: ReturnType<typeof useListingForm>) {
-  const { title, description, price, category, condition, isFree, isTrade, pickup, photos } = form
-  return { title, description, price, category, condition, isFree, isTrade, pickup, photos }
+  const { title, description, courseCode, price, category, condition, isFree, isTrade, pickup, photos } = form
+  return { title, description, courseCode, price, category, condition, isFree, isTrade, pickup, photos }
 }
 
 export function useEditClose(form: ReturnType<typeof useListingForm>, saving: boolean) {

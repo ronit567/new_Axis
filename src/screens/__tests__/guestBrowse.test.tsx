@@ -28,6 +28,7 @@ const mockToggleSaved = jest.fn();
 const mockIdleMutation = { mutate: jest.fn(), mutateAsync: jest.fn() };
 jest.mock('../../hooks/useListings', () => ({
   useListing: () => mockUseListing(),
+  useDiscoveryListings: () => ({}),
   useMarkListingSold: () => mockIdleMutation,
   useRelistListing: () => mockIdleMutation,
   useDeleteListing: () => mockIdleMutation,

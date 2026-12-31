@@ -78,6 +78,7 @@ function CreateForm({ navigation, draft, reload }: Pick<Props, 'navigation'> & {
         is_trade: form.isTrade,
         condition: form.condition as 'Like new' | 'Good' | 'Fair',
         category: form.category,
+        ...(form.normalizedCourseCode ? { course_code: form.normalizedCourseCode } : {}),
         pickup: form.pickup.trim(),
         photos,
       });

@@ -96,6 +96,23 @@ it('posts once on a double tap, leaves without asking, and forgets the draft', a
   view.unmount();
 });
 
+it('restores a textbook course from draft and posts its canonical spelling', async () => {
+  await AsyncStorage.setItem('listing-draft:me', JSON.stringify({ id: 'd1', initial: {
+    title: 'Textbook', category: 'Textbooks', price: '45', courseCode: 'chem-2213a',
+    photos: [{ uri: 'file:///old/listing-d1/a.jpg', mimeType: null, isLocal: true }],
+  } }));
+  (ListingRepository.create as jest.Mock).mockResolvedValueOnce({ id: 'd1' });
+  const { nav, view } = await open();
+  const field = view.getByLabelText('Course code (optional)');
+  expect(field.props.value).toBe('chem-2213a');
+  fireEvent.changeText(field, 'chem');
+  expect(view.getByLabelText('Post listing')).toBeDisabled();
+  fireEvent.changeText(field, 'chem-2213a');
+  await act(async () => { fireEvent.press(view.getByLabelText('Post listing')); });
+  expect(ListingRepository.create).toHaveBeenCalledWith('me', 'd1', expect.objectContaining({ course_code: 'CHEM 2213A' }));
+  expect(where(nav)).toBe('Home');
+});
+
 it('can close the screen if the draft cannot be loaded', async () => {
   (AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('offline'));
   const { nav, view } = await open('Try again');
