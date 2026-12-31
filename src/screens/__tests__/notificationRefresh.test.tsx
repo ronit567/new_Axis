@@ -51,7 +51,9 @@ it.each(['a list', 'an empty list', 'no data'])('handles failed polls after load
 });
 
 it('opens a listing from its search match and marks the notification read', async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } },
+  });
   const navigate = jest.fn();
   const message = 'A new listing matches one of your saved searches';
   mockList.mockReset().mockResolvedValue([{

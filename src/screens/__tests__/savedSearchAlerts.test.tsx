@@ -20,7 +20,9 @@ it('shows saved criteria and turns off only the selected search', async () => {
     .mockResolvedValueOnce([chemistry, furniture])
     .mockResolvedValue([furniture])
   const remove = jest.spyOn(SavedSearchAlertRepository, 'remove').mockResolvedValue()
-  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } })
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false }, mutations: { gcTime: Infinity } },
+  })
   const view = render(
     <SafeAreaProvider initialMetrics={{
       frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 },
