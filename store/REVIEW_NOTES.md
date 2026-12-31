@@ -39,7 +39,8 @@ of these notes. The two accounts have sample listings and a conversation.
    listing with a photo. Camera or photo library access is requested when
    you choose that source.
 2. Open a listing from the other account and choose "Message." In
-   the conversation, press a message to reply or react.
+   a fresh conversation, check the "Meet safely" card. After sending a
+   message, press it to reply or react.
 3. On the receiving device, open Profile → Settings → Notifications, choose
    "Turn on notifications" and allow notifications in iOS. Background Axis,
    then send a message from the other account. Tap "New message" to open
@@ -48,8 +49,12 @@ of these notes. The two accounts have sample listings and a conversation.
    Save a listing from the other account, then edit its price on that account.
    For a saved search, search for an item with no results and choose "Notify
    me about new matches." Post an item that matches from the other account.
-   Manage the alert in Settings → Saved search alerts.
-5. In Profile → Settings → Account deletion, choose "Delete account" and
+   Check Home → Notifications on the receiving account for both updates.
+   With Axis in the background, both use the push title "Listing update."
+   Manage search alerts in Settings → Saved search alerts.
+5. Share an active listing from its detail page. Sign out, then open the
+   shared link on the same iPhone and verify the listing opens as a guest.
+6. In Profile → Settings → Account deletion, choose "Delete account" and
    type DELETE. Try this after the other signed-in flows. Deletion removes
    account data subject to the safety retention described in the Privacy
    Policy. Use the other account to continue testing.
@@ -71,4 +76,5 @@ Sentry receives scrubbed crash and failed-request diagnostics. Expo and Apple
 Push Notification service deliver optional alerts. Previews omit names,
 listing titles, saved search terms and message text. The delivery token is
 disclosed as Device ID. Saved search terms and filters are disclosed as Search
-History and are used to find matching listings. Axis does not use these services for advertising or tracking.
+History and are used to find matching listings. Axis does not use these
+services for advertising or tracking.
