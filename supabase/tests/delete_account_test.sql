@@ -330,6 +330,29 @@ delete from auth.users where id = '88888888-8888-8888-8888-888888888888';
 select pg_temp.assert(not exists (select 1 from private.account_photo_cleanup where user_id = '88888888-8888-8888-8888-888888888888'),
   'an account without photos must leave nothing behind');
 
+-- ── Scenario 6: an upload that is still being stored when its account goes. The
+--    file is registered last, and by then there is nobody to register it for (0059).
+create function pg_temp.register(p_bucket text, p_name text) returns text language plpgsql as $$
+begin
+  insert into storage.objects (bucket_id, name) values (p_bucket, p_name);
+  return 'ok';
+exception when others then
+  return sqlstate;
+end;
+$$;
+select pg_temp.assert(pg_temp.register('avatars', '77777777-7777-7777-7777-777777777777/18.jpg') = '42501'
+    and pg_temp.register('listing-images', '77777777-7777-7777-7777-777777777777/late/0.jpg') = '42501',
+  'an upload must not be registered for a deleted account');
+select pg_temp.assert(pg_temp.offered('77777777-7777-7777-7777-777777777777') = 3,
+  'a refused upload must not change what is queued');
+insert into auth.users (id, email) values ('99999999-9999-9999-9999-999999999999', 'uploads@test.uwo.ca');
+select pg_temp.assert(pg_temp.register('avatars', '99999999-9999-9999-9999-999999999999/1.jpg') = 'ok'
+    and pg_temp.register('listing-images', 'not-a-person/0.jpg') = 'ok',
+  'an existing account, and a folder that is nobody''s, must still take uploads');
+delete from auth.users where id = '99999999-9999-9999-9999-999999999999';
+select pg_temp.assert(pg_temp.offered('99999999-9999-9999-9999-999999999999') = 1,
+  'an upload registered before the deletion must be queued by it');
+
 select 'ALL ACCOUNT-DELETION TESTS PASSED' as result;
 
 rollback;
