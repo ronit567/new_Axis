@@ -143,7 +143,7 @@ begin
   ),
   -- Serialize against a first claim that can still cancel for opt-out. The
   -- row lock rechecks eligibility after a concurrent claim finishes. Jobs
-  -- already being sent stay unlocked so the worker can finalize them.
+  -- whose claim has already committed are excluded from the lock predicate.
   unsent as materialized (
     select o.id, o.status
       from public.push_outbox o
