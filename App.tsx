@@ -27,6 +27,7 @@ import Screen from './src/components/layout/Screen';
 import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import ReleaseControlsGate from './src/components/ReleaseControlsGate';
 import { initCrashReporting } from './src/lib/sentry';
 import { configureForegroundPresentation } from './src/lib/push/native';
 import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
@@ -308,18 +309,20 @@ export default function App() {
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
       <ListingNavigationProvider>
-        <AuthProvider>
-          <QueryProvider>
-            <SafeAreaProvider>
-              <NotificationBannerProvider>
-                <PushNotificationsBridge />
-                <NavigationContainer ref={navigationRef}>
-                  <RootNavigator />
-                </NavigationContainer>
-              </NotificationBannerProvider>
-            </SafeAreaProvider>
-          </QueryProvider>
-        </AuthProvider>
+        <SafeAreaProvider>
+          <ReleaseControlsGate>
+            <AuthProvider>
+              <QueryProvider>
+                <NotificationBannerProvider>
+                  <PushNotificationsBridge />
+                  <NavigationContainer ref={navigationRef}>
+                    <RootNavigator />
+                  </NavigationContainer>
+                </NotificationBannerProvider>
+              </QueryProvider>
+            </AuthProvider>
+          </ReleaseControlsGate>
+        </SafeAreaProvider>
       </ListingNavigationProvider>
     </ErrorBoundary>
   );

@@ -3,6 +3,12 @@
     "name": "Axis",
     "slug": "axis-app",
     "version": "1.1.0",
+    "runtimeVersion": { "policy": "fingerprint" },
+    "updates": {
+      "url": "https://u.expo.dev/70c7989f-96c1-4b70-b9a1-609df41b296e",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -149,6 +155,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-asset",
       [
         "expo-image-picker",
         {
