@@ -284,9 +284,8 @@ kicks the worker), but retries and receipt checks wait for the next message.
   Service Account* › *Push Notifications (FCM V1)*.
 - Until this is done, Android can't obtain a push token. The app carries on
   without push; nothing crashes.
-- Android uses the app icon for notifications. A monochrome
-  `notification-icon.png` added to the plugin's `icon` option would render
-  better.
+- Android notifications use the monochrome Axis mark configured as
+  `assets/notification-icon.png` in the Expo notifications plugin.
 
 ### 7. Privacy review before submission
 

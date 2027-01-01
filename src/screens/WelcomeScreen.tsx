@@ -55,6 +55,7 @@ export default function WelcomeScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={[styles.page, { paddingTop: insets.top }]}
         contentInsetAdjustmentBehavior="never"
+        alwaysBounceVertical={false}
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.column, styles.hero, horizontalInsets]}>
