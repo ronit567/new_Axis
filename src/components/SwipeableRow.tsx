@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../constants/theme';
+import { COLORS, SIZES } from '../constants/theme';
 import { CURVE, DURATION, SPRING, timing } from '../constants/motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { haptics } from '../lib/haptics';
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: SIZES.sm,
     fontWeight: '600',
     includeFontPadding: false,
   },

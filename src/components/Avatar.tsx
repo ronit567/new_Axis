@@ -43,7 +43,10 @@ export default function Avatar({ url, initials, color, size, style, textStyle }:
         style,
       ]}
     >
-      <Text style={[styles.initials, { fontSize: size * 0.38 }, textStyle]}>{initials}</Text>
+      {/* The circle keeps its size, so its letters do too. */}
+      <Text allowFontScaling={false} style={[styles.initials, { fontSize: size * 0.38 }, textStyle]}>
+        {initials}
+      </Text>
       {resolved ? (
         <Image
           source={cacheKey ? { uri: resolved, cacheKey } : { uri: resolved }}

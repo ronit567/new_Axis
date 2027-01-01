@@ -24,7 +24,10 @@ function conversation(
     listingTitle: 'Calculus textbook',
     listingPrice: 45,
     listingThumbUrl: null,
-    listingImageColor: '#E8E0F5',
+    listingSold: false,
+    lastMessageMine: false,
+    lastMessageId: 'old-' + partnerId,
+    lastCreatedAt: '2026-02-01T10:00:00Z',
     lastMessage: 'old',
     lastMessageAt: '2d ago',
     unreadCount: 0,
@@ -48,7 +51,7 @@ function message(over: Partial<Message> = {}): Message {
 
 describe('applyMessageToInbox', () => {
   it('updates the thread, counts the unread and moves it to the top', () => {
-    const inbox = [conversation('blake'), conversation('avery', { unreadCount: 2 })];
+    const inbox = [conversation('blake', { lastCreatedAt: '2026-02-02T10:00:00Z' }), conversation('avery', { unreadCount: 2, lastMessageMine: true })];
 
     const next = applyMessageToInbox(inbox, message(), ME, true);
 
@@ -56,11 +59,22 @@ describe('applyMessageToInbox', () => {
     expect(next?.[0]).toMatchObject({
       lastMessage: 'Is this still available?',
       lastMessageAt: 'just now',
+      lastMessageMine: false,
       unreadCount: 3,
       listingTitle: 'Calculus textbook',
     });
     // The input is a cache value: it must not be mutated.
     expect(inbox[1].unreadCount).toBe(2);
+  });
+
+  it('keeps the newest preview when messages arrive in reverse order', () => {
+    const newer = message({ id: 'b', body: 'later', createdAt: '2026-07-03T10:00:02Z' });
+    const older = message({ id: 'a', body: 'earlier', createdAt: '2026-07-03T10:00:01Z' });
+    const first = applyMessageToInbox([conversation('avery')], newer, ME, true);
+    const both = applyMessageToInbox(first ?? undefined, older, ME, true);
+    expect(both?.[0]).toMatchObject({
+      lastMessage: 'later', lastMessageId: 'b', lastCreatedAt: newer.createdAt, unreadCount: 2,
+    });
   });
 
   it('keys an own send by its receiver and never counts it as unread', () => {
@@ -69,7 +83,7 @@ describe('applyMessageToInbox', () => {
 
     const next = applyMessageToInbox(inbox, sent, ME, false);
 
-    expect(next?.[0]).toMatchObject({ lastMessage: 'Yes it is', unreadCount: 1 });
+    expect(next?.[0]).toMatchObject({ lastMessage: 'Yes it is', lastMessageMine: true, unreadCount: 1 });
   });
 
   it('is idempotent for an own send that is applied on success and again on its echo', () => {
@@ -212,4 +226,19 @@ describe('scheduleInboxRefresh', () => {
 
     expect(invalidate).not.toHaveBeenCalled();
   });
+});
+
+it('keeps the latest preview when an older unread message arrives late', () => {
+  const latest = message({ body: 'later', id: 'b' });
+  const inbox = applyMessageToInbox([conversation('avery')], latest, ME, true);
+  const next = applyMessageToInbox(inbox!, { ...latest, body: 'earlier', id: 'a' }, ME, true);
+  expect(next?.[0]).toMatchObject({ lastMessage: 'later', unreadCount: 2 });
+});
+
+it('counts a repeated realtime insert only once without a cached thread', () => {
+  const incoming = message();
+  const first = applyMessageToInbox([conversation('avery')], incoming, ME, true)!;
+  const repeat = applyMessageToInbox(first, incoming, ME, true);
+  expect(first[0].unreadCount).toBe(1);
+  expect(repeat).toEqual(first);
 });

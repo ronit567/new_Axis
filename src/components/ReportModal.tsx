@@ -1,33 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Modal,
-  Pressable,
-  Alert,
-} from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import BottomSheet from './layout/BottomSheet';
+import HeaderIconButton from './layout/HeaderIconButton';
+import PressableScale from './PressableScale';
+import PrimaryButton from './PrimaryButton';
+import { fieldStyles } from './listing/fieldStyles';
 import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { haptics } from '../lib/haptics';
-import { SHEET_MAX_WIDTH } from '../lib/layout';
+import { reportErrorMessage } from '../lib/reportErrors';
 import { ReportReason, ReportTarget } from '../types';
 
-const REASONS: { key: ReportReason; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'spam',           label: 'Spam',            icon: 'alert-circle-outline' },
-  { key: 'prohibited_item', label: 'Prohibited item', icon: 'ban-outline' },
-  { key: 'harassment',    label: 'Harassment',       icon: 'hand-left-outline' },
-  { key: 'other',         label: 'Other',            icon: 'ellipsis-horizontal-circle-outline' },
+const REASONS: { key: ReportReason; label: string }[] = [
+  { key: 'scam', label: 'Scam or fraud' },
+  { key: 'threat', label: 'Threat' },
+  { key: 'harassment', label: 'Harassment' },
+  { key: 'explicit', label: 'Sexual or explicit content' },
+  { key: 'underage', label: 'Someone may be under 16' },
+  { key: 'prohibited_item', label: 'Prohibited item' },
+  { key: 'spam', label: 'Spam' },
+  { key: 'other', label: 'Other' },
 ];
+
+// reports_note_length (0059).
+const NOTE_MAX = 500;
 
 type Props = {
   visible: boolean;
   target: ReportTarget;
   targetName?: string;
   onClose: () => void;
-  onSubmit: (reason: ReportReason) => Promise<void>;
+  onSubmit: (reason: ReportReason, note?: string) => Promise<void>;
   onBlock?: () => Promise<void>;
   // Who gets blocked, when that isn't the thing being reported. A 'listing'
   // report names the listing in `targetName` but blocks its seller, so the
@@ -52,6 +55,7 @@ export default function ReportModal({
   onBlocked,
 }: Props) {
   const [selected, setSelected] = useState<ReportReason | null>(null);
+  const [note, setNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -78,11 +82,11 @@ export default function ReportModal({
     const session = sessionRef.current;
     setSubmitting(true);
     try {
-      await onSubmit(selected);
+      await onSubmit(selected, note.trim() || undefined);
       if (sessionRef.current === session) setSubmitted(true);
-    } catch {
+    } catch (error) {
       if (sessionRef.current === session) {
-        Alert.alert('Something went wrong', "We couldn't submit your report. Please try again.");
+        Alert.alert('Report not sent', reportErrorMessage(error));
       }
     } finally {
       setSubmitting(false);
@@ -92,6 +96,7 @@ export default function ReportModal({
   const handleClose = () => {
     sessionRef.current += 1;
     setSelected(null);
+    setNote('');
     setSubmitted(false);
     // Also clear the in-flight flags: RN's Modal keeps this component mounted
     // while visible={false}, so without this, closing mid-request and
@@ -153,345 +158,127 @@ export default function ReportModal({
   };
 
   const blockButton = onBlock ? (
-    <TouchableOpacity
-      style={[styles.blockBtn, blocking && styles.blockBtnDisabled]}
+    <PressableScale
+      style={[styles.blockBtn, blocking && styles.disabled]}
       onPress={confirmBlock}
       disabled={blocking}
-      activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityLabel={`Block ${blockTarget}`}
+      accessibilityState={{ disabled: blocking, busy: blocking }}
     >
-      <Ionicons name="hand-left-outline" size={16} color={COLORS.error} />
-      <Text style={styles.blockBtnText}>
-        {blocking ? 'Blocking…' : `Block ${blockTarget}`}
-      </Text>
-    </TouchableOpacity>
+      {({ pressed }) => (
+        <>
+          <Ionicons name={pressed ? 'hand-left' : 'hand-left-outline'} size={18} color={COLORS.error} />
+          <Text style={styles.blockText}>{blocking ? 'Blocking…' : `Block ${blockTarget}`}</Text>
+        </>
+      )}
+    </PressableScale>
   ) : null;
 
   const targetLabel =
     target === 'listing' ? 'listing' : target === 'chat' ? 'conversation' : 'user';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <Pressable
-        style={styles.backdrop}
-        onPress={handleClose}
-        accessible={false}
-      >
-        <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-      </Pressable>
-      <View style={styles.sheet}>
-        {/* Handle */}
-        <View style={styles.handle} />
-
-        {submitted ? (
-          /* ── Confirmation state ── */
-          <View style={styles.confirmSection}>
-            <View style={styles.confirmIcon}>
-              <Ionicons name="checkmark-circle" size={48} color={COLORS.success} />
-            </View>
-            <Text style={styles.confirmTitle}>Report submitted</Text>
-            <Text style={styles.confirmBody}>
-              Thanks for letting us know. Our team will review this {targetLabel}, and
-              we'll email you a confirmation.
-            </Text>
-            {blockButton}
-            <TouchableOpacity
-              style={styles.doneBtn}
-              onPress={handleClose}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <Text style={styles.doneBtnText}>Done</Text>
-            </TouchableOpacity>
+    <BottomSheet
+      visible={visible}
+      title={submitted ? 'Report submitted' : `Report ${targetLabel}`}
+      onClose={handleClose}
+      action={!submitted && (
+        <HeaderIconButton plain icon="close" size={22} color={COLORS.text}
+          onPress={handleClose} accessibilityLabel="Close" />
+      )}
+    >
+      {submitted ? (
+        <View style={styles.confirmation}>
+          <Text style={styles.body}>
+            Thanks for letting us know. Our team will review this {targetLabel}. We usually send
+            a confirmation email too. If it doesn't arrive, we still have your report.
+          </Text>
+          {selected === 'threat' && (
+            <Text style={styles.danger}>If you are in danger, call 911.</Text>
+          )}
+          {blockButton}
+          <PrimaryButton title="Done" onPress={handleClose} />
+        </View>
+      ) : (
+        <>
+          <Text style={styles.body}>Why are you reporting this {targetLabel}?</Text>
+          <View style={styles.reasonList}>
+            {REASONS.map(reason => {
+              const active = selected === reason.key;
+              return (
+                <PressableScale
+                  key={reason.key}
+                  style={styles.reason}
+                  onPress={() => {
+                    haptics.tap();
+                    setSelected(reason.key);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={reason.label}
+                  accessibilityState={{ checked: active }}
+                >
+                  <Text style={[styles.label, active && styles.selected]}>{reason.label}</Text>
+                  {active && <Ionicons name="checkmark" size={20} color={COLORS.primary} />}
+                </PressableScale>
+              );
+            })}
           </View>
-        ) : (
-          /* ── Reason picker state ── */
-          <>
-            <View style={styles.header}>
-              <Text style={styles.title}>Report {targetLabel}</Text>
-              <TouchableOpacity
-                onPress={handleClose}
-                style={styles.closeBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
-              </TouchableOpacity>
-            </View>
+          <TextInput
+            style={[fieldStyles.input, styles.note]}
+            value={note}
+            onChangeText={setNote}
+            placeholder="Anything else we should know? (optional)"
+            placeholderTextColor={COLORS.textSecondary}
+            accessibilityLabel="Add a note, optional"
+            maxFontSizeMultiplier={1.6}
+            multiline
+            editable={!submitting}
+            maxLength={NOTE_MAX}
+          />
+          <PressableScale
+            style={[styles.submit, (!selected || submitting) && styles.disabled]}
+            onPress={handleSubmit}
+            disabled={!selected || submitting}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !selected || submitting, busy: submitting }}
+          >
+            <Text style={styles.submitText}>{submitting ? 'Submitting…' : 'Submit report'}</Text>
+          </PressableScale>
 
-            <Text style={styles.subtitle}>Why are you reporting this {targetLabel}?</Text>
-
-            <View style={styles.reasonList}>
-              {REASONS.map(reason => {
-                const active = selected === reason.key;
-                return (
-                  <TouchableOpacity
-                    key={reason.key}
-                    style={[styles.reasonRow, active && styles.reasonRowActive]}
-                    onPress={() => {
-                      haptics.tap();
-                      setSelected(reason.key);
-                    }}
-                    activeOpacity={0.75}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                  >
-                    <View style={[styles.reasonIcon, active && styles.reasonIconActive]}>
-                      <Ionicons
-                        name={reason.icon}
-                        size={18}
-                        color={active ? COLORS.primary : COLORS.textSecondary}
-                      />
-                    </View>
-                    <Text style={[styles.reasonLabel, active && styles.reasonLabelActive]}>
-                      {reason.label}
-                    </Text>
-                    <View style={[styles.radio, active && styles.radioActive]}>
-                      {active && <View style={styles.radioDot} />}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.submitBtn, selected && !submitting ? styles.submitBtnActive : styles.submitBtnDisabled]}
-              onPress={handleSubmit}
-              disabled={!selected || submitting}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !selected || submitting, busy: submitting }}
-            >
-              <Text style={[styles.submitBtnText, (!selected || submitting) && styles.submitBtnTextDisabled]}>
-                {submitting ? 'Submitting…' : 'Submit report'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Blocking must not require filing a report first (Guideline 1.2):
-                someone may just want a person gone without accusing them. */}
-            {blockButton && (
-              <>
-                <View style={styles.orRow}>
-                  <View style={styles.orLine} />
-                  <Text style={styles.orText}>or</Text>
-                  <View style={styles.orLine} />
-                </View>
-                {blockButton}
-              </>
-            )}
-          </>
-        )}
-      </View>
-    </Modal>
+          {blockButton && (
+            <>
+              <Text style={styles.orText}>or</Text>
+              {blockButton}
+            </>
+          )}
+        </>
+      )}
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    // Absolute, not `flex: 1`. As a flex child the backdrop only filled the
-    // space *above* the sheet — invisible on a phone, where the sheet spans the
-    // width, but on iPad the sheet is capped and centred, and the strips beside
-    // it would have shown the live screen undimmed. Covering the whole window
-    // means the sheet is positioned by its own `marginTop: 'auto'` instead.
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+  body: { fontSize: SIZES.base, lineHeight: 21, color: COLORS.textSecondary },
+  reasonList: { marginTop: 8, marginBottom: 16 },
+  reason: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.separator,
   },
-  sheet: {
-    // A Modal renders at the window level, outside Screen's reading column, so
-    // the sheet caps and centres itself or it spans a whole iPad
-    // (src/lib/layout.ts). A phone is narrower than the cap and unchanged.
-    width: '100%',
-    maxWidth: SHEET_MAX_WIDTH,
-    alignSelf: 'center',
-    // Pinned to the bottom now that the backdrop no longer pushes it there.
-    marginTop: 'auto',
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: SIZES.borderRadiusXl,
-    borderTopRightRadius: SIZES.borderRadiusXl,
-    paddingHorizontal: 24,
-    paddingBottom: 40,
-    paddingTop: 12,
+  label: { flex: 1, fontSize: SIZES.base, color: COLORS.text },
+  selected: { color: COLORS.primary, fontFamily: FONTS.semibold },
+  submit: {
+    backgroundColor: COLORS.primary, borderRadius: SIZES.borderRadius, minHeight: SIZES.buttonHeight,
+    alignItems: 'center', justifyContent: 'center', paddingVertical: 10,
   },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.stepInactive,
-    alignSelf: 'center',
-    marginBottom: 20,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  title: {
-    flex: 1,
-    fontSize: 18,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    marginBottom: 20,
-  },
-  reasonList: {
-    gap: 10,
-    marginBottom: 24,
-  },
-  reasonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 24, // concentric: icon radius (10) + row padding (14)
-    borderWidth: 1.5,
-    borderColor: COLORS.divider,
-    backgroundColor: COLORS.surfaceAlt,
-  },
-  reasonRowActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primaryTint,
-  },
-  reasonIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: COLORS.divider,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reasonIconActive: {
-    backgroundColor: COLORS.primarySoft,
-  },
-  reasonLabel: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    color: COLORS.textSecondary,
-  },
-  reasonLabelActive: {
-    color: COLORS.text,
-    fontWeight: '600',
-  },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: COLORS.stepInactive,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioActive: {
-    borderColor: COLORS.primary,
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: COLORS.primary,
-  },
-  submitBtn: {
-    height: 52,
-    borderRadius: SIZES.borderRadius,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitBtnActive: {
-    backgroundColor: COLORS.primary,
-  },
-  submitBtnDisabled: {
-    backgroundColor: COLORS.divider,
-  },
-  submitBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.white,
-  },
-  submitBtnTextDisabled: {
-    color: COLORS.textMuted,
-  },
-  confirmSection: {
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  confirmIcon: {
-    marginBottom: 16,
-  },
-  confirmTitle: {
-    fontSize: 20,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 8,
-  },
-  confirmBody: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 28,
-    paddingHorizontal: 12,
-  },
+  submitText: { fontFamily: FONTS.semibold, fontSize: SIZES.base, color: COLORS.white },
+  disabled: { opacity: 0.5 },
+  orText: { fontSize: SIZES.md, textAlign: 'center', color: COLORS.textMuted, marginTop: 12 },
   blockBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: SIZES.borderRadius,
-    borderWidth: 1.5,
-    borderColor: COLORS.error,
-    marginBottom: 12,
-    width: '100%',
-    justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, minHeight: 48,
   },
-  orRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 18,
-    marginBottom: 14,
-  },
-  orLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: COLORS.divider,
-  },
-  orText: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-  },
-  blockBtnDisabled: {
-    opacity: 0.5,
-  },
-  blockBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: COLORS.error,
-  },
-  doneBtn: {
-    height: 52,
-    borderRadius: SIZES.borderRadius,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-  },
-  doneBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.white,
-  },
+  blockText: { flexShrink: 1, fontSize: SIZES.base, color: COLORS.error, fontFamily: FONTS.semibold },
+  confirmation: { gap: 16 },
+  danger: { fontSize: SIZES.base, lineHeight: 21, color: COLORS.text, fontFamily: FONTS.semibold },
+  note: { minHeight: 76, maxHeight: 120, marginBottom: 16, textAlignVertical: 'top' },
 });

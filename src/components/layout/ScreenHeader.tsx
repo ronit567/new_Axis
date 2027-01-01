@@ -7,9 +7,6 @@ import HeaderIconButton from './HeaderIconButton';
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
 
 type Props = {
-  // Optional so a screen can keep the shared header geometry without a
-  // redundant label — Profile's identity is the avatar and name below it, and
-  // stamping "Profile" above them would say nothing twice.
   title?: string;
   // `large` is the root-tab treatment (a destination you arrived at);
   // `compact` is the pushed-screen treatment (somewhere you drilled into and
@@ -66,6 +63,7 @@ export default function ScreenHeader({
         {onBack ? (
           <HeaderIconButton
             icon={backIcon}
+            plain={isLarge}
             onPress={onBack}
             accessibilityLabel={backAccessibilityLabel}
             color={COLORS.text}
@@ -78,26 +76,24 @@ export default function ScreenHeader({
         ) : isLarge ? (
           // Left-aligned and in the flow: a large title is content, and it
           // should push trailing actions aside rather than sit under them.
-          <Text style={styles.titleLarge} numberOfLines={1}>
+          <Text accessibilityRole="header" style={styles.titleLarge} maxFontSizeMultiplier={1.25}>
             {title}
           </Text>
-        ) : title ? (
-          // Absolutely centered rather than flexed, so the title stays
-          // optically centered no matter how wide the trailing actions are.
-          // A flex:1 title would shift left every time a screen added a
-          // second action button.
-          <View pointerEvents="none" style={styles.titleCompactWrap}>
-            <Text style={styles.titleCompact} numberOfLines={1}>
-              {title}
-            </Text>
-          </View>
         ) : null}
 
         {/* Custom content already flexes to fill, so a second spacer would
             fight it for the row's free space. */}
-        {titleContent ? null : <View style={styles.spacer} />}
+        {!titleContent && !isLarge && <View style={styles.spacer} />}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
+
+      {!titleContent && !isLarge && title ? (
+        <View pointerEvents="none" style={styles.titleCompactWrap}>
+          <Text accessibilityRole="header" style={styles.titleCompact} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+            {title}
+          </Text>
+        </View>
+      ) : null}
 
       {scrollY ? (
         <Animated.View pointerEvents="none" style={[styles.hairline, { opacity: hairlineOpacity }]} />
@@ -110,19 +106,19 @@ export default function ScreenHeader({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 20,
+    paddingLeft: 16,
+    paddingRight: 6,
     // Anchors the absolutely-positioned hairline and keeps the header above
     // content that scrolls under it.
     position: 'relative',
     zIndex: 1,
   },
   containerLarge: {
-    paddingTop: 8,
-    paddingBottom: 16,
+    justifyContent: 'center',
+    minHeight: 50,
   },
   containerCompact: {
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingVertical: 7,
   },
   row: {
     flexDirection: 'row',
@@ -130,17 +126,20 @@ const styles = StyleSheet.create({
     gap: 8,
     // Holds the compact bar at a consistent height whether or not it has
     // buttons, so pushed screens don't each settle at their own height.
-    minHeight: 38,
+    minHeight: 44,
   },
   titleLarge: {
-    fontSize: 28,
-    fontFamily: FONTS.extraBold,
+    flex: 1,
+    fontSize: 30,
+    letterSpacing: -0.9,
+    fontFamily: FONTS.bold,
     color: COLORS.text,
   },
   titleCompactWrap: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
+    marginHorizontal: 54,
   },
   titleCompact: {
     fontSize: SIZES.lg,

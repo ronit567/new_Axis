@@ -1,9 +1,3 @@
-// useUpsertProfile's photo handling. The order of storage and profile writes
-// is the point: removing a photo deletes the stored file BEFORE clearing the
-// profile's path, so the app never reports a photo as removed while it is
-// still readable in the avatars bucket (which 0039 opens to any signed-in
-// user). These tests pin that order, and that a failed delete changes nothing.
-
 import type { ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -36,10 +30,10 @@ jest.mock('../../context/AuthContext', () => ({
 
 import { useUpsertProfile } from '../useProfile';
 
-const BASE = { name: 'Alex Chen', program: 'Science', year: 2, bio: '' };
+const BASE = { previousAvatar: 'user-1/old.jpg', name: 'Alex Chen', program: 'Science', year: 2, bio: '' };
 
 function renderUpsert() {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -62,31 +56,37 @@ beforeEach(() => {
 });
 
 describe('useUpsertProfile photo changes', () => {
-  it('deletes the stored photo before clearing the path', async () => {
+  it('clears the path before deleting only the previous photo', async () => {
     const { result } = renderUpsert();
-
     await act(async () => {
       await result.current.mutateAsync({ ...BASE, removePhoto: true });
     });
-
-    expect(calls).toEqual(['removeAvatar', 'upsert']);
-    expect(mockRemoveAvatar).toHaveBeenCalledWith('user-1');
+    expect(calls).toEqual(['upsert', 'removeAvatar']);
+    expect(mockRemoveAvatar).toHaveBeenCalledWith('user-1', BASE.previousAvatar);
     expect(mockUpsert.mock.calls[0][1]).toMatchObject({ avatar_url: null });
   });
 
-  it('leaves the profile untouched when the delete fails', async () => {
-    mockRemoveAvatar.mockRejectedValue(new Error("Couldn't remove your photo: offline"));
+  it.each([{ removePhoto: true }, { photo: { uri: 'new', mimeType: null } }])(
+    'retains the previous photo if the save fails (%p)', async change => {
+      mockUpsert.mockRejectedValue(new Error('offline'));
+      const { result } = renderUpsert();
+      await act(async () => {
+        await expect(result.current.mutateAsync({ ...BASE, ...change })).rejects.toThrow('offline');
+      });
+      expect(mockRemoveAvatar).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets the user retry an explicit removal after a storage failure', async () => {
+    mockRemoveAvatar.mockRejectedValueOnce(new Error('offline'));
     const { result } = renderUpsert();
-
     await act(async () => {
-      await expect(
-        result.current.mutateAsync({ ...BASE, removePhoto: true }),
-      ).rejects.toThrow(/offline/);
+      const remove = () => result.current.mutateAsync({ ...BASE, removePhoto: true });
+      await expect(remove()).resolves.toMatchObject({ removalPending: true, profile: { avatar_url: null } });
+      await expect(remove()).resolves.toMatchObject({ removalPending: false });
     });
-
-    // No upsert at all, so avatar_url still points at a photo that still
-    // exists: nothing has half-happened, and the user can simply retry.
-    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockRemoveAvatar).toHaveBeenCalledTimes(2);
+    expect(mockRemoveAvatar).toHaveBeenLastCalledWith('user-1', BASE.previousAvatar);
   });
 
   it('lets a newly picked photo win over a removal in the same save', async () => {
@@ -100,8 +100,8 @@ describe('useUpsertProfile photo changes', () => {
       });
     });
 
-    expect(calls).toEqual(['uploadAvatar', 'upsert']);
-    expect(mockRemoveAvatar).not.toHaveBeenCalled();
+    expect(calls).toEqual(['uploadAvatar', 'upsert', 'removeAvatar']);
+    expect(mockRemoveAvatar).toHaveBeenCalledWith('user-1', BASE.previousAvatar);
     expect(mockUpsert.mock.calls[0][1]).toMatchObject({ avatar_url: 'user-1/new.jpg' });
   });
 

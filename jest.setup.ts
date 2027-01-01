@@ -26,4 +26,21 @@ jest.mock('expo-font', () => ({
   loadAsync: () => Promise.resolve(),
 }));
 
+// Never hand Node an immediate it did not create.
+//
+// A test that switches to fake timers and back can leave a fake immediate
+// behind: <StatusBar> keeps one in a static field and clears it on unmount,
+// which is after the test has restored the real timers. Node 20 (what CI runs)
+// does not check what it is given. It lowers its count of pending immediates
+// for the fake one too, so from then on it believes none are waiting and stops
+// running them for the rest of the process. @testing-library's afterEach starts
+// by awaiting an immediate, so the next suite in that worker times out, however
+// unrelated it is. Newer Node versions ignore such a value, as this does.
+const clearRealImmediate = global.clearImmediate;
+global.clearImmediate = (immediate?: unknown) => {
+  if (typeof immediate !== 'object' || immediate === null) return;
+  if (!('_onImmediate' in immediate)) return;
+  clearRealImmediate(immediate as NodeJS.Immediate);
+};
+
 export {};

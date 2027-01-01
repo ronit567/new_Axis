@@ -1,29 +1,65 @@
-import { useEffect } from 'react'
+import { AppState } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   MessageRepository,
+  MESSAGE_PAGE_LIMIT,
   SendMessageInput,
 } from '../repositories/MessageRepository'
+import { isRetryableError, retryDelayMs } from '../lib/retryPolicy'
+import { errorMessage } from '../lib/errors'
+import { NotificationRepository } from '../repositories/NotificationRepository'
 import { useAuth } from '../context/AuthContext'
 import { queryKeys } from './queryKeys'
 import {
   applyMessageToInbox,
+  compareTime,
+  newestFirst,
   cancelInboxRefresh,
   clearUnreadInInbox,
   scheduleInboxRefresh,
 } from './inboxPatch'
+import { pollWhileDisconnected } from './pollWhileDisconnected'
 import { scheduleCatchUp } from './useCatchUp'
 import type { Conversation, Message } from '../types'
 
-// A message landing in a loaded thread: replace the entry that shares its id
-// (ids are client-generated, so an own send coming back from the server matches
-// its optimistic entry and swaps in the canonical created_at), else append.
-function upsertMessage(thread: Message[], message: Message): Message[] {
-  const index = thread.findIndex((existing) => existing.id === message.id)
-  if (index === -1) return [...thread, message]
-  const next = [...thread]
-  next[index] = message
-  return next
+function mergeMessages(previous: Message[] = [], incoming: Message[]) {
+  const byId = new Map(previous.map(m => [m.id, m]))
+  for (const m of incoming) {
+    const existing = byId.get(m.id)
+    const readAt = m.readAt ?? existing?.readAt ?? null
+    byId.set(m.id, {
+      // Realtime rows have no joins. Keep hydrated interactions without
+      // carrying optimistic delivery or failure flags into a confirmed row.
+      ...(existing?.reactions !== undefined && { reactions: existing.reactions }),
+      ...(existing?.replyPreview !== undefined && { replyPreview: existing.replyPreview }),
+      ...m,
+      readAt,
+    })
+  }
+  return [...byId.values()].sort((a, b) => compareTime(a.createdAt, b.createdAt) || a.id.localeCompare(b.id))
+}
+
+function outbox(userId: string, partnerId: string, listingId: string | null) {
+  return ['outbox', userId, partnerId, listingId] as const
+}
+
+function removeOutgoing(client: QueryClient, userId: string, input: SendMessageInput) {
+  client.setQueryData<Message[]>(outbox(userId, input.receiverId, input.listingId),
+    old => old?.filter(m => m.id !== input.id))
+}
+
+async function loadInbox(client: QueryClient, userId: string, signal: AbortSignal) {
+  const key = queryKeys.conversations(userId)
+  const before = client.getQueryData<Conversation[]>(key)
+  const rows = await MessageRepository.getConversations(userId, signal)
+  const current = client.getQueryData<Conversation[]>(key)
+  return rows.map(row => {
+    const cached = current?.find(c => c.partnerId === row.partnerId && c.listingId === row.listingId)
+    if (!cached) return row
+    const order = newestFirst(cached, row)
+    return order < 0 || (order === 0 && before && !before.includes(cached)) ? cached : row
+  }).sort(newestFirst)
 }
 
 // Apply a message to the cached inbox without asking the server, falling back
@@ -58,6 +94,7 @@ function applyToInbox(
 }
 
 export function useConversations() {
+  const client = useQueryClient()
   const { user } = useAuth()
   return useQuery<Conversation[]>({
     queryKey: queryKeys.conversations(user?.id ?? ''),
@@ -65,7 +102,7 @@ export function useConversations() {
     // not aborted still runs all three queries to completion on the server.
     queryFn: ({ signal }) => {
       if (!user) return []
-      return MessageRepository.getConversations(user.id, signal)
+      return loadInbox(client, user.id, signal)
     },
     enabled: !!user,
   })
@@ -78,12 +115,13 @@ export function useConversations() {
 // tab inline, so reading the whole array there re-rendered Home (and every card
 // on it) on each inbox change, including a relative-time label ticking over.
 export function useUnreadConversationCount(): number {
+  const client = useQueryClient()
   const { user } = useAuth()
   const { data } = useQuery({
     queryKey: queryKeys.conversations(user?.id ?? ''),
     queryFn: ({ signal }) => {
       if (!user) return []
-      return MessageRepository.getConversations(user.id, signal)
+      return loadInbox(client, user.id, signal)
     },
     enabled: !!user,
     select: (conversations: Conversation[]) =>
@@ -96,22 +134,45 @@ export function useUnreadConversationCount(): number {
 // identity, not a filter applied to a per-person thread — passing a different
 // one is a different conversation with its own cache entry, its own unread
 // count and its own read receipts.
-export function useMessages(partnerId: string, listingId: string | null) {
+export function useMessages(partnerId: string, listingId: string | null, focused = true) {
   const { user } = useAuth()
-  return useQuery<Message[]>({
-    queryKey: queryKeys.messages(partnerId, listingId),
-    queryFn: () => {
-      if (!user) return []
-      return MessageRepository.getMessages(partnerId, user.id, listingId)
-    },
-    enabled: !!user && !!partnerId,
+  const client = useQueryClient()
+  const key = outbox(user?.id ?? '', partnerId, listingId)
+  const { data: outgoing } = useQuery<Message[]>({
+    queryKey: key,
+    queryFn: () => client.getQueryData<Message[]>(key) ?? [],
+    initialData: [], enabled: false, gcTime: Infinity,
   })
+  const historyKey = queryKeys.messages(user?.id ?? '', partnerId, listingId)
+  const history = useQuery<Message[]>({
+    queryKey: historyKey,
+    queryFn: async ({ signal }) => {
+      if (!user) return []
+      const { messages, hiddenAt } = await MessageRepository.getMessages(partnerId, user.id, listingId)
+      if (signal.aborted) return []
+      // History can confirm delivery even when both the send response and
+      // realtime echo were lost. Retire those entries and respect remote hides.
+      const confirmed = new Map(messages.map(m => [m.id, m]))
+      // A later send response skips retired entries, so update the inbox now.
+      for (const pending of client.getQueryData<Message[]>(key) ?? []) {
+        const sent = confirmed.get(pending.id)
+        if (sent?.senderId === user.id) applyToInbox(client, user.id, sent, false)
+      }
+      client.setQueryData<Message[]>(key, old => old?.filter(m =>
+        !confirmed.has(m.id) && (!hiddenAt || compareTime(m.createdAt, hiddenAt) > 0)))
+      // Keep realtime deliveries during the fetch, respecting deletes on other devices.
+      const cached = client.getQueryData<Message[]>(historyKey)
+      const visible = hiddenAt ? cached?.filter(m => compareTime(m.createdAt, hiddenAt) > 0) : cached
+      return mergeMessages(visible, messages).slice(-MESSAGE_PAGE_LIMIT)
+    },
+    enabled: !!user && !!partnerId && focused,
+    staleTime: 0,
+  })
+  const data = useMemo(() => mergeMessages(outgoing, history.data ?? []), [outgoing, history.data])
+  const discard = (id: string) => client.setQueryData<Message[]>(key, old => old?.filter(m => m.id !== id))
+  return { ...history, data, discard }
 }
 
-// Optimistic send: the bubble appears instantly under the message's real
-// (client-generated) id, rolls back on error, and is reconciled with the
-// server row — by the realtime echo and the settled invalidation — via that
-// same id.
 /**
  * Delete a conversation from this user's inbox.
  *
@@ -124,17 +185,22 @@ export function useDeleteConversation() {
   const { user } = useAuth()
 
   return useMutation({
+    mutationKey: ['deleteConversation'],
     mutationFn: ({ partnerId, listingId }: { partnerId: string; listingId: string | null }) => {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.hideConversation(user.id, partnerId, listingId)
     },
-    onSuccess: (_result, { partnerId, listingId }) => {
+    onSuccess: async (_result, { partnerId, listingId }) => {
       if (!user) return
+      const inbox = queryKeys.conversations(user.id)
+      const filter = { queryKey: inbox, exact: true }
+      const refreshing = queryClient.isFetching(filter) > 0
+      await queryClient.cancelQueries(filter)
       // Drop the row locally rather than refetching: the inbox is the screen
       // the user is looking at, and a round trip would leave the row sitting
       // there after they confirmed the delete.
       queryClient.setQueryData<Conversation[]>(
-        queryKeys.conversations(user.id),
+        inbox,
         (previous) =>
           (previous ?? []).filter(
             (conversation) =>
@@ -144,12 +210,17 @@ export function useDeleteConversation() {
               ),
           ),
       )
+      if (refreshing) scheduleInboxRefresh(queryClient, user.id)
       // The thread's own cache is now a view of messages the user has
       // cleared. Removing it means reopening the chat (after a reply brings it
       // back) refetches against the new hide mark instead of rendering the
       // history from cache.
       queryClient.removeQueries({
-        queryKey: queryKeys.messages(partnerId, listingId),
+        queryKey: queryKeys.messages(user.id, partnerId, listingId),
+        exact: true,
+      })
+      queryClient.removeQueries({
+        queryKey: outbox(user.id, partnerId, listingId),
         exact: true,
       })
     },
@@ -160,92 +231,156 @@ export function useSendMessage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['sendMessage'],
     mutationFn: (input: SendMessageInput) => {
       if (!user) throw new Error('Not signed in')
       return MessageRepository.send(user.id, input)
     },
-    onMutate: async (input) => {
-      if (!user) return undefined
-      const key = queryKeys.messages(input.receiverId, input.listingId)
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<Message[]>(key)
-      const optimistic: Message = {
-        id: input.id,
-        listingId: input.listingId,
-        senderId: user.id,
-        receiverId: input.receiverId,
-        body: input.body,
-        createdAt: new Date().toISOString(),
-        readAt: null,
-      }
-      queryClient.setQueryData<Message[]>(key, (old) => [...(old ?? []), optimistic])
-      return { key, previous }
-    },
-    // A failed send is the one case where the local picture may be wrong in a
-    // way that cannot be computed (a block, a rate limit, the content filter),
-    // so this is where the server gets asked.
-    onError: (_error, input, context) => {
-      if (context) queryClient.setQueryData(context.key, context.previous)
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.messages(input.receiverId, input.listingId),
+    onMutate: input => {
+      if (!user) return
+      const key = outbox(user.id, input.receiverId, input.listingId)
+      queryClient.setQueryData<Message[]>(key, (old = []) => {
+        const previous = old.find(m => m.id === input.id)
+        return mergeMessages(old, [{
+          ...input, senderId: user.id, readAt: null, delivery: 'sending',
+          createdAt: previous?.createdAt ?? new Date().toISOString(),
+        }])
       })
-      if (user) scheduleInboxRefresh(queryClient, user.id)
     },
-    // The insert returns the row it wrote, so the optimistic entry is swapped
-    // for it and the inbox row is patched — no requests. This used to refetch
-    // the whole thread (up to 200 rows) and rebuild the inbox after every send,
-    // and the realtime echo of the same insert then rebuilt the inbox again.
+    onError: (error, input) => {
+      if (!user) return
+      const key = outbox(user.id, input.receiverId, input.listingId)
+      queryClient.setQueryData<Message[]>(key, old => old?.map(m =>
+        m.id === input.id ? { ...m, delivery: 'failed', failure: errorMessage(error) } : m))
+    },
     onSuccess: (sent, input) => {
-      queryClient.setQueryData<Message[]>(
-        queryKeys.messages(input.receiverId, input.listingId),
-        (old) => (old ? upsertMessage(old, sent) : old),
-      )
-      if (user) applyToInbox(queryClient, user.id, sent, false)
+      if (!user) return
+      // A hide or realtime echo may already have retired this send.
+      const pending = queryClient.getQueryData<Message[]>(outbox(user.id, input.receiverId, input.listingId))
+      if (!pending?.some(m => m.id === input.id)) return
+      queryClient.setQueryData<Message[]>(queryKeys.messages(user.id, input.receiverId, input.listingId),
+        old => mergeMessages(old, [sent]))
+      removeOutgoing(queryClient, user.id, input)
+      applyToInbox(queryClient, user.id, sent, false)
     },
   })
 }
 
-export function useMarkConversationRead() {
+export function useMessageReactions(partnerId: string, listingId: string | null, focused: boolean) {
   const { user } = useAuth()
-  const queryClient = useQueryClient()
+  const client = useQueryClient()
+  const userId = user?.id
+
+  useEffect(() => {
+    if (!focused || !userId) return
+    const key = queryKeys.messages(userId, partnerId, listingId)
+    const refresh = () => { void client.invalidateQueries({ queryKey: key, exact: true }) }
+    return MessageRepository.subscribeToReactions(messageId => {
+      if (client.getQueryData<Message[]>(key)?.some(message => message.id === messageId)) refresh()
+    }, refresh)
+  }, [client, focused, listingId, partnerId, userId])
 
   return useMutation({
-    mutationFn: (input: { partnerId: string; listingId: string | null }) => {
-      if (!user) throw new Error('Not signed in')
-      return MessageRepository.markConversationRead(input.partnerId, user.id, input.listingId)
-    },
-    // Cleared before the request, not after: the UPDATE flips every unread row,
-    // each one echoes back over realtime, and those echoes can beat the HTTP
-    // response. With the count already at zero the echo handler has nothing to
-    // do; cleared afterwards, every echo looked like news and asked for a
-    // rebuild — one per unread message in the thread.
-    onMutate: (input) => {
-      if (!user) return
-      const key = queryKeys.conversations(user.id)
-      queryClient.setQueryData<Conversation[]>(key, (old) =>
-        clearUnreadInInbox(old, input.partnerId, input.listingId),
-      )
-      if (queryClient.isFetching({ queryKey: key, exact: true }) > 0) {
-        scheduleInboxRefresh(queryClient, user.id)
-      }
-    },
-    onSuccess: (_data, input) => {
-      if (!user) return
-      // No refetch: stamp the received messages in the cached thread directly.
-      const readAt = new Date().toISOString()
-      queryClient.setQueryData<Message[]>(
-        queryKeys.messages(input.partnerId, input.listingId),
-        (old) =>
-          old?.map((m) =>
-            m.receiverId === user.id && m.readAt === null ? { ...m, readAt } : m,
-          ),
-      )
-    },
-    // The badge was cleared on a promise the server did not keep.
-    onError: () => {
-      if (user) scheduleInboxRefresh(queryClient, user.id)
+    mutationFn: ({ messageId, emoji }: { messageId: string; emoji: string | null }) =>
+      MessageRepository.setReaction(messageId, emoji),
+    onSuccess: async (_result, { messageId, emoji }) => {
+      if (!userId) return
+      const key = queryKeys.messages(userId, partnerId, listingId)
+      await client.cancelQueries({ queryKey: key, exact: true })
+      client.setQueryData<Message[]>(key, previous => previous?.map(message => message.id === messageId
+        ? { ...message, reactions: reactionsWithChoice(message, userId, emoji) }
+        : message))
+      await client.invalidateQueries({ queryKey: key, exact: true })
     },
   })
+}
+
+export function reactionsWithChoice(message: Message, userId: string, emoji: string | null) {
+  const reactions = (message.reactions ?? []).filter(reaction => reaction.userId !== userId)
+  return emoji === null ? reactions : [...reactions, { userId, emoji }]
+}
+
+export function useReadReceipts(
+  partnerId: string, listingId: string | null, messages: Message[], focused: boolean,
+) {
+  const { user } = useAuth()
+  const client = useQueryClient()
+  const [active, setActive] = useState(AppState.currentState === 'active')
+  const settled = useRef(new Set<string>())
+  const deferred = useRef(new Set<string>())
+  const visible = useRef(false)
+  useEffect(() => {
+    visible.current = active && focused
+    const subscription = AppState.addEventListener('change', state => {
+      visible.current = focused && state === 'active'
+      setActive(state === 'active')
+    })
+    return () => { visible.current = false; subscription.remove() }
+  }, [active, focused])
+
+  const { mutate, isPending } = useMutation({
+    mutationKey: ['markConversationRead'],
+    retry: (count, error) => visible.current && count < 3 && isRetryableError(error),
+    retryDelay: attempt => retryDelayMs(attempt),
+    mutationFn: async (unread: Message[]) => {
+      if (!user || !visible.current) return false
+      const through = unread[unread.length - 1].createdAt
+      await NotificationRepository.markThreadRead(user.id, partnerId, listingId, through).catch(error => {
+        if (isRetryableError(error)) throw error
+      })
+      if (!visible.current) return false
+      await MessageRepository.markConversationRead(partnerId, user.id, listingId, unread.map(m => m.id))
+      return true
+    },
+    onError: (error, unread) => {
+      // Only temporary failures get a new attempt on the next visit.
+      if (isRetryableError(error)) {
+        if (visible.current) unread.forEach(m => deferred.current.add(m.id))
+      } else {
+        unread.forEach(m => settled.current.add(m.id))
+      }
+    },
+    onSuccess: (saved, unread) => {
+      if (!user || !saved || !visible.current) return
+      const ids = new Set(unread.map(m => m.id))
+      ids.forEach(id => settled.current.add(id))
+      const readAt = new Date().toISOString()
+      client.setQueryData<Message[]>(queryKeys.messages(user?.id ?? '', partnerId, listingId), old =>
+        old?.map(m => ids.has(m.id) && !m.readAt ? { ...m, readAt } : m))
+      client.setQueryData<Conversation[]>(queryKeys.conversations(user.id), old => {
+        const row = old?.find(c => c.partnerId === partnerId && c.listingId === listingId)
+        if (row?.lastCreatedAt && compareTime(row.lastCreatedAt, unread[unread.length - 1].createdAt) > 0) {
+          scheduleInboxRefresh(client, user.id)
+          return old
+        }
+        return clearUnreadInInbox(old, partnerId, listingId)
+      })
+      client.invalidateQueries({ queryKey: queryKeys.notifications(user.id) })
+      client.invalidateQueries({ queryKey: queryKeys.unreadNotificationCount(user.id) })
+    },
+  })
+  useEffect(() => {
+    if (!focused || !active) {
+      deferred.current.clear()
+      return
+    }
+    if (!user || isPending) return
+    const unread = messages.filter(m => m.receiverId === user.id && !m.readAt &&
+      !settled.current.has(m.id) && !deferred.current.has(m.id))
+    if (unread.length) mutate(unread)
+  }, [user?.id, messages, active, focused, isPending, mutate])
+}
+
+export function useComposer(partnerId: string, listingId: string | null) {
+  const { user } = useAuth()
+  const client = useQueryClient()
+  const queryKey = ['composer', user?.id, partnerId, listingId]
+  const [text, setText] = useState(() => client.getQueryData<string>(queryKey) ?? '')
+  return [text, (value: string) => {
+    setText(value)
+    client.setQueryDefaults(['composer'], { gcTime: Infinity })
+    client.setQueryData(queryKey, value)
+  }] as const
 }
 
 // Live message stream (AX-501). Mount once inside the signed-in shell
@@ -267,19 +402,26 @@ export function useMessagesRealtime() {
     // one.
     const threadKey = (message: Message) =>
       queryKeys.messages(
+        userId,
         message.senderId === userId ? message.receiverId : message.senderId,
         message.listingId,
       )
+    const poll = pollWhileDisconnected(queryClient, [['messages'], queryKeys.conversations(userId)])
     const unsubscribe = MessageRepository.subscribeToMessages(userId, {
+      onStatus: poll.onStatus,
       onInsert: (message) => {
         const key = threadKey(message)
         // Checked before the write below: an event for a message this thread
         // already holds is a repeat, and must not count as unread twice.
         const alreadyKnown =
           queryClient.getQueryData<Message[]>(key)?.some((m) => m.id === message.id) ?? false
-        queryClient.setQueryData<Message[]>(key, (old) =>
-          old ? upsertMessage(old, message) : old,
-        )
+        if (queryClient.getQueryState(key)) {
+          queryClient.setQueryData<Message[]>(key, old => mergeMessages(old, [message]))
+          if (message.replyToId && !queryClient.getQueryData<Message[]>(key)?.some(m => m.id === message.replyToId)) {
+            void queryClient.invalidateQueries({ queryKey: key, exact: true })
+          }
+        }
+        if (message.senderId === userId) removeOutgoing(queryClient, userId, message)
         applyToInbox(
           queryClient,
           userId,
@@ -289,13 +431,11 @@ export function useMessagesRealtime() {
       },
       onUpdate: (message) => {
         queryClient.setQueryData<Message[]>(threadKey(message), (old) =>
-          old?.map((existing) => (existing.id === message.id ? message : existing)),
+          old?.map((existing) => existing.id === message.id ? { ...existing, ...message } : existing),
         )
         // The partner reading my messages only changes the "Read" label, done
         // above. A read of a message *I received* can change my unread count —
-        // but when this device made that read, useMarkConversationRead already
-        // zeroed the count, and these are just its echoes (one per message).
-        // Only a read from somewhere else is news.
+        // but if we already cleared the count, the echo adds nothing.
         if (message.receiverId !== userId) return
         const inbox = queryClient.getQueryData<Conversation[]>(queryKeys.conversations(userId))
         const thread = inbox?.find(
@@ -307,6 +447,7 @@ export function useMessagesRealtime() {
       onResubscribed: () => scheduleCatchUp(queryClient, userId),
     })
     return () => {
+      poll.stop()
       unsubscribe()
       cancelInboxRefresh()
     }

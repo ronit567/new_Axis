@@ -7,10 +7,7 @@ import ReportModal from '../ReportModal';
 // worth pinning is where the Block affordance appears, who it names, that it
 // is confirmed, and that it never requires filing a report first.
 
-jest.mock('expo-blur', () => {
-  const { View } = require('react-native');
-  return { BlurView: View };
-});
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
 jest.mock('../../lib/haptics', () => ({
   haptics: { tap: jest.fn(), impact: jest.fn(), success: jest.fn() },
@@ -243,5 +240,90 @@ describe('ReportModal block affordance', () => {
 
     await waitFor(() => expect(lastAlert().title).toBe('Something went wrong'));
     expect(onBlocked).not.toHaveBeenCalled();
+  });
+});
+
+it('announces report steps and keeps the reason, submit and close controls available', async () => {
+  const onSubmit = jest.fn().mockResolvedValue(undefined);
+  const onClose = jest.fn();
+  render(<ReportModal visible target="chat" onClose={onClose} onSubmit={onSubmit} />);
+  expect(screen.getByRole('header', { name: 'Report conversation' })).toBeOnTheScreen();
+  expect(screen.getByLabelText('Close')).toBeOnTheScreen();
+  expect(screen.getByText('Submit report')).toBeDisabled();
+  fireEvent.press(screen.getByRole('radio', { name: 'Harassment' }));
+  expect(screen.getByRole('radio', { name: 'Harassment', checked: true })).toBeOnTheScreen();
+  await act(async () => { fireEvent.press(screen.getByText('Submit report')); });
+  expect(onSubmit).toHaveBeenCalledWith('harassment', undefined);
+  expect(screen.getByRole('header', { name: 'Report submitted' })).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('Done'));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+describe('ReportModal reasons, note and outcome', () => {
+  function open(onSubmit: jest.Mock) {
+    render(<ReportModal visible target="chat" targetName="Priya" onClose={jest.fn()} onSubmit={onSubmit} />);
+  }
+
+  it('sends the chosen reason with a trimmed note', async () => {
+    const onSubmit = jest.fn().mockResolvedValue(undefined);
+    open(onSubmit);
+
+    fireEvent.changeText(screen.getByLabelText('Add a note, optional'), '  Asked for a deposit  ');
+    await reportAndReachConfirmation('Scam or fraud');
+
+    expect(onSubmit).toHaveBeenCalledWith('scam', 'Asked for a deposit');
+  });
+
+  it('sends no note when it was left empty', async () => {
+    const onSubmit = jest.fn().mockResolvedValue(undefined);
+    open(onSubmit);
+
+    await reportAndReachConfirmation('Someone may be under 16');
+
+    expect(onSubmit).toHaveBeenCalledWith('underage', undefined);
+  });
+
+  it('points to 911 after a threat, and only then', async () => {
+    open(jest.fn().mockResolvedValue(undefined));
+    await reportAndReachConfirmation('Threat');
+    expect(screen.getByText('If you are in danger, call 911.')).toBeOnTheScreen();
+
+    screen.unmount();
+    open(jest.fn().mockResolvedValue(undefined));
+    await reportAndReachConfirmation('Spam');
+    expect(screen.queryByText('If you are in danger, call 911.')).toBeNull();
+  });
+
+  it('does not promise that a confirmation email arrives', async () => {
+    open(jest.fn().mockResolvedValue(undefined));
+    await reportAndReachConfirmation();
+    expect(screen.getByText(/If it doesn't arrive, we still have your report\./)).toBeOnTheScreen();
+  });
+
+  it("shows the server's own words for a duplicate or a limit", async () => {
+    open(jest.fn().mockRejectedValue({
+      code: 'P0001',
+      message: 'You have already reported this. Our team is reviewing it.',
+    }));
+    fireEvent.press(screen.getByText('Spam'));
+    fireEvent.press(screen.getByText('Submit report'));
+
+    await waitFor(() => expect(lastAlert().message).toBe(
+      'You have already reported this. Our team is reviewing it.',
+    ));
+    expect(screen.queryByText('Report submitted')).toBeNull();
+  });
+
+  it('keeps every other failure generic', async () => {
+    open(jest.fn().mockRejectedValue({
+      code: '23514',
+      message: 'new row for relation "reports" violates check constraint "reports_reason_check"',
+    }));
+    fireEvent.press(screen.getByText('Spam'));
+    fireEvent.press(screen.getByText('Submit report'));
+
+    await waitFor(() => expect(lastAlert().message).toBe(
+      "We couldn't submit your report. Please try again.",
+    ));
   });
 });

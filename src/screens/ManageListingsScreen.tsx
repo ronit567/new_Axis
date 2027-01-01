@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errors';
+import ErrorState from '../components/ErrorState';
 import { useState } from 'react';
 import {
   View,
@@ -13,7 +15,6 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import EmptyState from '../components/EmptyState';
 import PressableScale from '../components/PressableScale';
 import RemoteImage from '../components/RemoteImage';
-import CategoryChip from '../components/CategoryChip';
 import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
 import HeaderIconButton from '../components/layout/HeaderIconButton';
@@ -26,14 +27,15 @@ import {
   useDeleteListing,
 } from '../hooks/useListings';
 import { RootStackParamList, MyListing } from '../types';
-import Card from '../components/layout/Card';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ManageListings'>;
 
 const TABS = ['Active', 'Sold'];
 
 export default function ManageListingsScreen({ navigation }: Props) {
-  const { data: listings = [], isLoading } = useMyListings();
+  const { data: cached, isLoading, isError, error, refetch } = useMyListings();
+  const listings = cached ?? [];
+  const loadFailed = isError && cached === undefined;
   const markSold = useMarkListingSold();
   const relist = useRelistListing();
   const deleteListing = useDeleteListing();
@@ -44,7 +46,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
   );
 
   const surface = (title: string) => (e: unknown) =>
-    Alert.alert(title, e instanceof Error ? e.message : 'Please try again.');
+    Alert.alert(title, errorMessage(e, 'Please try again.'));
 
   const handleMarkSold = (item: MyListing) => {
     haptics.impact();
@@ -69,31 +71,27 @@ export default function ManageListingsScreen({ navigation }: Props) {
   const renderItem = ({ item }: { item: MyListing }) => {
     const isSold = item.status === 'sold';
     return (
-      <Card style={styles.card}>
-        <View style={styles.cardTop}>
-          <View style={[styles.thumb, { backgroundColor: item.imageColor }]}>
+      <View style={styles.row}>
+        <View style={styles.summary}>
+          <View style={styles.thumb}>
             {item.thumbUrls[0] ? (
               <RemoteImage uri={item.thumbUrls[0]} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : null}
+            ) : (
+              <Ionicons name="image-outline" size={22} color={COLORS.textMuted} />
+            )}
             {isSold && (
               <View style={styles.soldOverlay}>
-                <Text style={styles.soldOverlayText}>SOLD</Text>
+                <Text style={styles.soldOverlayText} maxFontSizeMultiplier={1.2}>SOLD</Text>
               </View>
             )}
           </View>
           <View style={styles.info}>
-            <View style={styles.titleRow}>
-              <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-              <View style={[styles.badge, isSold ? styles.badgeSold : styles.badgeActive]}>
-                <Text style={[styles.badgeText, isSold ? styles.badgeTextSold : styles.badgeTextActive]}>
-                  {isSold ? 'Sold' : 'Active'}
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
             <Text style={styles.price}>
               {formatPrice({ ...item, price: isSold ? item.soldFor ?? item.price : item.price })}
             </Text>
             <View style={styles.statsRow}>
+              <Text style={styles.statText}>{isSold ? 'Sold' : 'Active'}</Text>
               <View style={styles.statChip}>
                 <Ionicons name="eye-outline" size={13} color={COLORS.textMuted} />
                 <Text style={styles.statText}>{item.views}</Text>
@@ -102,7 +100,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
                 <Ionicons name="heart-outline" size={13} color={COLORS.textMuted} />
                 <Text style={styles.statText}>{item.saves}</Text>
               </View>
-              <Text style={styles.posted}>{item.postedAgo}</Text>
+              <Text style={styles.statText}>{item.postedAgo}</Text>
             </View>
           </View>
         </View>
@@ -121,7 +119,6 @@ export default function ManageListingsScreen({ navigation }: Props) {
                 accessibilityLabel={`Edit ${item.title}`}
                 accessibilityRole="button"
               >
-                <Ionicons name="create-outline" size={16} color={COLORS.text} />
                 <Text style={styles.actionText}>Edit</Text>
               </PressableScale>
               <PressableScale
@@ -131,8 +128,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
                 accessibilityLabel={`Mark ${item.title} as sold`}
                 accessibilityRole="button"
               >
-                <Ionicons name="checkmark-circle-outline" size={16} color={COLORS.westernGreen} />
-                <Text style={[styles.actionText, { color: COLORS.westernGreen }]}>Mark sold</Text>
+                <Text style={styles.actionText}>Mark sold</Text>
               </PressableScale>
             </>
           ) : (
@@ -143,7 +139,6 @@ export default function ManageListingsScreen({ navigation }: Props) {
               accessibilityLabel={`Relist ${item.title}`}
               accessibilityRole="button"
             >
-              <Ionicons name="repeat-outline" size={16} color={COLORS.text} />
               <Text style={styles.actionText}>Relist</Text>
             </PressableScale>
           )}
@@ -154,10 +149,10 @@ export default function ManageListingsScreen({ navigation }: Props) {
             accessibilityLabel={`Delete ${item.title}`}
             accessibilityRole="button"
           >
-            <Ionicons name="trash-outline" size={18} color={COLORS.error} />
+            {({ pressed }) => <Ionicons name={pressed ? 'trash' : 'trash-outline'} size={20} color={COLORS.error} />}
           </PressableScale>
         </View>
-      </Card>
+      </View>
     );
   };
 
@@ -165,14 +160,14 @@ export default function ManageListingsScreen({ navigation }: Props) {
   const soldCount = listings.filter(l => l.status === 'sold').length;
 
   return (
-    <Screen>
+    <Screen background="surface">
       <ScreenHeader
         title="My listings"
         onBack={() => navigation.goBack()}
-        bordered
+        variant="large"
         trailing={
           <HeaderIconButton
-            icon="add"
+            plain icon="add"
             accessibilityLabel="Create new listing"
             color={COLORS.primary}
             size={24}
@@ -184,31 +179,40 @@ export default function ManageListingsScreen({ navigation }: Props) {
         }
       />
 
-      {/* Tabs — the shared chip again, so Active/Sold here behaves exactly
-          like the filters on Messages and Saved. */}
       <View style={styles.tabRow}>
-        {TABS.map(tab => (
-          <CategoryChip
-            key={tab}
-            label={`${tab}  ${tab === 'Active' ? activeCount : soldCount}`}
-            active={activeTab === tab}
-            onPress={() => {
-              haptics.tap();
-              setActiveTab(tab);
-            }}
-          />
-        ))}
+        {TABS.map(tab => {
+          const selected = activeTab === tab;
+          const count = tab === 'Active' ? activeCount : soldCount;
+          const label = `${tab}  ${isLoading || loadFailed ? '–' : count}`;
+          return (
+            <PressableScale
+              key={tab}
+              style={[styles.actionBtn, selected && styles.selected]}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              onPress={() => {
+                haptics.tap();
+                setActiveTab(tab);
+              }}
+            >
+              <Text style={[styles.actionText, selected && styles.selectedText]}>{label}</Text>
+            </PressableScale>
+          );
+        })}
       </View>
 
-      {isLoading ? (
+      {loadFailed ? (
+        <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
+      ) : isLoading ? (
         <View style={styles.listContent}>
           {[0, 1, 2].map(i => (
-            <Card key={i} style={styles.card}>
-              <View style={styles.cardTop}>
+            <View key={i} style={styles.row}>
+              <View style={styles.summary}>
                 <SkeletonLoader
-                  width={64}
-                  height={64}
-                  borderRadius={SIZES.borderRadiusSm}
+                  width={54}
+                  height={54}
+                  borderRadius={SIZES.borderRadius}
                 />
                 <View style={styles.skeletonInfo}>
                   <SkeletonLoader width="70%" height={14} />
@@ -220,7 +224,7 @@ export default function ManageListingsScreen({ navigation }: Props) {
                 <SkeletonLoader width="100%" height={44} style={styles.skeletonAction} />
                 <SkeletonLoader width="100%" height={44} style={styles.skeletonAction} />
               </View>
-            </Card>
+            </View>
           ))}
         </View>
       ) : (
@@ -256,152 +260,33 @@ export default function ManageListingsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  /* tabs */
-  tabRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 8,
-    paddingTop: 16,
-    marginBottom: 8,
-  },
-  /* list */
-  listContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 32,
-  },
-  // Background, radius, curve and shadow come from Card; what is left is the
-  // spacing that is this list's own business.
-  card: {
-    padding: 14,
-    marginBottom: 12,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    gap: 12,
-  },
+  tabRow: { flexDirection: 'row', paddingHorizontal: 20, gap: 10, paddingVertical: 12 },
+  selected: { backgroundColor: COLORS.primary },
+  selectedText: { color: COLORS.white },
+  listContent: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 32 },
+  row: { paddingVertical: 12, gap: 12 },
+  summary: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   thumb: {
-    width: 64,
-    height: 64,
-    borderRadius: SIZES.borderRadius,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.inputBorder,
+    width: 54, height: 54, borderRadius: SIZES.borderRadius, overflow: 'hidden',
+    backgroundColor: COLORS.surfaceAlt, alignItems: 'center', justifyContent: 'center',
   },
   soldOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.30)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    ...StyleSheet.absoluteFill, backgroundColor: COLORS.overlay, alignItems: 'center', justifyContent: 'center',
   },
-  soldOverlayText: {
-    color: COLORS.white,
-    fontSize: SIZES.xs,
-    fontFamily: FONTS.bold,
-    letterSpacing: 1,
-  },
-  info: {
-    flex: 1,
-    gap: 4,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  skeletonInfo: {
-    flex: 1,
-    gap: 8,
-  },
-  skeletonAction: {
-    flex: 1,
-    borderRadius: SIZES.borderRadius,
-  },
-  title: {
-    flex: 1,
-    fontSize: SIZES.md,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: SIZES.borderRadiusSm,
-  },
-  badgeActive: {
-    backgroundColor: COLORS.successSoft,
-  },
-  badgeSold: {
-    backgroundColor: COLORS.surfaceAlt,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontFamily: FONTS.semibold,
-    letterSpacing: 0.3,
-  },
-  badgeTextActive: {
-    color: COLORS.westernGreen,
-  },
-  badgeTextSold: {
-    color: COLORS.textMuted,
-  },
-  price: {
-    fontSize: SIZES.base,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    fontVariant: ['tabular-nums'],
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 2,
-  },
-  statChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  statText: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  posted: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-  },
-
-  /* actions */
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
+  soldOverlayText: { color: COLORS.white, fontSize: SIZES.xs, fontFamily: FONTS.bold },
+  info: { flex: 1, gap: 2 },
+  skeletonInfo: { flex: 1, gap: 8 },
+  skeletonAction: { flex: 1, borderRadius: SIZES.borderRadius },
+  title: { fontSize: SIZES.base, fontFamily: FONTS.semibold, color: COLORS.text },
+  price: { fontSize: SIZES.base, fontFamily: FONTS.bold, color: COLORS.text, fontVariant: ['tabular-nums'] },
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 },
+  statChip: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  statText: { fontSize: SIZES.sm, color: COLORS.textMuted, fontVariant: ['tabular-nums'] },
+  actions: { flexDirection: 'row', gap: 8 },
   actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    height: 44,
-    borderRadius: SIZES.borderRadius,
-    borderWidth: 1.5,
-    borderColor: COLORS.inputBorder,
-    backgroundColor: COLORS.white,
+    flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 8,
+    borderRadius: SIZES.borderRadius, backgroundColor: COLORS.surfaceAlt,
   },
-  actionText: {
-    fontSize: SIZES.sm,
-    fontFamily: FONTS.semibold,
-    color: COLORS.text,
-  },
-  deleteBtn: {
-    flex: 0,
-    width: 44,
-    borderColor: COLORS.error,
-  },
+  actionText: { fontSize: SIZES.base, fontFamily: FONTS.semibold, color: COLORS.text, textAlign: 'center' },
+  deleteBtn: { flex: 0, width: 44 },
 });

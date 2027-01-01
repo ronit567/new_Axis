@@ -6,7 +6,7 @@ import { useReducedMotion } from '../hooks/useReducedMotion';
 type Props = PressableProps & {
   scaleTo?: number;
   style?: StyleProp<ViewStyle>;
-  children: React.ReactNode;
+  children: PressableProps['children'];
   // Optional externally-owned press value (1 = at rest, `scaleTo` = fully
   // pressed). Supplied when a caller wants to choreograph something else
   // against the same press — e.g. ListingCard counter-scaling its image so

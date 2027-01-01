@@ -1,4 +1,8 @@
-import { useState } from 'react';
+import { errorMessage } from '../lib/errors';
+import { useReleaseControls } from '../components/ReleaseControlsGate';
+import { SIGNUP_PAUSED_MESSAGE } from '../lib/releaseControls';
+import { LIMITS } from '../constants/limits';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +16,8 @@ import {
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { COLORS, SIZES } from '../constants/theme';
+import { authStyles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
 import StepHeader from '../components/StepHeader';
@@ -25,12 +30,15 @@ import { haptics } from '../lib/haptics';
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateAccount'>;
 
 export default function CreateAccountScreen({ navigation }: Props) {
-  const { signUp } = useAuth();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [agreed, setAgreed] = useState(false);
+  const controls = useReleaseControls();
+  const { signUp, signupReturn, clearSignupReturn } = useAuth();
+  const initial = signupReturn?.screen === 'CreateAccount' ? signupReturn.form() : undefined;
+  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [email, setEmail] = useState(initial?.email ?? '');
+  const [password, setPassword] = useState(initial?.password ?? '');
+  const [confirmPassword, setConfirmPassword] = useState(initial?.password ?? '');
+  const [agreed, setAgreed] = useState(!!initial?.password);
+  useEffect(() => { if (signupReturn) clearSignupReturn(); }, [signupReturn, clearSignupReturn]);
   const [submitting, setSubmitting] = useState(false);
 
   const passwordsMatch = password === confirmPassword;
@@ -49,6 +57,10 @@ export default function CreateAccountScreen({ navigation }: Props) {
 
   const handleContinue = async () => {
     if (!canContinue || submitting) return;
+    if (controls?.signup_paused) {
+      Alert.alert(SIGNUP_PAUSED_MESSAGE);
+      return;
+    }
     haptics.impact();
     const trimmedEmail = email.trim();
     setSubmitting(true);
@@ -61,15 +73,10 @@ export default function CreateAccountScreen({ navigation }: Props) {
         );
         return;
       }
-      // 'signed-in': the session swap navigates for us — don't push VerifyEmail
-      // onto a stack that's being torn down.
-      if (result === 'verify') {
-        navigation.navigate('VerifyEmail', { email: trimmedEmail });
-      }
     } catch (e) {
       Alert.alert(
         'Sign up failed',
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);
@@ -90,22 +97,23 @@ export default function CreateAccountScreen({ navigation }: Props) {
           <StepHeader currentStep={1} totalSteps={3} onBack={() => navigation.goBack()} />
 
           <Text style={styles.stepLabel}>Step 1 of 3</Text>
-          <Text style={styles.title}>Create your account</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Create your account</Text>
           <Text style={styles.subtitle}>Use your Western email so we can verify you.</Text>
 
           <View style={styles.form}>
             <InputField
               label="Full name"
               value={fullName}
+              maxLength={LIMITS.name}
               onChangeText={setFullName}
-              placeholder="Ronit Sharma"
+              placeholder="First and last name"
               autoCapitalize="words"
             />
             <InputField
               label="Western email"
               value={email}
               onChangeText={setEmail}
-              placeholder="rsharma42@uwo.ca"
+              placeholder="userid@uwo.ca"
               keyboardType="email-address"
               hint={
                 email.length > 4
@@ -150,7 +158,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
                 activeOpacity={0.8}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: agreed }}
-                accessibilityLabel="I agree to the Terms, Privacy Policy and Community Guidelines"
+                accessibilityLabel="I am at least 16 and agree to the Terms, Privacy Policy and Community Guidelines"
               >
                 <View style={[styles.checkbox, agreed ? styles.checkboxChecked : null]}>
                   {agreed && (
@@ -163,7 +171,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
                   not a wrapping TouchableOpacity — so leaving it inside would
                   have toggled the checkbox while opening the document. */}
               <Text style={styles.checkboxLabel} onPress={() => setAgreed(!agreed)}>
-                I agree to the{' '}
+                I am at least 16 and agree to the{' '}
                 <Text
                   style={styles.link}
                   onPress={() => navigation.navigate('TermsOfService')}
@@ -192,17 +200,17 @@ export default function CreateAccountScreen({ navigation }: Props) {
               onPress={handleContinue}
               disabled={!canContinue}
               loading={submitting}
-              style={styles.continueBtn}
+              style={styles.submit}
             />
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Already have an account? </Text>
+            <Text style={styles.note}>Already have an account? </Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('SignIn')}
               accessibilityRole="button"
             >
-              <Text style={styles.footerLink}>Sign in</Text>
+              <Text style={styles.link}>Sign in</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -212,38 +220,7 @@ export default function CreateAccountScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  stepLabel: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    marginBottom: 6,
-    fontWeight: '500',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: SIZES.md,
-    color: COLORS.textSecondary,
-    marginBottom: 28,
-  },
-  form: {
-    flex: 1,
-  },
+  ...authStyles,
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -271,29 +248,8 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     flex: 1,
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
-    lineHeight: 20,
-  },
-  link: {
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  continueBtn: {
-    marginTop: 4,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 32,
-  },
-  footerText: {
-    color: COLORS.textSecondary,
-    fontSize: SIZES.sm,
-  },
-  footerLink: {
-    color: COLORS.primary,
-    fontSize: SIZES.sm,
-    fontWeight: '600',
+    lineHeight: 18,
   },
 });

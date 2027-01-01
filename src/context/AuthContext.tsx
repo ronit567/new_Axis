@@ -8,8 +8,9 @@ import React, {
   useState,
 } from 'react';
 import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
-import { queryClient, signOut } from '../providers/QueryProvider';
+import { clearDeviceSession, supabase } from '../lib/supabase';
+import { setViewer, signOut } from '../providers/QueryProvider';
+import { discardStoredSignup, readSignup, useSignup, type SignupState, type SignupReturn } from './useSignup';
 import { restoreSession } from '../lib/restoreSession';
 
 /**
@@ -45,7 +46,14 @@ type AuthContextValue = {
   canBrowse: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName?: string) => Promise<SignUpResult>;
-  verifyOtp: (email: string, token: string) => Promise<void>;
+  verifyOtp: (email: string, token: string, password?: string) => Promise<void>;
+  signup: SignupState | null;
+  cancelSignup: (action?: 'recover') => Promise<void>;
+  signupReturn: SignupReturn | null;
+  clearSignupReturn: () => void;
+  restoreFailed: boolean;
+  retryRestore: () => void;
+  continueSignedOut: () => Promise<void>;
   resend: (email: string) => Promise<void>;
   /** Emails a recovery code. Silent on unknown addresses — see below. */
   requestPasswordReset: (email: string) => Promise<void>;
@@ -88,11 +96,6 @@ export async function signUp(
   return 'verify';
 }
 
-async function verifyOtp(email: string, token: string): Promise<void> {
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'signup' });
-  if (error) throw error;
-}
-
 async function resend(email: string): Promise<void> {
   const { error } = await supabase.auth.resend({ type: 'signup', email });
   if (error) throw error;
@@ -133,41 +136,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [guest, setGuest] = useState(false);
-  // Mirrors `guest` for the auth listener below, which subscribes once and
-  // would otherwise only ever see the first render's value.
-  const guestRef = useRef(false);
+  const browseAsGuest = useCallback(() => setGuest(true), []);
 
-  const browseAsGuest = useCallback(() => {
-    guestRef.current = true;
-    setGuest(true);
+  const [attempt, setAttempt] = useState(0);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const retryRestore = useCallback(() => {
+    setLoading(true);
+    setRestoreFailed(false);
+    setAttempt(n => n + 1);
   }, []);
+  const apply = useCallback((next: Session | null) => {
+    setViewer(next?.user.id ?? null);
+    if (next) setGuest(false);
+    setSession(next);
+  }, []);
+  const { signup, begin, hold, cancelSignup, verifyOtp, signupReturn, clearSignupReturn } = useSignup(apply);
+  const register = useCallback(async (email: string, password: string, fullName?: string) => {
+    const result = await signUp(email, password, fullName);
+    if (result === 'verify') await begin(email, password, fullName);
+    return result;
+  }, [begin]);
+
+  const ready = useRef(false);
+  const continueSignedOut = useCallback(async () => {
+    setLoading(true);
+    try {
+      await clearDeviceSession();
+      await discardStoredSignup();
+      apply(null);
+      ready.current = true;
+      setRestoreFailed(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [apply]);
 
   useEffect(() => {
-    // Always resolve `loading`, even if session restore rejects (e.g. a
-    // corrupted keychain/keystore entry) — otherwise the app never leaves the
-    // loading state.
-    // restoreSession retries a restore that failed for a transient reason
-    // instead of treating it as "signed out" (see lib/restoreSession).
-    restoreSession(() => supabase.auth.getSession())
-      .then(setSession)
-      .catch(() => setSession(null))
-      .finally(() => setLoading(false));
-
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      // A guest signing in carries a cache of guest reads — listings with no
-      // seller, nothing saved, their own listings still in the feed — under
-      // the same keys the signed-in screens use. Drop it before the session
-      // lands, so the first signed-in render fetches instead of showing it.
-      if (nextSession && guestRef.current) {
-        guestRef.current = false;
-        queryClient.clear();
-        setGuest(false);
-      }
-      setSession(nextSession);
+    let active = true;
+    ready.current = false;
+    let latest: Session | null | undefined;
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!active || event === 'INITIAL_SESSION') return;
+      if (!ready.current) latest = next;
+      else if (!hold(next)) apply(next);
     });
 
-    return () => data.subscription.unsubscribe();
-  }, []);
+    Promise.allSettled([readSignup(), restoreSession(() => supabase.auth.getSession())])
+      .then(async ([pending, restored]) => {
+        if (!active) return;
+        if (restored.status === 'rejected') throw restored.reason;
+        const next = latest === undefined ? restored.value : latest;
+        // An unreadable registration must never release a restored session.
+        if (next && pending.status === 'rejected') throw pending.reason;
+        const registration = pending.status === 'fulfilled' ? pending.value : null;
+        if (next?.user.email && registration && next.user.email.toLowerCase() !== registration.email.toLowerCase()) {
+          await discardStoredSignup();
+          if (!active) return;
+          apply(latest === undefined ? next : latest);
+        } else if (!hold(next, registration)) {
+          apply(next);
+        }
+        ready.current = true;
+      })
+      .catch(() => { if (active) setRestoreFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+      setViewer(null);
+    };
+  }, [apply, hold, attempt]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -179,18 +218,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       browseAsGuest,
       canBrowse: !!session || guest,
       signIn,
-      signUp,
+      signUp: register,
+      signup,
+      cancelSignup,
+      signupReturn,
+      clearSignupReturn,
+      restoreFailed,
+      retryRestore,
+      continueSignedOut,
       verifyOtp,
       resend,
-      requestPasswordReset,
-      verifyPasswordResetOtp,
+      requestPasswordReset: email => requestPasswordReset(session ? session.user.email ?? '' : email),
+      verifyPasswordResetOtp: (email, token) => verifyPasswordResetOtp(session ? session.user.email ?? '' : email, token),
       updatePassword,
       signOut,
     }),
-    [session, loading, guest, browseAsGuest],
+    [session, loading, guest, browseAsGuest, register, signup, verifyOtp, cancelSignup, signupReturn, clearSignupReturn, restoreFailed, retryRestore, continueSignedOut],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <React.Fragment key={session?.user.id ?? 'guest'}>{children}</React.Fragment>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { normalizeCourseCode } from '../../lib/courseCode';
+import { parsePrice } from '../../lib/formatPrice';
 import { haptics } from '../../lib/haptics';
 import type { EditablePhoto } from '../../hooks/useListingEdits';
 
-// Shared limits between CreateListing and EditListing.
-export const MAX_PHOTOS = 4;
-export const DESC_MAX = 300;
+import { LIMITS } from '../../constants/limits';
+
+export const MAX_PHOTOS = LIMITS.photos;
 
 const DEFAULT_CATEGORY = 'Electronics';
 // Exported so EditListingScreen can map the mapper's 'N/A' fallback (an old
@@ -20,6 +22,7 @@ export const DEFAULT_CONDITION = 'Like new';
 export type ListingFormInitial = {
   title?: string;
   description?: string;
+  courseCode?: string;
   category?: string;
   condition?: string;
   price?: string;
@@ -35,14 +38,26 @@ export type ListingFormInitial = {
 // wizard and EditListingScreen's single-scroll form (0021's shared form
 // core), so neither screen re-implements the Free/Trade exclusivity or the
 // camera/library picker flow.
-export function useListingForm(initial?: ListingFormInitial) {
+export function useListingForm(initial?: ListingFormInitial, supportsCourseCode = false) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
-  const [category, setCategory] = useState(initial?.category ?? DEFAULT_CATEGORY);
+  const [courseCode, setCourseCode] = useState(initial?.courseCode ?? '');
+  const [category, setCategoryValue] = useState(initial?.category ?? DEFAULT_CATEGORY);
+  const setCategory = (value: string) => {
+    if (value !== 'Textbooks') setCourseCode('');
+    setCategoryValue(value);
+  };
   const [condition, setCondition] = useState(initial?.condition ?? DEFAULT_CONDITION);
-  const [price, setPrice] = useState(initial?.price ?? '');
-  const [isFree, setIsFree] = useState(initial?.isFree ?? false);
-  const [isTrade, setIsTrade] = useState(initial?.isTrade ?? false);
+  const [price, setAmount] = useState(initial?.isFree || initial?.isTrade ? '' : initial?.price ?? '');
+  const [mode, setMode] = useState<'price' | 'free' | 'trade'>(
+    initial?.isFree ? 'free' : initial?.isTrade ? 'trade' : 'price',
+  );
+  const isFree = mode === 'free';
+  const isTrade = mode === 'trade';
+  const setPrice = (amount: string) => {
+    setMode('price');
+    setAmount(amount);
+  };
   const [pickup, setPickup] = useState(initial?.pickup ?? '');
   const [photos, setPhotos] = useState<EditablePhoto[]>(initial?.photos ?? []);
   // Cropping is opt-in from the preview carousel rather than a forced step on
@@ -159,24 +174,19 @@ export function useListingForm(initial?: ListingFormInitial) {
     setPhotos(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleFree = () => {
+  const toggleMode = (choice: 'free' | 'trade') => {
     haptics.tap();
-    setIsFree(!isFree);
-    if (!isFree) {
-      setPrice('');
-      setIsTrade(false);
-    }
-  };
-
-  const handleTrade = () => {
-    haptics.tap();
-    setIsTrade(!isTrade);
-    if (!isTrade) setIsFree(false);
+    setMode(mode === choice ? 'price' : choice);
+    setAmount('');
   };
 
   const photosValid = photos.length > 0;
-  const detailsValid = title.trim().length > 0;
-  const priceValid = price.length > 0 || isFree;
+  const showCourseCode = supportsCourseCode && category === 'Textbooks';
+  const normalizedCourseCode = showCourseCode ? normalizeCourseCode(courseCode) : null;
+  const courseCodeValid = !showCourseCode || !courseCode.trim() || normalizedCourseCode !== null;
+  const detailsValid = title.trim().length > 0 && courseCodeValid;
+  const parsedPrice = mode === 'price' ? parsePrice(price) : 0;
+  const priceValid = parsedPrice !== null;
   const canPost = photosValid && detailsValid && priceValid;
 
   return {
@@ -184,6 +194,11 @@ export function useListingForm(initial?: ListingFormInitial) {
     setTitle,
     description,
     setDescription,
+    courseCode,
+    setCourseCode,
+    normalizedCourseCode,
+    courseCodeValid,
+    showCourseCode,
     category,
     setCategory,
     condition,
@@ -202,8 +217,9 @@ export function useListingForm(initial?: ListingFormInitial) {
     handleCropDone,
     handleCropCancel,
     handleRemovePhoto,
-    handleFree,
-    handleTrade,
+    handleFree: () => toggleMode('free'),
+    handleTrade: () => toggleMode('trade'),
+    parsedPrice,
     photosValid,
     detailsValid,
     priceValid,

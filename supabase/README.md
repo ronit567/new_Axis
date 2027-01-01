@@ -4,6 +4,27 @@
 applied quickly once the Supabase project exists. Nothing here has been run
 against a live database yet — review before applying.
 
+## Ranked listing search rollout
+
+Apply the server-safety migrations from PR #129 (0058–0063) before the ranked
+search migrations (20261231210001 and 20261231210002). Search grants the new
+course column to the existing listing roles. The second migration extends the
+edit workflow introduced by 0062 so course changes join the existing unread
+notification. On a standalone local stack with the legacy edit workflow, that
+migration skips notification integration.
+
+The exact-search expression index supports the weighted text match. Guest
+search still runs under listing RLS and column grants. In the local guest
+query plan, PostgreSQL scanned the active-listing index and applied the
+weighted text match as a filter. The expression index did not narrow that
+scan. Typo fallback scores the eligible rows with word similarity when
+exact matching finds nothing. Measure guest queries with representative
+inventory before changing the index or the fallback.
+
+Run `supabase/tests/ranked_listing_search_test.sql` against a local database
+with both sets of migrations to verify course posting, legacy writes, and
+course edits alongside other changes in the same notification.
+
 ## Files
 
 | File | Purpose |
@@ -42,15 +63,31 @@ against a live database yet — review before applying.
 | `migrations/0044_report_reviews.sql` | Makes a review reportable. Adds `reports.target_review_id`, widens `reports_target_type_check` to the four `ReportTarget` values and `reports_target_present` to accept the new column, and rebuilds `reports_queue` to join the review body, rating and seller through (rebuilt rather than replaced because `CREATE OR REPLACE VIEW` can only append columns). 0012's revokes and 0043's `service_role` grant are re-applied with it. The author-delete half needed no migration — `reviews_delete_reviewer` and the DELETE grant have shipped since 0020. Apply **after** 0011, 0012, 0020 and 0043. |
 | `migrations/0047_storage_delete_flag.sql` | Fixes account and listing deletion on current Supabase Storage. `storage.protect_delete()` (supabase/storage#817) is a `BEFORE DELETE ... FOR EACH STATEMENT` trigger on `storage.objects` that raises `42501` unless `storage.allow_delete_query = 'true'`, so `delete_own_account()` (0029/0031) and `cleanup_deleted_listing_images()` (0030) aborted their whole transaction — even for users with no uploads. Redefines both with that flag set immediately before their storage `DELETE` and restored immediately after (transaction-local). Deleting the row still orphans the underlying blob, as before. Apply **after** 0031. |
 | `migrations/0053_guest_browse.sql` | Guest browsing for App Review Guideline 5.1.1(v), which rejected the build because products could not be seen without registering. Adds `listings_select_guest` (`to anon`, `status = 'active'`) and a **column-level** `SELECT` grant to `anon` on every `listings` column except `seller_id`, so a guest can read what is for sale but not who is selling it: `select=*` or any filter on `seller_id` fails at the grant. `profiles` stay exactly as 0034 left them (no anon access), so the student directory is still not enumerable; listing photos were already public (0014/0039). anon gains no write, function or other table. Keep the column list in step with `GUEST_LISTING_COLUMNS` in `src/repositories/mappers.ts`. **Apply before shipping a build with guest browsing** — without it the guest feed fails at the grant. Apply **after** 0034, 0040 and 0048. |
+| `migrations/0058_server_fields_and_limits.sql` | Narrows client `INSERT`/`UPDATE` to the columns the app sends, so dates, view counts, a new listing's status, read times and a report's status are always the server's. Adds limits on text, price and photo count, requires listing photos to be files in that listing's own `listing-images` folder and an avatar to be in its owner's folder, bounds how many listings and new conversations one person can start in a rolling day, and only accepts a message naming a listing that belongs to one of the two people. Sent messages can no longer be deleted by clients (`conversation_hides` is how one side tidies up), and a save needs a listing the saver can see. The limits live in triggers that test a field only when it changes, never in `CHECK` constraints, so rows written earlier can still be sold, read or repriced. Adds `private.settings`; **set `storage_base` there on a hosted project** (see the file header). Apply **after** 0057. |
+| `migrations/0059_durable_reports.sql` | Makes a report outlive what it is about. Its links to people and listings become `ON DELETE SET NULL` (dropping `reports_target_present`, which that would violate), and `private.report_evidence` keeps a copy of both people, the listing and their latest messages from the moment of filing. Adds an optional note, the reasons `scam`, `threat`, `explicit` and `underage`, `resolved_at`/`resolution_note`, and a private `evidence` bucket that `report-alert` copies the photos into. The server fills in who a listing report is about. Hourly maintenance and new reports retry outstanding copies and clean up closed reports after 180 days. `reports_queue` shows filed details alongside current values, and `evidence_status` says whether the copy is complete, waiting, stalled or missing. Queues photos of deleted listings and accounts for the Storage API instead of deleting their rows, and keeps any photo that a report still needs or that a listing or profile shows. **Deploy `report-alert` in the same step.** Apply **after** 0058. |
+| `migrations/0060_moderation_commands.sql` | Moderation as single calls from the SQL editor: `mod.remove_listing`, `suspend`, `ban`, `lift`, `resolve`, `lookup`, `photo_status` and `skip_photo_copies`, each decision writing a row to `mod.actions` (see `docs/MODERATION.md`). Suspensions and bans live in `private.sanctions` with a hash of the address and no link to the account, are checked on every write and upload, when a phone is registered or confirmed and as each alert is sent, and hide the person's listings; `listings.removed_at` hides one listing. Sign-up and address changes share `private.email_refusal()`: suspended and banned addresses, the deletion cooldown (now compared without a "+" part), Western addresses only, and no new "+" addresses, with `signup_email_exceptions` outranking all of it and one neutral answer for the first two. Hourly maintenance removes inactive, unconfirmed sign-ups after a day. The report job retains moderation decisions for two years independently of current bans. **Test a sign-up right after applying it.** Apply **after** 0059. |
+| `migrations/0061_private_saves.sql` | A save notification no longer says who saved: `actor_id` is null on new and existing `listing_saved` rows (a constraint keeps it so), with one unread notification per listing. Profile photos can be signed or listed only when they are the current photo of a profile the reader can see, or sit in the reader's own folder; this replaces 0039's any-signed-in-user policy. Apply **after** 0060. |
+| `migrations/0062_edits_without_review.sql` | A seller can change any field of a live listing at any time; the hold on title, category, condition and photos (0024/0025) is gone. The first change that matters to someone who saved or asked about the listing sets the server-owned `listings.edited_at` (readable signed out), and tells savers and chat partners with a `listing_edited` notification that lists what changed in `changes`. It is never sent across a block, and a person has at most one unread per listing: later edits are folded into it. Version 1.0 still files `listing_edit_requests`; a trigger now applies them on insert, and requests waiting when this runs are applied, or closed as rejected if they no longer meet the rules. |
+| `migrations/0063_hidden_categories.sql` | `private.settings.hidden_categories`, a comma-separated list (`Tickets` to begin with), names the categories no longer offered. A new listing cannot use one, and an edit has to move the listing out of it. Listings already posted stay up and can be sold, relisted or deleted. Changing the list is one `update` in the SQL editor; the app's own list is `src/constants/categories.ts`. |
+| `migrations/20261231232500_report_and_edit_locks.sql` | What happens when people's work overlaps. A report takes a hold on the photos of everyone it needs, before it reads anything and until it commits, so none of them can be removed before the report is visible. Only removals respect it: a worker leaves a busy owner's photo queued for its next run instead of waiting, and the app's own removals wait their turn. If Postgres refuses the hold to resolve a deadlock, it is asked for again, three times in all; after that the people, listing and messages are saved and the photo list is left to the worker, shown as `photos not listed`. `next_report_photos()` tries again when the alert goes out, and hourly maintenance after that. `mod.skip_photo_copies` and those retries take turns, so photos a moderator gave up on are not listed again. A version 1.0 edit request now locks its listing before the seller's profile, the order an account deletion uses, and `private.apply_pending_edits()` does the same for all the listings it will change. Functions and one trigger only. Apply **after** 0062. |
+| `migrations/20261231220005_saved_search_alerts.sql` | Opt-in saved searches, scheduled listing matching, generation-scoped v3 push capability and shared push claim prioritization. Apply after ranked search and saved-listing push. |
 | `tests/rls_policies_test.sql` | Owner-vs-non-owner-vs-anon-vs-blocked policy tests for the table RLS (0001+0002), the storage.objects policies (0014), **and** `my_listing_save_counts()` scoping (0006). Scenario 5 asserts what a guest (anon) can and cannot do: active `listings` only, never `seller_id` or a sold row, no writes (0053), and `profiles` locked out outright (0034). Run **after** 0001+0002+0006+0014+0034. |
+| `tests/server_fields_and_limits_test.sql` | Server-owned fields and limits (0058): the app's own inserts pass, every server-owned column is refused, each limit is tested on both sides, photo addresses are checked with and without `storage_base`, rows older than the limits still work, daily limits count server time and survive a delete, and neither side can delete a message. Run **after** 0058. |
+| `tests/durable_reports_test.sql` | Durable reports (0059): the row version 1.0 sends is accepted, a listing report names the real seller, the copy survives the listing and both accounts, notes and new reasons, duplicate rules, retention, photo paths, that a failed copy never costs the report and is told apart from having no photos, and that neither clients nor `service_role` can read the copies. Run **after** 0059. |
+| `tests/moderation_commands_test.sql` | Moderation (0060): every kind of write refused during a suspension and allowed again after it, listings hidden from students and guests, a ban that ends sessions and holds for the address once the account is gone, removed listings that cannot be relisted, one audit row per command, refused typing mistakes, sign-up and address-change rules, and the clean-up of unconfirmed sign-ups. Run **after** 0060. |
+| `tests/listing_edits_test.sql` | Edits without review (0062): every field can be changed on a saved listing, `edited_at` moves only for a change that matters to someone, who is notified and who is not (blocked, unrelated, the seller), one unread row that collects several edits, a request from version 1.0 applied on insert, and a request that breaks the rules leaving the listing as it was. |
+| `tests/hidden_categories_test.sql` | Hidden categories (0063): refused on a new listing and on an edit whatever the capitals or spacing, an older listing still visible, sellable and relistable, an edit that picks another category accepted, and the list itself out of clients' reach. |
+| `tests/safety_interactions_test.sql` | 0058–0063 next to photo cleanup, replies, reactions and push: quoted replies and reactions pass the narrower grants, a suspension covers reactions but not taking one back, a ban detaches that person's phones and a session still open cannot reconnect them, a queued alert is cancelled during a suspension, the current app's account deletion uses the plain address for the cooldown, and photos a report still needs stay off the cleanup list until they are copied. |
+| `tests/overlapping_work_test.sql` | Overlapping work (20261231232500), in one session: owners are held in order before a copy is made, a refusal is tried again a limited number of times and then leaves the copy whole and its photos held through an edit, a removal and an account deletion, no list is made without the hold, the alert's request and the hourly run each finish the job, and an edit request locks its listing first. Run **after** 20261231232500. |
+| `tests/two_sessions_test.sql` | The same with real sessions, over `dblink`: a worker and a report that need the same people in opposite orders, removals while a report is filed but not committed, a real deadlock that is retried and one that is not resolved, and a moderator giving up on photos just before and just after the worker lists them. Commits a few rows of its own (`ae650000-…`) and deletes them again. Run **after** 20261231232500. |
 | `tests/content_filter_test.sql` | Content-filter tests (0032): clean listings and messages post fine, banned terms in listing title/description, message body, and profile bio are all rejected, matching is case-insensitive and whole-word only (no Scunthorpe false positives), and `banned_terms` is unreadable by client roles. Run **after** 0032. |
 | `tests/messages_read_receipts_test.sql` | Read-receipt + `conversation_list` policy tests (receiver-only `read_at` writes, column-grant immutability, unread counts). Run **after** 0008+0009. |
-| `tests/delete_account_test.sql` | `delete_own_account()` tests: anon has no EXECUTE grant, the caller's full cascade graph (profile/listing/saved_listing/messages-both-directions/notification/blocks) is gone, an unrelated user's rows are untouched, and calling it again post-delete is a no-op. Run **after** 0010. Installs Supabase Storage's delete guard when the local stack lacks it, proves it is armed, checks both 0047 functions restore `storage.allow_delete_query`, and covers deleting a single listing with images. |
+| `tests/delete_account_test.sql` | `delete_own_account()` tests: anon has no EXECUTE grant, the caller's full cascade graph (profile/listing/saved_listing/messages-both-directions/notification/blocks) is gone, an unrelated user's rows are untouched, and calling it again post-delete is a no-op. Run **after** 0010. Installs Supabase Storage's delete guard when the local stack lacks it, proves it is armed, checks that neither path leaves `storage.allow_delete_query` on, and that both, and a deletion from the dashboard, queue their photos for the worker. |
 | `tests/signup_cooldown_test.sql` | Cooldown tests: a just-deleted address is refused with a 403 and an explanatory message, capitalisation can't evade the hash, an expired window allows signup again without deleting the row, the whitelist outranks the cooldown, the domain rule still applies, and the table never holds a readable address. Run **after** 0031. |
-| `tests/reports_test.sql` | Reports policy tests (reporter can file + read own, cross-user select/insert denied, anon denied, `reports_target_present` constraint enforced). Run **after** 0011. |
+| `tests/reports_test.sql` | Reports policy tests (reporter can file + read own, cross-user select/insert denied, anon denied, a report naming nothing refused). Run **after** 0011. |
 | `tests/reports_queue_test.sql` | `reports_queue` tests: anon + authenticated are both denied (revoked), and the view owner sees the report with reporter/target names + emails + listing title joined in. Run **after** 0012. |
-| `tests/notifications_test.sql` | Notification trigger + RLS tests: message/save triggers generate rows (with dedup), client INSERT is revoked, and `create_test_notification()` inserts an actorless row for the caller only. Run **after** 0013 (and 0017 for the RPC scenario). |
-| `tests/signup_email_hook_test.sql` | `hook_restrict_signup_email()` tests: Western/alumni domains + the whitelist allow, non-Western/spoofed-suffix/missing emails reject with a 403, case is normalized, and only `supabase_auth_admin` (never `anon`/`authenticated`) can reach the function or the exceptions table. Run **after** 0018. |
+| `tests/notifications_test.sql` | Notification trigger + RLS tests: message/save triggers generate rows (with dedup), a save never names the saver (0061), client INSERT is revoked, and `create_test_notification()` inserts an actorless row for the caller only. Run **after** 0013 (and 0017 for the RPC scenario). |
+| `tests/signup_email_hook_test.sql` | `hook_restrict_signup_email()` tests: Western/alumni domains + the whitelist allow, non-Western/spoofed-suffix/missing emails reject with a 403, case is normalized, and only `supabase_auth_admin` (never `anon`/`authenticated`) can reach the function or the exceptions table. Run **after** 0050. |
 | `tests/report_alerts_test.sql` | Report-alerting tests (0043): a report still files when the Vault secrets are absent (the misconfigured case, which a test transaction reproduces for free), `reports_notify_new` is attached as `AFTER INSERT ... FOR EACH ROW`, `service_role` can read `reports_queue` but still not `reports`, `profiles` or `listings`, `anon`/`authenticated` remain locked out of the queue, and `notify_new_report()` is not executable by either app role. Scenario 7 (0046) checks that a duplicate report is still rejected and that its message no longer names a response time. |
 | `tests/drop_reviews_test.sql` | Review-removal tests (0045): `reviews`, `enforce_review_content()` and `reports.target_review_id` are gone, `reports_queue` has no review columns and is still `service_role`-only, a `'review'` report target is rejected, a user report still files through the rewritten rate-limit trigger and its duplicate guard still fires, and a report naming nothing is still rejected. Run **after** 0045. |
 
@@ -120,13 +157,11 @@ Non-Western signups are rejected by the hook with a 403 and the message
 - **Via the dashboard**: paste each file into the SQL editor in order.
 - **Via the CLI**: `supabase db push` if you wire up the local CLI + project ref.
 
-Once the schema is up, run `tests/rls_policies_test.sql` (SQL editor or psql). It
-runs inside a transaction and `rollback`s, so it leaves nothing behind; it raises
-on the first failed assertion and prints `ALL RLS TESTS PASSED` on success. The
-storage scenarios (6–9) need the buckets from 0014 to exist. After applying 0010,
-run `tests/delete_account_test.sql`; after 0011, `tests/reports_test.sql`; after
-0012, `tests/reports_queue_test.sql`; after 0013, `tests/notifications_test.sql`;
-and after 0018, `tests/signup_email_hook_test.sql` — the same way.
+Once the schema is up, run `sh scripts/test-database.sh`. It runs every suite in
+`tests/` and the `report-alert` email tests, stopping at the first failed
+assertion; CI runs the same script against a fresh database on every pull
+request. Each suite is a transaction that `rollback`s, so it leaves nothing
+behind.
 
 After the tables exist, regenerate app types:
 `npx supabase gen types typescript --project-id <ref> > src/types/supabase.ts`
@@ -239,3 +274,130 @@ After the tables exist, regenerate app types:
 - `StorageRepository.uploadListingImages`, compression, upload progress, and
   the avatar upload UI are separate (AX-401 / AX-403) — this migration is only
   the bucket + policy layer.
+
+### Version 1.1 account deletion and chat rollout
+
+Before shipping the new client, deploy the `photo-cleanup` function and apply
+migrations 0054 and 0055. Older clients retain their existing deletion RPC.
+The new RPC verifies the account ID and commits photo cleanup with the account
+deletion. A missing cleanup configuration rolls back deletion when photos are
+pending. No production secret belongs in the app or repository.
+
+1. Set a dedicated random `PHOTO_CLEANUP_SECRET` in the project's Edge Function
+   secrets. Store the same value in Vault as `photo_cleanup_secret`. Store the
+   full HTTPS URL of the deployed function in Vault as `photo_cleanup_url`.
+2. Run `npx supabase functions deploy photo-cleanup` against the intended
+   project. The webhook checks its own secret. The function uses Supabase's
+   built-in server credentials for Storage.
+3. Apply the migrations. Confirm that the `axis-account-photos` cron job is
+   active. Delete a test account with an avatar and a listing in staging.
+   Verify that the files disappear from Storage and the service-only view
+   `public.pending_account_photos` drains. Test old public photo URLs too.
+
+The worker runs immediately after commit and retries every minute in batches
+of 500. Public listing URLs may still work until Storage removes the files.
+Investigate persistent rows in `private.account_photo_cleanup` using the Edge
+Function and cron logs. Keep the worker running until the queue drains.
+Migration 0055 aligns unread counts with the visible 200-message chat window.
+
+### Version 1.1 server safety rollout
+
+Migrations 0058 to 0063 follow 0057 and go in before the new client: it reads
+`listings.edited_at`, `notifications.changes` and the new report reasons.
+Version 1.0 keeps working against them, including its edit requests, which are
+applied as they arrive.
+
+1. Set up `photo-cleanup` as above, and deploy `report-alert` and set its secrets
+   (see its header). The same value and the function's URL go into Vault as
+   `report_alert_secret` and `report_alert_url`. **Both workers have to be running
+   before 0059**: from then on every removed photo goes through them.
+2. Read any waiting rows in `listing_edit_requests`. Applying 0062 publishes
+   them; set the ones you do not want to `rejected` first.
+3. Apply the migrations, then set `storage_base` in `private.settings` to the
+   exact API host the app uses (see the header of 0058).
+4. Sign up with a new address straight away, and post a listing with a photo.
+5. Confirm that `axis-report-maintenance`, `axis-purge-unconfirmed-signups` and
+   `axis-account-photos` are active cron jobs.
+6. File a test report and check that `evidence_status` reaches `complete` in
+   `reports_queue`. Remove a test listing and check that its photo address stops
+   opening. `select * from mod.photo_status();` should then show no work and both
+   workers ready.
+
+**`20261231232500_report_and_edit_locks.sql` comes after these.** 0058 to 0063
+are merged and stay as they are, so a database that already has them only needs
+the new file.
+
+- *Staging that is already migrated:* `npx supabase db push --dry-run` should list
+  this file as pending, then push. Neither worker needs deploying again: names,
+  arguments and results are the same, and either order works.
+- *A database still before 0058:* follow the steps above. One push applies
+  everything in order, this file included. It cannot help 0062 while 0062 itself
+  runs, so push at a quiet time. If the push stops at 0062 with a deadlock, that
+  file changed nothing and its requests are still waiting: push again.
+- *Search, saved-listing and saved-search migrations* have earlier timestamps and may arrive
+  after this one is applied. `db push` then asks for `--include-all`. That is safe
+  here, because they and this file change different functions. Check the list with
+  `--dry-run` first.
+- *Afterwards:* file a test report and wait for `complete`, and look for
+  `evidence_status = 'photos not listed'` in `reports_queue`. A row should not
+  stay there for more than an hour or two. A report marked `no copy` before this
+  was applied stays that way.
+
+*Undoing and reapplying it.* Only with the go-ahead of whoever approved the rollout,
+and before undoing 0062, 0060 or 0059. No data is involved.
+
+1. In one transaction, as `postgres`:
+   - drop the trigger `axis_lock_edited_listing` on `public.listing_edit_requests`,
+     then `private.lock_edited_listing()`;
+   - run the earlier definitions of `public.capture_report_evidence`,
+     `private.list_report_photos`, `private.defer_photo_delete` and
+     `public.next_report_photos` from 0059, `mod.skip_photo_copies` from 0060 and
+     `private.apply_pending_edits` from 0062;
+   - drop `private.hold_photos(text)` last, once nothing uses it.
+2. The history still says the migration is applied, so `db push` would skip it. Take
+   that one version out of the history. This changes the record only, not the schema:
+
+   ```sh
+   npx supabase migration repair --status reverted 20261231232500
+   ```
+
+3. When it is approved again, `npx supabase db push --dry-run` should list this file,
+   and `npx supabase db push` applies it. If a later migration has been applied in the
+   meantime, both need `--include-all`.
+
+Check which project is linked before each command (`supabase/.temp/project-ref`), or
+name the database with `--db-url`. Never mark the version
+`applied` without running the file. Where an earlier draft of this file was applied,
+skip step 1: the file is safe to run over it, but `db push` needs steps 2 and 3 to
+run it again.
+
+Photos are removed through the Storage API only. Deleting a listing (0059),
+`mod.remove_listing` and version 1.0's `delete_own_account()` (0060) used to
+delete `storage.objects` rows, which left the files. They now fill
+`private.deferred_photo_deletes` or `private.account_photo_cleanup`, and
+`pending_account_photos` offers both to `photo-cleanup`. A photo that a report
+still needs is left off until `report-alert` has copied it, and so is one that a
+listing or profile shows. An edit queues every original and thumbnail it takes
+off, in the same transaction, so nothing depends on the app's own request. Deleting
+an account any other way, the dashboard
+included, queues its photos too. An upload still in progress when its account goes
+is refused at the end, and Storage removes the file. A trigger on `storage.objects` checks every
+removal, whoever asked: a photo that is needed is kept, and queued for later.
+`docs/MODERATION.md` explains the status columns.
+
+**Rolling back loses things.** Fix forward if you can. There is no automatic down
+migration. The undo scripts (`undo/0058.sql` to `undo/0063.sql`) and the runbook
+are in the team's private rollout bundle, not in this repository: have them open
+before you start. Undo the newest migration first, including any that came after
+0063, and take a backup before each step.
+
+- Undoing 0060 **gives suspended and banned people access again** and **shows
+  removed listings again**. Deal with both first, as the script's header says.
+- Undoing 0062 brings back edit review, which the 1.1 app has no screen for. Do
+  not undo it once 1.1 is out.
+- Removed photos, applied edit requests, repaired dates and prices, and the names
+  taken off old save notifications do not come back.
+- Reports and their copies stay. Never drop `private.report_evidence`,
+  `private.report_photos`, the photo queues or the `evidence` bucket.
+
+Keep both workers and their cron jobs running until the queues are empty.

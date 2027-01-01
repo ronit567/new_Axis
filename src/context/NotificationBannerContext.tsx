@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import PressableScale from '../components/PressableScale';
-import { COLORS, FONTS, SHADOWS } from '../constants/theme';
+import { COLORS, FONTS, SHADOWS, SIZES } from '../constants/theme';
 import { CURVE, DURATION, SPRING, timing } from '../constants/motion';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -202,12 +202,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 14,
+    fontSize: SIZES.base,
     fontFamily: FONTS.bold,
     color: COLORS.text,
   },
   body: {
-    fontSize: 12,
+    fontSize: SIZES.md,
     color: COLORS.textSecondary,
     marginTop: 1,
   },

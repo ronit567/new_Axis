@@ -1,6 +1,5 @@
-import { Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES, GRADIENTS, SHADOWS } from '../constants/theme';
+import { Text, StyleSheet, ActivityIndicator, View, ViewStyle, TextStyle } from 'react-native';
+import { COLORS, SIZES, FONTS } from '../constants/theme';
 import PressableScale from './PressableScale';
 import { haptics } from '../lib/haptics';
 
@@ -11,9 +10,10 @@ type Props = {
   style?: ViewStyle;
   textStyle?: TextStyle;
   disabled?: boolean;
+  inverted?: boolean;
 };
 
-export default function PrimaryButton({ title, onPress, loading = false, style, textStyle, disabled = false }: Props) {
+export default function PrimaryButton({ title, onPress, loading = false, style, textStyle, disabled = false, inverted = false }: Props) {
   const isInactive = disabled || loading;
 
   const handlePress = () => {
@@ -33,18 +33,13 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
       accessibilityLabel={title}
       accessibilityState={{ disabled: isInactive, busy: loading }}
     >
-      <LinearGradient
-        colors={GRADIENTS.primary}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.button, isInactive ? styles.disabled : null]}
-      >
+      <View style={[styles.button, inverted && styles.invertedButton, disabled && !loading && styles.disabled]}>
         {loading ? (
-          <ActivityIndicator color={COLORS.white} />
+          <ActivityIndicator color={inverted ? COLORS.primary : COLORS.white} />
         ) : (
-          <Text style={[styles.text, textStyle]}>{title}</Text>
+          <Text style={[styles.text, inverted && styles.invertedText, disabled && styles.disabledText, textStyle]} maxFontSizeMultiplier={1.6}>{title}</Text>
         )}
-      </LinearGradient>
+      </View>
     </PressableScale>
   );
 }
@@ -52,24 +47,25 @@ export default function PrimaryButton({ title, onPress, loading = false, style, 
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
-    borderRadius: SIZES.borderRadius,
-    borderCurve: 'continuous',
-    ...SHADOWS.brand,
   },
   button: {
-    borderRadius: SIZES.borderRadius,
+    backgroundColor: COLORS.primary,
+    borderRadius: 18,
     borderCurve: 'continuous',
-    height: SIZES.buttonHeight,
+    minHeight: SIZES.buttonHeight,
+    paddingVertical: 11, paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  invertedButton: { backgroundColor: COLORS.white },
+  invertedText: { color: COLORS.primary },
   disabled: {
-    opacity: 0.55,
+    backgroundColor: COLORS.surfaceAlt,
   },
+  disabledText: { color: COLORS.textMuted },
   text: {
     color: COLORS.white,
-    fontSize: SIZES.base,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    fontFamily: FONTS.semibold, fontSize: SIZES.base,
+    textAlign: 'center', letterSpacing: 0.1,
   },
 });

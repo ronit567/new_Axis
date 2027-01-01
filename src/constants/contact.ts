@@ -3,8 +3,7 @@
 // times across four files, and an address that changes in three of those places
 // and is missed in the fourth sends someone's safety report to a dead inbox.
 //
-// This is the published contact Guideline 1.2 requires, not the moderator
-// alert inbox: report alerts go to reports@dataaxis.org
-// (supabase/functions/report-alert). Ledger row R27 tracks confirming the two
-// actually reach the same person.
+// This is the published contact Guideline 1.2 requires. Report alerts go to
+// whoever REPORT_ALERT_TO names (supabase/functions/report-alert) and fall back
+// to this address, which is also where a reply to a report confirmation lands.
 export const SUPPORT_EMAIL = 'axis.app@outlook.com';

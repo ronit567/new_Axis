@@ -1,8 +1,8 @@
 name: CI
 
 # AX-902 — CI pipeline + architecture guards.
-# Runs typecheck, the mechanical architecture guard, and the test suite on every
-# push and pull request.
+# Runs typecheck, the mechanical architecture guard, the test suite, and the SQL
+# suites against a fresh local database on every push and pull request.
 
 on:
   # Only main on push. Without the branch filter, every push to a PR branch
@@ -35,12 +35,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -56,6 +56,42 @@ jobs:
 
       - name: Tests
         run: npm test
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    # Mostly image pulls. The suites themselves take a few seconds, so the cap
+    # only has to catch a container that never becomes healthy.
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Deno
+        # For the report-alert email tests, which import from jsr.
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install dependencies
+        # Only for the Supabase CLI, at the version the lockfile pins.
+        run: npm ci || npm install
+
+      - name: Start Postgres and apply every migration
+        # `db start`, not `start`: the suites talk to Postgres directly, so the
+        # API, auth, storage and studio containers would only add minutes. A
+        # migration that fails to apply fails this step.
+        run: npx --no-install supabase db start
+
+      - name: SQL suites and report-alert email tests
+        run: sh scripts/test-database.sh
 
   drift:
     name: Migration drift vs production
@@ -85,12 +121,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies

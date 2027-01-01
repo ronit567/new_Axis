@@ -1,364 +1,204 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Animated,
-  ScrollView,
-  RefreshControl,
-  ActivityIndicator,
+  NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
-import { COLORS, GRADIENTS, SHADOWS, FONTS } from '../constants/theme';
-import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
-import ListingCard from '../components/ListingCard';
-import ListingCardSkeleton from '../components/ListingCardSkeleton';
-import ErrorState from '../components/ErrorState';
-import EmptyState from '../components/EmptyState';
-import CategoryChip from '../components/CategoryChip';
-import FadeInItem from '../components/FadeInItem';
-import GreetingRow from '../components/GreetingRow';
-import { haptics } from '../lib/haptics';
-import { withGridSpacer, isGridSpacer, GridSpacer } from '../lib/gridSpacer';
-import { useGridColumns } from '../lib/layout';
-import { useSkeletonPulse } from '../hooks/useSkeletonPulse';
-import { useListings } from '../hooks/useListings';
-import { useToggleSaved } from '../hooks/useSavedListings';
+import CategoryFeed from '../components/CategoryFeed';
+import HomeHeader from '../components/HomeHeader';
+import PressableScale from '../components/PressableScale';
+import { BROWSE_CATEGORIES } from '../constants/categories';
+import { COLORS, FONTS } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
+import { useAccountGate } from '../hooks/useAccountGate';
 import { useUnreadNotificationCount } from '../hooks/useNotifications';
 import { useCurrentProfile } from '../hooks/useProfile';
-import { useAccountGate } from '../hooks/useAccountGate';
-import { useAuth } from '../context/AuthContext';
+import { useToggleSaved } from '../hooks/useSavedListings';
 import { RootStackParamList, Listing } from '../types';
-import { BROWSE_CATEGORIES } from '../constants/categories';
-import ScrollHairline from '../components/layout/ScrollHairline';
-import { useScrollHairline } from '../hooks/useScrollHairline';
 
 type Props = {
   navigation: NavigationProp<RootStackParamList>;
+  onSearch: (entry: 'search' | 'filters') => void;
+  visible?: boolean;
 };
+type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
-const CATEGORIES = BROWSE_CATEGORIES;
+const FOLD_DISTANCE = 44;
+const REVEAL_DISTANCE = 28;
+const TOP_REVEAL_OFFSET = 8;
+// Leave room for the viewport to grow when the header folds. A short category
+// stays expanded instead of collapsing into a list that no longer scrolls.
+const MIN_SCROLL_ROOM = 180;
 
-export default function HomeScreen({ navigation }: Props) {
+export default function HomeScreen({ navigation, onSearch, visible = true }: Props) {
   const insets = useSafeAreaInsets();
-  const [activeCategory, setActiveCategory] = useState('All');
-
-  const { onScroll, hairlineOpacity } = useScrollHairline();
-
-  // Hand-rolled search transition (the Search route uses animation: 'none').
-  // Home navigates immediately and Search mounts with the exact same header
-  // geometry — greeting expanded, full-width bar, no side buttons — then
-  // collapses the greeting and grows the buttons in on its own timeline. So
-  // the whole entrance (swipe-up + buttons appearing) runs at once on Search.
-  const openSearch = (showFilters?: boolean) => {
-    navigation.navigate('Search', showFilters ? { showFilters } : undefined);
-  };
-
-  const category = activeCategory === 'All' ? undefined : activeCategory;
-  const {
-    data,
-    isLoading,
-    isError,
-    refetch,
-    refreshFirstPage,
-    isRefetching,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useListings(category);
-  // `mutate` is stable across renders; the object useMutation returns is not.
-  const { mutate: toggleSaved } = useToggleSaved();
-  // A guest browses the same feed; the heart asks them to sign in instead.
+  const { width } = useWindowDimensions();
   const { isGuest } = useAuth();
-  const requireAccount = useAccountGate(navigation);
-  const onSave = useCallback(
-    (item: Listing) => {
-      if (requireAccount('save')) toggleSaved(item);
-    },
-    [requireAccount, toggleSaved],
-  );
-  const { data: unreadNotifications = 0 } = useUnreadNotificationCount();
   const { data: profile } = useCurrentProfile();
-  const firstName = profile?.name.trim().split(/\s+/)[0] ?? '';
-
-  // Same array until the pages change, so FlatList sees unchanged data when
-  // something unrelated re-renders this screen.
-  const listings = useMemo(() => data?.pages.flatMap(page => page.items) ?? [], [data]);
-  // Columns follow the live window width: 2 on a phone, up to 5 on a landscape
-  // 13" iPad (src/lib/layout.ts). A short last row is filled with spacer cells
-  // so its cards keep their width instead of stretching across the row.
-  const columns = useGridColumns();
-  const gridData = useMemo(() => withGridSpacer(listings, columns), [listings, columns]);
-
-  const pulseAnim = useSkeletonPulse(isLoading);
-
-  const loadMore = () => {
-    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-  };
-
-  // Stable across re-renders so the memoized ListingCard cells don't re-render
-  // when unrelated parent state changes (e.g. a category switch).
-  const openListing = useCallback(
+  const firstName = isGuest ? undefined : profile?.name.trim().split(/\s+/, 1)[0];
+  const { data: unreadNotifications = 0 } = useUnreadNotificationCount();
+  const requireAccount = useAccountGate(navigation);
+  const { mutate: toggleSaved } = useToggleSaved();
+  const onSave = useCallback((item: Listing) => {
+    if (requireAccount('save')) toggleSaved(item);
+  }, [requireAccount, toggleSaved]);
+  const onPost = useCallback(() => {
+    if (requireAccount('sell')) navigation.navigate('CreateListing');
+  }, [requireAccount, navigation]);
+  const onOpen = useCallback(
     (item: Listing) => navigation.navigate('ListingDetail', { listingId: item.id }),
     [navigation],
   );
-  const renderItem = useCallback(
-    ({ item, index }: { item: Listing | GridSpacer; index: number }) =>
-      isGridSpacer(item) ? (
-        <View style={styles.card} />
-      ) : (
-        <FadeInItem index={index} style={styles.card}>
-          <ListingCard
-            item={item}
-            onPress={openListing}
-            onSave={onSave}
-          />
-        </FadeInItem>
-      ),
-    [openListing, onSave],
-  );
 
-  const keyExtractor = useCallback((item: Listing | GridSpacer) => item.id, []);
+  const [index, setIndex] = useState(0);
+  const [vertical, setVertical] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const pager = useRef<ScrollView>(null);
+  const swiping = useRef(false);
+  const fold = useRef<{ collapsed: boolean; anchor: number | null }>({ collapsed: false, anchor: 0 });
 
-  const ListHeader = (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>For you</Text>
-      {/* Was a bare TouchableOpacity with no onPress — it rendered as a live
-          control but did nothing on tap. Routed to Search, which is the
-          browse-everything surface this label promises. */}
-      <TouchableOpacity
-        onPress={() => {
-          haptics.tap();
-          openSearch();
-        }}
-        hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-        accessibilityRole="button"
-        accessibilityLabel="See all listings"
-      >
-        <Text style={styles.seeAll}>See all</Text>
-      </TouchableOpacity>
-    </View>
-  );
+  const selectCategory = useCallback((next: number) => {
+    if (next === index) return;
+    fold.current = { collapsed: false, anchor: null };
+    setCollapsed(false);
+    setIndex(next);
+  }, [index]);
 
-  const ListFooter = isFetchingNextPage ? (
-    <View style={styles.footerLoading}>
-      <ActivityIndicator color={COLORS.primary} />
-    </View>
-  ) : null;
+  const onFeedScroll = useCallback(({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent, dragging: boolean) => {
+    const available = Math.max(0, contentSize.height - layoutMeasurement.height);
+    const offset = Math.max(0, Math.min(available, contentOffset.y));
+    const state = fold.current;
+    // Growing the viewport can clamp the list's offset. Treat that as a layout
+    // change rather than an upward gesture, and ignore rubber-band movement.
+    const anchor = Math.min(state.anchor ?? offset, available);
+    if (state.collapsed) {
+      state.anchor = Math.max(anchor, offset);
+      if (offset <= TOP_REVEAL_OFFSET || (dragging && state.anchor - offset >= REVEAL_DISTANCE)) {
+        fold.current = { collapsed: false, anchor: offset };
+        setCollapsed(false);
+      }
+    } else {
+      state.anchor = Math.min(anchor, offset);
+      if (available >= MIN_SCROLL_ROOM && offset - state.anchor >= FOLD_DISTANCE) {
+        fold.current = { collapsed: true, anchor: offset };
+        setCollapsed(true);
+      }
+    }
+  }, []);
+
+  // Taps skip intervening pages. Re-align on resize, keeping the same keyed grids.
+  useLayoutEffect(() => {
+    swiping.current = false;
+    pager.current?.scrollTo({ x: index * width, animated: false });
+  }, [index, width]);
+
+  const onVerticalDrag = useCallback((dragging: boolean) => {
+    if (dragging) swiping.current = false;
+    setVertical(dragging);
+  }, []);
+
+  const settlePage = (event: ScrollEvent) => {
+    if (!swiping.current || vertical) return;
+    swiping.current = false;
+    const { contentOffset, layoutMeasurement } = event.nativeEvent;
+    if (!layoutMeasurement.width) return;
+    const page = Math.round(contentOffset.x / layoutMeasurement.width);
+    const next = Math.max(0, Math.min(BROWSE_CATEGORIES.length - 1, page));
+    selectCategory(next);
+  };
 
   return (
-    <View style={styles.safe}>
-      <StatusBar style="light" />
-
-      {/* Fixed header block (purple header + category chips). The scroll
-          hairline pins to its bottom edge so list content gains a defining
-          line as it slides under. */}
-      <View style={styles.headerBlock}>
-      {/* Purple curved header */}
-      <LinearGradient
-        colors={GRADIENTS.primaryRadiant}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.purpleHeader, { paddingTop: insets.top + 8 }]}
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <HomeHeader
+        greeting={firstName ? `Hi, ${firstName}` : 'Hi there'}
+        index={index}
+        onSelect={selectCategory}
+        onSearch={() => onSearch('search')}
+        onFilters={() => onSearch('filters')}
+        collapsed={collapsed}
       >
-        <GreetingRow
-          avatarUrl={profile?.avatarUrl}
-          initials={profile?.initials ?? ''}
-          firstName={firstName}
-          unreadCount={unreadNotifications}
-          onBellPress={() => navigation.navigate('Notifications')}
-          onSignInPress={isGuest ? () => navigation.navigate('SignIn') : undefined}
-        />
-
-        {/* Search Bar — filters live inside Search, not here. */}
-        <View style={styles.searchRow}>
-          <TouchableOpacity
-            style={styles.searchBar}
-            onPress={() => openSearch()}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Search listings"
-          >
-            <Ionicons name="search-outline" size={17} color={COLORS.textMuted} />
-            <Text style={styles.searchPlaceholder}>Search textbooks, furniture...</Text>
-          </TouchableOpacity>
+        <View style={styles.feedHeader}>
+          <Text style={styles.heading} accessibilityRole="header" maxFontSizeMultiplier={1.4}>
+            {index === 0 ? 'New at Western' : BROWSE_CATEGORIES[index]}
+          </Text>
+          {isGuest ? (
+            <PressableScale style={styles.signIn} onPress={() => navigation.navigate('SignIn')} accessibilityRole="button">
+              <Text style={styles.signInLabel} maxFontSizeMultiplier={1.4}>Sign in</Text>
+            </PressableScale>
+          ) : (
+            <>
+              <PressableScale style={styles.iconButton} onPress={() => navigation.navigate('Saved')} accessibilityRole="button" accessibilityLabel="Saved">
+                <Ionicons name="heart-outline" size={21} color={COLORS.primary} />
+              </PressableScale>
+              <PressableScale
+                style={styles.iconButton}
+                onPress={() => navigation.navigate('Notifications')}
+                accessibilityRole="button"
+                accessibilityLabel={unreadNotifications ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}
+              >
+                <Ionicons name="notifications-outline" size={21} color={COLORS.primary} />
+                {unreadNotifications > 0 && <View style={styles.dot} />}
+              </PressableScale>
+            </>
+          )}
         </View>
-      </LinearGradient>
-
-      {/* Category chips */}
+      </HomeHeader>
       <ScrollView
+        testID="category-pager"
+        style={styles.pager}
+        ref={pager}
         horizontal
+        pagingEnabled
+        directionalLockEnabled
+        scrollsToTop={false}
+        scrollEnabled={!vertical}
         showsHorizontalScrollIndicator={false}
-        style={styles.categoryScroll}
-        contentContainerStyle={styles.categoryRow}
+        onScrollBeginDrag={() => { swiping.current = !vertical; }}
+        onMomentumScrollEnd={settlePage}
+        onScrollEndDrag={event => {
+          // A drag released at rest on the page boundary can end without momentum.
+          const { velocity, contentOffset, layoutMeasurement } = event.nativeEvent;
+          if (velocity?.x === 0 && contentOffset.x % layoutMeasurement.width === 0) {
+            settlePage(event);
+          }
+        }}
       >
-        {CATEGORIES.map(cat => (
-          <CategoryChip
-            key={cat}
-            label={cat}
-            active={activeCategory === cat}
-            onPress={() => {
-              haptics.tap();
-              setActiveCategory(cat);
-            }}
-          />
+        {BROWSE_CATEGORIES.map((category, position) => (
+          <View
+            key={category}
+            style={{ width }}
+            accessibilityElementsHidden={position !== index}
+            importantForAccessibility={position === index ? 'auto' : 'no-hide-descendants'}
+          >
+            {Math.abs(position - index) <= 1 && (
+              <CategoryFeed
+                category={category}
+                active={visible && index === position}
+                onOpen={onOpen}
+                onSave={onSave}
+                onPost={onPost}
+                onVerticalDrag={onVerticalDrag}
+                onFeedScroll={onFeedScroll}
+              />
+            )}
+          </View>
         ))}
       </ScrollView>
-
-      <ScrollHairline opacity={hairlineOpacity} />
-      </View>
-
-      {/* Content: loading skeleton / error / listing grid */}
-      {isLoading ? (
-        <ScrollView style={styles.contentArea} contentContainerStyle={styles.listContent}>
-          {ListHeader}
-          {[0, 1, 2].map(rowIndex => (
-            <View key={rowIndex} style={styles.row}>
-              {/* One skeleton per column, so the real grid lands in the same
-                  geometry instead of jumping from 2 across to 4. */}
-              {Array.from({ length: columns }, (_, i) => (
-                <ListingCardSkeleton key={i} animatedValue={pulseAnim} />
-              ))}
-            </View>
-          ))}
-        </ScrollView>
-      ) : isError && listings.length === 0 ? (
-        <ErrorState
-          message="Something went wrong. Please try again."
-          onRetry={() => refetch()}
-        />
-      ) : (
-        <Animated.FlatList
-          style={styles.contentArea}
-          data={gridData}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          // FlatList throws if numColumns changes on a mounted list, and iPadOS
-          // resizes the window live; keying on it remounts across a breakpoint.
-          key={`grid-${columns}`}
-          numColumns={columns}
-          columnWrapperStyle={styles.row}
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          showsVerticalScrollIndicator={false}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          contentContainerStyle={styles.listContent}
-          ListHeaderComponent={listings.length > 0 ? ListHeader : null}
-          ListFooterComponent={ListFooter}
-          ListEmptyComponent={
-            <EmptyState
-              icon="storefront-outline"
-              title={`No listings in ${activeCategory} yet.`}
-              ctaLabel="Browse all listings"
-              onCta={() => setActiveCategory('All')}
-            />
-          }
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching && !isFetchingNextPage}
-              onRefresh={refreshFirstPage}
-              tintColor={COLORS.primary}
-              colors={[COLORS.primary]}
-            />
-          }
-          onEndReachedThreshold={0.4}
-          onEndReached={loadMore}
-        />
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: COLORS.surfaceAlt,
+  screen: { flex: 1, backgroundColor: COLORS.white },
+  pager: { flex: 1 },
+  feedHeader: {
+    minHeight: 44, paddingLeft: 16, paddingRight: 10, marginTop: 4,
+    flexDirection: 'row', alignItems: 'center',
   },
-  headerBlock: {
-    // Relative anchor for the absolutely-positioned scroll hairline; adds no
-    // padding/margin so the header geometry is unchanged.
-    position: 'relative',
-    zIndex: 1,
-  },
-  purpleHeader: {
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    borderCurve: 'continuous',
-    paddingBottom: 18,
-    ...SHADOWS.floating,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    gap: 10,
-  },
-  searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderRadius: 24,
-    borderCurve: 'continuous',
-    paddingHorizontal: 16,
-    height: 48,
-    gap: 8,
-    ...SHADOWS.card,
-  },
-  searchPlaceholder: {
-    flex: 1,
-    color: COLORS.textMuted,
-    fontSize: 14,
-  },
-  categoryScroll: {
-    flexGrow: 0,
-    marginBottom: 16,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 8,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-  },
-  seeAll: {
-    fontSize: 13,
-    color: COLORS.primary,
-    fontWeight: '500',
-  },
-  contentArea: {
-    flex: 1,
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: FLOATING_TAB_BAR_CLEARANCE,
-  },
-  row: {
-    gap: 12,
-    marginBottom: 12,
-  },
-  card: {
-    flex: 1,
-  },
-  footerLoading: {
-    paddingVertical: 20,
-    alignItems: 'center',
-  },
+  heading: { flex: 1, fontFamily: FONTS.bold, color: COLORS.text, fontSize: 23, letterSpacing: -0.55 },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 10, right: 10, width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.error },
+  signIn: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 8 },
+  signInLabel: { fontFamily: FONTS.semibold, color: COLORS.primary, fontSize: 14 },
 });

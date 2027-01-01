@@ -6,6 +6,7 @@ export const COLORS = {
   primaryBorder: '#DDD0F5',
   white: '#FFFFFF',
   surface: '#FFFFFF',
+  separator: '#E9E9EC',
   // The one page tint behind scrolling content. A second near-identical
   // `background: #F8F8F8` used to sit beside this; the difference was
   // invisible but forced a coin-flip at every call site, so screens split
@@ -14,7 +15,6 @@ export const COLORS = {
   surfaceAlt: '#F5F5FA',
   inputBorder: '#E0E0E0',
   inputBorderFocused: '#5C2D91',
-  inputBackground: '#FFFFFF',
   text: '#1A1A2E',
   textSecondary: '#6B6B7B',
   // Carries real content at 10–13pt — timestamps, seller names, message
@@ -35,24 +35,24 @@ export const COLORS = {
 } as const;
 
 export const SIZES = {
-  xs: 10,
-  sm: 12,
-  md: 14,
-  base: 16,
-  lg: 18,
-  xl: 22,
-  xxl: 28,
+  // The tab labels use the iOS size of 10.
+  xs: 11, // badges, counters
+  sm: 12, // times and other small details
+  md: 13, // secondary text, card titles, field labels
+  base: 15, // body text, fields, buttons, rows
+  lg: 17, // section titles
+  xl: 20, // names
+  xxl: 24, // page titles, the price on a listing
   borderRadius: 12,
   borderRadiusSm: 8,
   borderRadiusLg: 20,
   borderRadiusXl: 28,
-  inputHeight: 52,
-  buttonHeight: 52,
+  inputHeight: 48,
+  buttonHeight: 48,
 } as const;
 
 // expo-linear-gradient `colors` prop, brand purple deepening toward the bottom/end.
 export const GRADIENTS = {
-  primary: [COLORS.primary, COLORS.primaryDark] as [string, string],
   primaryRadiant: ['#6E3AAE', COLORS.primary, COLORS.primaryDark] as [string, string, string],
 } as const;
 
@@ -88,12 +88,5 @@ export const SHADOWS = {
     shadowOpacity: 0.16,
     shadowRadius: 20,
     elevation: 8,
-  },
-  brand: {
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.32,
-    shadowRadius: 14,
-    elevation: 6,
   },
 } as const;

@@ -1,3 +1,5 @@
+import { inboxTime } from '../lib/timeAgo';
+import { errorMessage } from '../lib/errors';
 import { useState, useCallback, useRef } from 'react';
 import {
   View,
@@ -9,14 +11,16 @@ import {
   Alert,
 } from 'react-native';
 import { NavigationProp } from '@react-navigation/native';
-import { COLORS, SIZES } from '../constants/theme';
+import { COLORS, FONTS, SIZES } from '../constants/theme';
 import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
-import Avatar from '../components/Avatar';
+import { Ionicons } from '@expo/vector-icons';
 import RemoteImage from '../components/RemoteImage';
-import CategoryChip from '../components/CategoryChip';
+import PressableScale from '../components/PressableScale';
+import BottomSheet from '../components/layout/BottomSheet';
+import SheetOptions from '../components/layout/SheetOptions';
 import SwipeableRow from '../components/SwipeableRow';
 import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
@@ -41,15 +45,10 @@ type Props = {
 
 const FILTERS = ['All', 'Buying', 'Selling'];
 
-// What a row is called when its thread has a listing we can no longer read —
-// deleted, or hidden by RLS. Distinct from a thread that never had one (which
-// falls back to the partner's name), because "this was about something, and
-// that something is gone" is different information.
-const MISSING_LISTING_LABEL = 'Listing unavailable';
-
 export default function MessagesScreen({ navigation, onBrowseListings }: Props) {
+  const [filterOpen, setFilterOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
-  const { data, isPending, isError, refetch } = useConversations();
+  const { data, isPending, isError, error: loadError, refetch } = useConversations();
 
   const { onScroll, hairlineOpacity } = useScrollHairline();
 
@@ -104,7 +103,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             restore?.();
             Alert.alert(
               "Couldn't delete",
-              error instanceof Error ? error.message : 'Please try again.',
+              errorMessage(error, 'Please try again.'),
             );
           },
         },
@@ -139,156 +138,122 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
     [runDelete],
   );
 
-  // A thread is a (listing, person) pair (0051), and the listing is what the
-  // buyer was actually asking about — so the listing titles the row and the
-  // person is the supporting line. The name only becomes the headline inside
-  // the chat, or here when there is no listing to name the thread with.
   const renderItem = useCallback(
-    ({ item, index }: { item: Conversation; index: number }) => {
-    const title =
-      item.listingTitle ?? (item.listingId ? MISSING_LISTING_LABEL : item.partner.name);
-    // The person is already the title in the listing-less case; repeating it
-    // underneath would just be the same string twice.
-    const showPartnerLine = item.listingTitle != null || item.listingId != null;
-    return (
-    <SwipeableRow
-      actionLabel="Delete"
-      onOpen={handleRowOpen}
-      // The row has to be opaque or the red action behind it shows through,
-      // and this screen sits on the page tint rather than on white.
-      background={COLORS.surfaceAlt}
-      onAction={(restore) => runDelete(item, restore)}
-    >
-    <TouchableOpacity
-      style={[styles.row, index > 0 ? styles.rowBorder : null]}
-      activeOpacity={0.75}
-      onPress={() =>
-        navigation.navigate('Chat', {
-          listingId: item.listingId,
-          partnerId: item.partnerId,
-          partner: item.partner,
-          listingTitle: item.listingTitle ?? undefined,
-          listingPrice: item.listingPrice ?? undefined,
-          listingThumbUrl: item.listingThumbUrl ?? undefined,
-        })
-      }
-      accessibilityRole="button"
-      // Read as one sentence by a screen reader, in the order the row is
-      // labelled: what it is about, then who with.
-      accessibilityLabel={
-        showPartnerLine ? `${title}, with ${item.partner.name}` : `Chat with ${title}`
-      }
-      // A swipe is invisible to VoiceOver, so delete is also published as a
-      // named action in the rotor. Without this the only way to reach it would
-      // be a gesture a screen-reader user never performs.
-      accessibilityActions={[{ name: 'delete', label: 'Delete conversation' }]}
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === 'delete') confirmDelete(item);
-      }}
-    >
-      {item.listingThumbUrl ? (
-        <RemoteImage
-          uri={item.listingThumbUrl}
-          style={[styles.thumb, { backgroundColor: item.listingImageColor ?? COLORS.surfaceAlt }]}
-          contentFit="cover"
-          accessibilityIgnoresInvertColors
-        />
-      ) : item.listingId ? (
-        // A listing with no photos (or one we can't read): the id-seeded
-        // placeholder colour, same as its card would show.
-        <View
-          style={[styles.thumb, { backgroundColor: item.listingImageColor ?? COLORS.surfaceAlt }]}
-        />
-      ) : (
-        <Avatar
-          url={item.partner.avatarUrl}
-          initials={item.partner.initials}
-          color={item.partner.avatarColor}
-          size={48}
-          style={styles.avatar}
-          textStyle={styles.avatarText}
-        />
-      )}
-      <View style={styles.rowContent}>
-        <View style={styles.rowTop}>
-          <Text
-            style={[styles.name, item.unreadCount > 0 ? styles.nameUnread : null]}
-            numberOfLines={1}
+    ({ item }: { item: Conversation }) => {
+      const listing = item.listingTitle
+        ? (item.listingSold ? `Sold · ${item.listingTitle}` : item.listingTitle)
+        : item.listingId ? 'Listing unavailable' : null;
+      const unread = item.unreadCount > 0;
+      const preview = item.lastMessageMine ? `You: ${item.lastMessage}` : item.lastMessage;
+      const label = [
+        item.partner.name, unread && `${item.unreadCount} unread`, listing, preview, item.lastMessageAt,
+      ].filter(Boolean).join(', ');
+
+      return (
+        <SwipeableRow
+          actionLabel="Delete"
+          onOpen={handleRowOpen}
+          background={COLORS.white}
+          onAction={restore => runDelete(item, restore)}
+        >
+          <TouchableOpacity
+            style={styles.row}
+            activeOpacity={0.75}
+            onPress={() => navigation.navigate('Chat', {
+              listingId: item.listingId,
+              partnerId: item.partnerId,
+              partner: item.partner,
+              listingTitle: item.listingTitle ?? undefined,
+              listingPrice: item.listingPrice ?? undefined,
+              listingIsFree: item.listingIsFree,
+              listingIsTrade: item.listingIsTrade,
+              listingThumbUrl: item.listingThumbUrl ?? undefined,
+            })}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityActions={[{ name: 'delete', label: 'Delete conversation' }]}
+            onAccessibilityAction={event => {
+              if (event.nativeEvent.actionName === 'delete') confirmDelete(item);
+            }}
           >
-            {title}
-          </Text>
-          <Text style={[styles.time, item.unreadCount > 0 ? styles.timeUnread : null]}>
-            {item.lastMessageAt}
-          </Text>
-        </View>
-        {showPartnerLine && (
-          <Text style={styles.partnerName} numberOfLines={1}>
-            {item.partner.name}
-          </Text>
-        )}
-        <View style={styles.rowBottom}>
-          <Text
-            style={[styles.preview, item.unreadCount > 0 ? styles.previewUnread : null]}
-            numberOfLines={1}
-          >
-            {item.lastMessage}
-          </Text>
-          {item.unreadCount > 0 && (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadBadgeText}>
-                {item.unreadCount > 9 ? '9+' : item.unreadCount}
+            <View style={styles.thumb}>
+              <Ionicons name="image-outline" size={24} color={COLORS.textSecondary} />
+              {item.listingThumbUrl && (
+                <RemoteImage uri={item.listingThumbUrl} style={StyleSheet.absoluteFill}
+                  contentFit="cover" accessibilityIgnoresInvertColors />
+              )}
+              {unread && <View style={styles.dot} />}
+            </View>
+            <View style={styles.rowContent}>
+              <View style={styles.rowTop}>
+                <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={1.6}>
+                  {item.partner.name}
+                </Text>
+                <Text style={styles.time} maxFontSizeMultiplier={1.4}>
+                  {item.lastCreatedAt ? inboxTime(item.lastCreatedAt) : item.lastMessageAt.replace(/ ago$/, '')}
+                </Text>
+              </View>
+              {listing && (
+                <Text style={styles.secondary} numberOfLines={1} maxFontSizeMultiplier={1.6}>
+                  {listing}
+                </Text>
+              )}
+              <Text style={[styles.secondary, unread && styles.unread]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+                {preview}
               </Text>
             </View>
-          )}
-        </View>
-      </View>
-    </TouchableOpacity>
-    </SwipeableRow>
-    );
+          </TouchableOpacity>
+        </SwipeableRow>
+      );
     },
     [navigation, confirmDelete, handleRowOpen, runDelete],
   );
 
   return (
-    <Screen>
-      {/* Fixed header block (title + filters) with a scroll hairline pinned to
-          its bottom edge — below the filters, not below the title, so the
-          whole block reads as one surface the list slides under. */}
-      <View style={styles.headerBlock}>
-        {/* No `trailing` action: the search icon here was wired to a no-op,
-            so it looked tappable and did nothing. Restore it alongside real
-            conversation search rather than shipping a dead control. */}
-        <ScreenHeader variant="large" title="Messages" />
-
-        {/* Filters — the same chip the Home categories use, so a pill means
-            the same thing and animates the same way on both screens. */}
-        <View style={styles.filterRow}>
-          {FILTERS.map(f => (
-            <CategoryChip
-              key={f}
-              label={f}
-              active={activeFilter === f}
+    <Screen background="surface">
+      <View>
+        <ScreenHeader
+          variant="large"
+          title="Inbox"
+          trailing={conversations.length > 0 && (
+            <PressableScale
+              style={styles.filterButton}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter messages, ${activeFilter}`}
               onPress={() => {
+                closeOpenRow();
                 haptics.tap();
-                setActiveFilter(f);
+                setFilterOpen(true);
               }}
-            />
-          ))}
-        </View>
-
+            >
+              {({ pressed }) => (
+                <>
+                  {activeFilter !== 'All' && (
+                    <Text style={styles.filter} maxFontSizeMultiplier={1.4}>{activeFilter}</Text>
+                  )}
+                  <Ionicons name={pressed || activeFilter !== 'All' ? 'filter' : 'filter-outline'}
+                    size={22} color={activeFilter === 'All' ? COLORS.text : COLORS.primary} />
+                </>
+              )}
+            </PressableScale>
+          )}
+        />
         <ScrollHairline opacity={hairlineOpacity} />
       </View>
-
-      {/* Conversation list */}
+      <BottomSheet title="Filter messages" visible={filterOpen} onClose={() => setFilterOpen(false)}>
+        <SheetOptions options={FILTERS} value={activeFilter} onSelect={filter => {
+          setActiveFilter(filter);
+          setFilterOpen(false);
+        }} />
+      </BottomSheet>
       {isPending ? (
         <View style={styles.listContent}>
           {[0, 1, 2, 3, 4].map(i => (
-            <View key={i} style={[styles.row, i > 0 ? styles.rowBorder : null]}>
+            <View key={i} style={styles.row}>
               <SkeletonLoader
-                width={48}
-                height={48}
-                borderRadius={24}
-                style={styles.skeletonAvatar}
+                width={60}
+                height={60}
+                borderRadius={SIZES.borderRadius}
               />
               <View style={styles.skeletonRowContent}>
                 <SkeletonLoader width="55%" height={14} />
@@ -298,9 +263,9 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && data === undefined ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (
@@ -308,6 +273,7 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
           data={filtered}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
+          ItemSeparatorComponent={InboxDivider}
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
           onScrollBeginDrag={closeOpenRow}
@@ -348,118 +314,32 @@ export default function MessagesScreen({ navigation, onBrowseListings }: Props) 
   );
 }
 
+function InboxDivider() {
+  return <View style={styles.divider} />;
+}
+
 const styles = StyleSheet.create({
-  headerBlock: {
-    position: 'relative',
-    zIndex: 1,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 8,
-    marginBottom: 8,
-  },
-  listContent: {
-    paddingBottom: FLOATING_TAB_BAR_CLEARANCE,
-  },
+  filterButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, minHeight: 44 },
+  filter: { fontSize: SIZES.base, color: COLORS.primary, fontWeight: '600' },
+  listContent: { paddingTop: 4, paddingBottom: FLOATING_TAB_BAR_CLEARANCE },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    flexDirection: 'row', alignItems: 'flex-start', gap: 14,
+    paddingHorizontal: 16, paddingVertical: 12,
   },
-  rowBorder: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.divider,
-  },
-  avatar: {
-    marginRight: 14,
-    flexShrink: 0,
-  },
-  // Square-with-soft-corners, not a circle: it is a thing for sale, not a
-  // person, and it should read the same way a listing card's photo does.
   thumb: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    marginRight: 14,
-    flexShrink: 0,
+    width: 58, height: 58, borderRadius: 15, borderCurve: 'continuous',
+    backgroundColor: COLORS.surfaceAlt, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
   },
-  avatarText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
+  rowContent: { flex: 1 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { flex: 1, fontSize: SIZES.base, lineHeight: 20, fontFamily: FONTS.semibold, color: COLORS.text },
+  secondary: { fontSize: SIZES.md, lineHeight: 18, color: COLORS.textSecondary },
+  time: { fontSize: SIZES.sm, color: COLORS.textMuted },
+  unread: { color: COLORS.text, fontWeight: '600' },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 88, marginRight: 16, backgroundColor: COLORS.separator },
+  dot: {
+    position: 'absolute', top: 3, right: 3, width: 11, height: 11, borderRadius: 6,
+    borderWidth: 1.5, borderColor: COLORS.white, backgroundColor: COLORS.primary,
   },
-  rowContent: {
-    flex: 1,
-  },
-  rowTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 2,
-  },
-  name: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: COLORS.text,
-    flex: 1,
-  },
-  nameUnread: {
-    fontWeight: '700',
-  },
-  partnerName: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginBottom: 3,
-  },
-  time: {
-    fontSize: SIZES.xs,
-    color: COLORS.textMuted,
-    flexShrink: 0,
-  },
-  timeUnread: {
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  rowBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  preview: {
-    fontSize: SIZES.sm,
-    color: COLORS.textMuted,
-    flex: 1,
-  },
-  previewUnread: {
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-  },
-  unreadBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-    flexShrink: 0,
-  },
-  unreadBadgeText: {
-    color: COLORS.white,
-    fontSize: 11,
-    fontWeight: '700',
-    includeFontPadding: false,
-  },
-  skeletonAvatar: {
-    marginRight: 14,
-  },
-  skeletonRowContent: {
-    flex: 1,
-    gap: 8,
-  },
+  skeletonRowContent: { flex: 1, gap: 8 },
 });

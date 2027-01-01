@@ -39,6 +39,7 @@ const cache = new Map<string, Entry>()
 let pending = new Set<string>()
 let waiters = new Map<string, Array<(url: string | null) => void>>()
 let flushScheduled = false
+let generation = 0
 
 function fresh(path: string): string | null {
   const hit = cache.get(path)
@@ -54,6 +55,7 @@ function settle(path: string, url: string | null) {
 
 async function flush() {
   flushScheduled = false
+  const batch = generation
   const paths = [...pending]
   pending = new Set()
   if (paths.length === 0) return
@@ -66,6 +68,7 @@ async function flush() {
     .from(AVATARS_BUCKET)
     .createSignedUrls(paths, TTL_SECONDS)
 
+  if (generation !== batch) return
   if (error || !data) {
     // Nothing to cache — resolve every waiter as "no photo" so Avatar falls
     // back to initials rather than hanging. A later mount retries.
@@ -160,6 +163,8 @@ export function useAvatarUrl(value?: string | null): string | null {
  * than holding URLs minted under the previous session.
  */
 export function clearAvatarUrlCache(): void {
+  generation++
+  for (const path of waiters.keys()) settle(path, null)
   cache.clear()
   pending = new Set()
   waiters = new Map()

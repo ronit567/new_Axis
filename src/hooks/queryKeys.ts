@@ -9,22 +9,22 @@ export const queryKeys = {
   // InfiniteData pages, this one is a flat Listing[] — sharing the prefix
   // would let broad setQueriesData calls assume the wrong shape.
   sellerListings: (sellerId: string) => ['sellerListings', sellerId] as const,
+  savedSearchAlerts: (userId: string) => ['savedSearchAlerts', userId] as const,
   savedListings: (userId: string) => ['savedListings', userId] as const,
-  profile: (userId: string) => ['profile', userId] as const,
-  currentProfile: ['profile', 'me'] as const,
+  profile: (viewer: string, userId: string) => ['profile', viewer, userId] as const,
+  currentProfile: (viewer: string) => ['profile', viewer, 'me'] as const,
   conversations: (userId: string) => ['conversations', userId] as const,
   // The thread is the (listing, person) pair (0051), so the cache key is too:
   // two chats with the same partner about different listings are two entries.
   // `null` — the listing-less bucket — is spelled 'none' rather than left as
   // null so the key is a plain string tuple that serializes predictably and
   // can never collide with a real listing id.
-  messages: (partnerId: string, listingId: string | null) =>
-    ['messages', partnerId, listingId ?? 'none'] as const,
+  messages: (viewer: string, partnerId: string, listingId: string | null) =>
+    ['messages', viewer, partnerId, listingId ?? 'none'] as const,
   blockedUsers: (userId: string) => ['blockedUsers', userId] as const,
   notifications: (userId: string) => ['notifications', userId] as const,
   unreadNotificationCount: (userId: string) => ['unreadNotificationCount', userId] as const,
-  // 0021: UX-only "is this listing already engaged" check + "is there a
-  // pending edit request" check, both keyed per listing.
-  listingEngagement: (id: string) => ['listingEngagement', id] as const,
-  pendingEditRequest: (id: string) => ['pendingEditRequest', id] as const,
+  // 0056: the account's message-push preference (Settings > Notifications).
+  savedListingPushPreference: (userId: string) => ['savedListingPushPreference', userId] as const,
+  pushPreferences: (userId: string) => ['pushPreferences', userId] as const,
 }

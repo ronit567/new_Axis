@@ -16,6 +16,7 @@
       }
     },
     "preview": {
+      "channel": "preview",
       "distribution": "internal",
       "environment": "preview",
       "ios": {
@@ -35,6 +36,7 @@
       }
     },
     "production": {
+      "channel": "production",
       "distribution": "store",
       "environment": "production",
       "autoIncrement": true,

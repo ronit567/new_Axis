@@ -57,8 +57,11 @@ export type Listing = {
   thumbUrls: string[];
   badge: string | null;
   description: string;
+  courseCode?: string | null;
   views: number;
   postedAgo: string;
+  // Changed after other people had saved it or messaged about it (0062).
+  isEdited: boolean;
   pickup: string;
   // Rendered through lib/formatPrice everywhere a price is shown — a Free or
   // Trade listing stores price 0, so printing the raw number reads as "$0".
@@ -105,7 +108,7 @@ export type Contact = {
   avatarUrl?: string | null;
 };
 
-export type NotificationType = 'message' | 'listing_saved' | 'listing_edited';
+export type NotificationType = 'message' | 'listing_saved' | 'listing_edited' | 'search_match';
 
 export type Notification = {
   id: string;
@@ -117,6 +120,8 @@ export type Notification = {
   listingId: string | null;
   listingTitle: string | null;
   listingPrice: number | null;
+  listingIsFree?: boolean;
+  listingIsTrade?: boolean;
   // Display copy composed by the mapper, e.g. 'Aria saved your listing "…"'.
   message: string;
   timeAgo: string;
@@ -125,7 +130,14 @@ export type Notification = {
   read: boolean;
 };
 
+export type MessageReaction = { userId: string; emoji: string };
+
 export type Message = {
+  replyToId?: string | null;
+  replyPreview?: { body: string; senderId: string } | null;
+  reactions?: MessageReaction[];
+  delivery?: 'sending' | 'failed';
+  failure?: string;
   id: string;
   listingId: string | null;
   senderId: string;
@@ -151,15 +163,16 @@ export type Conversation = {
   // the conversation itself stays visible.
   listingTitle: string | null;
   listingPrice: number | null;
+  listingIsFree?: boolean;
+  listingIsTrade?: boolean;
   // Grid-sized photo for the row's thumbnail (0023's thumb, falling back to
   // the full-res first image). Null when the listing has no photos, is gone,
   // or the thread has no listing at all.
   listingThumbUrl: string | null;
-  // Deterministic placeholder behind/instead of the thumbnail, from the same
-  // id-seeded palette the listing cards use — derived from the listing id, so
-  // it is present even when the listing row itself is not. Null only for a
-  // thread with no listing.
-  listingImageColor: string | null;
+  listingSold: boolean;
+  lastMessageMine: boolean;
+  lastMessageId?: string;
+  lastCreatedAt?: string;
   lastMessage: string;
   lastMessageAt: string; // relative label via timeAgo ("2m ago")
   unreadCount: number;
@@ -173,7 +186,15 @@ export type Conversation = {
 // and ReportRepository, so they can't drift. Kept in step with
 // reports_target_type_check.
 export type ReportTarget = 'listing' | 'user' | 'chat';
-export type ReportReason = 'spam' | 'prohibited_item' | 'harassment' | 'other';
+export type ReportReason =
+  | 'spam'
+  | 'prohibited_item'
+  | 'harassment'
+  | 'scam'
+  | 'threat'
+  | 'explicit'
+  | 'underage'
+  | 'other';
 
 // One row on the Blocked users screen (migration 0033's my_blocked_users()).
 // Display info only — the id is what unblocking needs.
@@ -183,22 +204,6 @@ export type BlockedUser = {
   initials: string;
   avatarUrl: string | null;
   avatarColor: string;
-};
-
-// A pending (or resolved) proposal to change one of the scam-vector fields
-// (title/category/condition/photos) on a listing that already has outside
-// interest — see migration 0021. A null proposed* means "no change proposed
-// for this field"; proposedImageUrls, when set, is the complete desired
-// ordered array (not a delta).
-export type ListingEditRequest = {
-  id: string;
-  listingId: string;
-  status: 'pending' | 'approved' | 'rejected';
-  proposedTitle: string | null;
-  proposedCategory: string | null;
-  proposedCondition: string | null;
-  proposedImageUrls: string[] | null;
-  createdAt: string;
 };
 
 export type RootStackParamList = {
@@ -214,11 +219,13 @@ export type RootStackParamList = {
   ManageListings: undefined;
   Settings: undefined;
   Main: undefined;
-  // showFilters opens the screen with the filter sheet already up (the Home
-  // header's filter button) instead of the keyboard-focused search state.
-  Search: { showFilters?: boolean } | undefined;
-  ListingDetail: { listingId: string };
-  SellerProfile: { seller: SellerProfile };
+  Saved: undefined;
+  ListingDetail: { listingId: string; resumeMessage?: 'message' | 'offer' };
+  SellerProfile: {
+    seller: SellerProfile;
+    chat?: RootStackParamList['Chat'];
+    fromChat?: boolean;
+  };
   CreateListing: undefined;
   EditListing: { listingId: string };
   Messages: undefined;
@@ -238,11 +245,14 @@ export type RootStackParamList = {
     partner: Contact;
     listingTitle?: string;
     listingPrice?: number;
+    listingIsFree?: boolean;
+    listingIsTrade?: boolean;
     listingThumbUrl?: string;
     draftMessage?: string;
     draftNonce?: number;
   };
   Notifications: undefined;
+  SavedSearchAlerts: undefined;
   BlockedUsers: undefined;
   PrivacyPolicy: undefined;
   TermsOfService: undefined;

@@ -1,3 +1,5 @@
+import { asError, DisplayError } from '../lib/errors'
+import { StorageRepository } from './StorageRepository'
 import { supabase } from '../lib/supabase'
 import { GUEST_LISTING_COLUMNS, toListing, toMyListing, type GuestListingRow } from './mappers'
 import { Listing, ListingCondition, MyListing } from '../types'
@@ -11,6 +13,7 @@ export type CreateListingInput = {
   is_trade: boolean
   condition: 'Like new' | 'Good' | 'Fair'
   category: string
+  course_code?: string | null
   pickup: string
   image_urls: string[]
   // Grid variants, index-parallel to image_urls (0023). Always written
@@ -23,8 +26,18 @@ export type CreateListingInput = {
 // EditListingScreen can set it directly.
 export type UpdateListingInput = CreateListingInput
 
+// An update that matches no row is not an error to Postgres, but nothing was
+// saved: the listing was deleted, or a moderator removed it. The code is what
+// Postgres itself uses for "no data found".
+function assertSaved(rows: unknown[] | null): void {
+  if (!rows?.length) {
+    throw Object.assign(new DisplayError('This listing is no longer available.'), { code: 'P0002' })
+  }
+}
+
 export type GetAllListingsOptions = {
   category?: string
+  excludeId?: string
   limit?: number
   offset?: number
 }
@@ -36,15 +49,20 @@ export type GetAllListingsOptions = {
 export type ListingsPage = {
   items: Listing[]
   rawCount: number
+  fuzzy?: boolean
 }
 
 // AX-201: one page of the home feed. Kept in sync with useListings' getNextPageParam.
 export const LISTINGS_PAGE_SIZE = 20
 
+export type ListingSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc'
+
 export type ListingSearchFilters = {
   categories?: string[]
+  priceMin?: number
   priceMax?: number
   condition?: ListingCondition
+  sort?: ListingSort
 }
 
 export type SearchOptions = {
@@ -88,7 +106,7 @@ async function getSavedIds(userId: string, listingIds: string[]): Promise<Set<st
     .select('listing_id')
     .eq('user_id', userId)
     .in('listing_id', listingIds)
-  if (error) throw error
+  if (error) throw asError(error)
 
   return new Set((data ?? []).map((row) => row.listing_id))
 }
@@ -100,6 +118,10 @@ async function getSavedIds(userId: string, listingIds: string[]): Promise<Set<st
 // which has no seller_id and no profiles at all — so no embed, and the columns
 // are named because `*` would include seller_id.
 const WITH_SELLER = '*, seller:profiles!listings_seller_id_fkey(*)'
+
+function missingSearchRpc(error: { code?: string } | null): boolean {
+  return error?.code === 'PGRST202' || error?.code === '42883'
+}
 
 function listingsSelect(viewerId: string | null): string {
   return viewerId ? WITH_SELLER : GUEST_LISTING_COLUMNS
@@ -133,7 +155,7 @@ async function toListingsPage(data: unknown[] | null, viewerId: string | null): 
 export const ListingRepository = {
   // userId is null for a signed-out guest (0053): active listings, no sellers.
   async getAll(userId: string | null, options: GetAllListingsOptions = {}): Promise<ListingsPage> {
-    const { category, limit = LISTINGS_PAGE_SIZE, offset = 0 } = options
+    const { category, excludeId, limit = LISTINGS_PAGE_SIZE, offset = 0 } = options
 
     let query = supabase
       .from('listings')
@@ -151,10 +173,12 @@ export const ListingRepository = {
       query = query.eq('category', category)
     }
 
+    if (excludeId) query = query.neq('id', excludeId)
+
     const { data, error } = await query
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
-    if (error) throw error
+    if (error) throw asError(error)
 
     return toListingsPage(data, userId)
   },
@@ -169,11 +193,16 @@ export const ListingRepository = {
   // active listings, and never their seller.
   async getById(id: string, userId: string | null): Promise<Listing | null> {
     if (!userId) {
-      const { data: guestRow, error: guestError } = await supabase
+      let { data: guestRow, error: guestError } = await supabase
         .from('listings')
-        .select(GUEST_LISTING_COLUMNS)
+        .select(`${GUEST_LISTING_COLUMNS}, course_code`)
         .eq('id', id)
         .maybeSingle()
+      if (guestError?.code === '42703') {
+        const legacy = await supabase.from('listings').select(GUEST_LISTING_COLUMNS).eq('id', id).maybeSingle()
+        guestRow = legacy.data as typeof guestRow
+        guestError = legacy.error
+      }
       if (guestError) throw guestError
       return guestRow ? toListing(guestRow as unknown as GuestListingRow, null, false) : null
     }
@@ -183,7 +212,7 @@ export const ListingRepository = {
       .select('*')
       .eq('id', id)
       .maybeSingle()
-    if (error) throw error
+    if (error) throw asError(error)
     if (!row) return null
 
     const [{ data: seller, error: sellerError }, { data: savedRow, error: savedError }] =
@@ -209,23 +238,22 @@ export const ListingRepository = {
   // AX-302/AX-401: listingId is caller-generated (see useCreateListing) so images
   // can be uploaded to their final path *before* this insert runs — this call only
   // ever persists image_urls that are already live in storage.
-  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<Listing> {
+  async create(sellerId: string, listingId: string, data: CreateListingInput): Promise<ListingRow> {
     const { data: row, error } = await supabase
       .from('listings')
       .insert({ id: listingId, seller_id: sellerId, ...data })
       .select('*')
       .single()
-    if (error) throw error
+    if (error) throw asError(error)
 
-    const { data: sellerRow, error: sellerError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', sellerId)
-      .single()
-    if (sellerError) throw sellerError
+    return row
+  },
 
-    // A listing can't already be saved by anyone the instant it's created.
-    return toListing(row, sellerRow, false)
+  async findOwned(sellerId: string, listingId: string): Promise<ListingRow | null> {
+    const { data, error } = await supabase.from('listings').select('*')
+      .eq('id', listingId).eq('seller_id', sellerId).maybeSingle()
+    if (error) throw asError(error)
+    return data
   },
   // ManageListingsScreen's own-listings view (all statuses, not just active).
   async getBySeller(sellerId: string): Promise<MyListing[]> {
@@ -234,7 +262,7 @@ export const ListingRepository = {
       .select('*')
       .eq('seller_id', sellerId)
       .order('created_at', { ascending: false })
-    if (error) throw error
+    if (error) throw asError(error)
     if (!rows || rows.length === 0) return []
 
     // saved_select_own (0002) scopes saved_listings select to the caller's own
@@ -269,7 +297,7 @@ export const ListingRepository = {
       .eq('seller_id', sellerId)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
-    if (error) throw error
+    if (error) throw asError(error)
     if (!data || data.length === 0) return []
 
     const rows = data as unknown as (ListingRow & { seller: ProfileRow | null })[]
@@ -282,23 +310,12 @@ export const ListingRepository = {
       return acc
     }, [])
   },
-  // AX-201 follow-up: real toggle. Try deleting the save first; if a row was
-  // actually removed we're done (now unsaved), otherwise insert it (now saved).
-  // One round trip in the common case instead of a separate exists-check.
-  async toggleSaved(listingId: string, userId: string): Promise<void> {
-    const { data: deleted, error: deleteError } = await supabase
-      .from('saved_listings')
-      .delete()
-      .eq('user_id', userId)
-      .eq('listing_id', listingId)
-      .select('listing_id')
-    if (deleteError) throw deleteError
-    if (deleted && deleted.length > 0) return
-
-    const { error: insertError } = await supabase
-      .from('saved_listings')
-      .insert({ user_id: userId, listing_id: listingId })
-    if (insertError) throw insertError
+  async setSaved(listingId: string, userId: string, saved: boolean): Promise<void> {
+    const table = supabase.from('saved_listings')
+    const { error } = saved
+      ? await table.insert({ user_id: userId, listing_id: listingId })
+      : await table.delete().eq('user_id', userId).eq('listing_id', listingId)
+    if (error && !(saved && error.code === '23505')) throw asError(error)
   },
   // AX-202: saved listings, most-recently-saved first. Two round trips (saved
   // ids, then the listings/sellers themselves) since saved_listings has no
@@ -347,11 +364,23 @@ export const ListingRepository = {
       return acc
     }, [])
   },
-  // Server-side text/category/price/condition search (AX-204). All filters
-  // are optional and combine with AND — an unset filter is simply omitted
-  // from the query rather than matched against a wildcard. Text matches the
-  // title OR description (see buildTextFilter); results are offset-paginated
-  // and ordered newest-first, same shape as getAll.
+  async supportsCourseCode(): Promise<boolean> {
+    const { error } = await supabase.from('listings').select('course_code').limit(0)
+    if (error?.code === '42703' || error?.code === 'PGRST204') return false
+    if (error) throw asError(error)
+    return true
+  },
+
+  async getCategoryCounts(): Promise<Record<string, number> | null> {
+    const { data, error } = await supabase.rpc('listing_category_counts')
+    if (missingSearchRpc(error)) return null
+    if (error) throw asError(error)
+    return Object.fromEntries((data ?? []).map(row => [row.category, row.item_count]))
+  },
+
+  // Use the ranked IDs from the RPC and hydrate them through the same
+  // guest/signed-in listing reads as the feed. Retain RPC order and use its
+  // row count for pagination if any listings disappear between the reads.
   async search(
     query: string,
     filters: ListingSearchFilters = {},
@@ -359,11 +388,41 @@ export const ListingRepository = {
     options: SearchOptions = {},
   ): Promise<ListingsPage> {
     const { limit = SEARCH_PAGE_SIZE, offset = 0 } = options
-    const trimmed = query.trim()
-
-    // A signed-out search (no currentUserId) is a guest read (0053): same
-    // filters, no sellers, nothing saved.
+    const trimmed = query.trim().slice(0, 120)
     const viewerId = currentUserId ?? null
+    const { data: matches, error: searchError } = await supabase.rpc('search_listings', {
+      p_query: trimmed,
+      p_categories: filters.categories,
+      p_price_min: filters.priceMin,
+      p_price_max: filters.priceMax,
+      p_condition: filters.condition,
+      p_sort: filters.sort,
+      p_limit: limit,
+      p_offset: offset,
+    })
+
+    if (!missingSearchRpc(searchError)) {
+      if (searchError) throw asError(searchError)
+      if (!matches?.length) return { items: [], rawCount: 0 }
+
+      const { data, error } = await supabase.from('listings')
+        .select(listingsSelect(viewerId))
+        .eq('status', 'active')
+        .in('id', matches.map(match => match.listing_id))
+      if (error) throw asError(error)
+
+      const hydrated = await toListingsPage(data, viewerId)
+      const byId = new Map(hydrated.items.map(item => [item.id, item]))
+      const items = matches.flatMap(match => {
+        const item = byId.get(match.listing_id)
+        if (!item) return []
+        return [{ ...item, courseCode: item.category === 'Textbooks' ? match.course_code ?? undefined : undefined }]
+      })
+      return { items, rawCount: matches.length, fuzzy: matches[0].fuzzy }
+    }
+
+    // Older deployments can still serve the original listing reads until the
+    // migration reaches them. Guest columns stay compatible with both schemas.
     let request = supabase
       .from('listings')
       .select(listingsSelect(viewerId))
@@ -377,13 +436,19 @@ export const ListingRepository = {
 
     if (trimmed) request = request.or(buildTextFilter(trimmed))
     if (filters.categories?.length) request = request.in('category', filters.categories)
+    if (filters.priceMin != null || filters.priceMax != null) request = request.eq('is_trade', false)
+    if (filters.priceMin != null) request = request.gte('price', filters.priceMin)
     if (filters.priceMax != null) request = request.lte('price', filters.priceMax)
     if (filters.condition) request = request.eq('condition', filters.condition)
 
+    if (filters.sort === 'price_asc' || filters.sort === 'price_desc') {
+      request = request.order('price', { ascending: filters.sort === 'price_asc' })
+    }
     const { data, error } = await request
       .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
       .range(offset, offset + limit - 1)
-    if (error) throw error
+    if (error) throw asError(error)
 
     return toListingsPage(data, viewerId)
   },
@@ -399,28 +464,32 @@ export const ListingRepository = {
   // count. Per-viewer dedup (one count per unique viewer) is AX-203's call.
   async incrementViews(id: string): Promise<void> {
     const { error } = await supabase.rpc('increment_listing_views', { listing_id: id })
-    if (error) throw error
+    if (error) throw asError(error)
   },
   // AX-304: seller marks their own listing sold. RLS (listings_update_own) already
   // scopes UPDATE to the owner; the seller_id filter is explicit defense-in-depth
   // and keeps the call testable. soldFor is derived from price by toMyListing —
   // there is no separate sale-price column, so status is the only field to change.
   async markSold(listingId: string, sellerId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('listings')
       .update({ status: 'sold' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+      .select('id')
+    if (error) throw asError(error)
+    assertSaved(data)
   },
   // AX-304: relist a sold item back to active.
   async relist(listingId: string, sellerId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('listings')
       .update({ status: 'active' })
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+      .select('id')
+    if (error) throw asError(error)
+    assertSaved(data)
   },
   // AX-304: hard delete (roadmap "delete with confirm"). saved_listings/messages
   // cascade, notifications null out via the FKs in 0001. Orphaned storage images
@@ -431,36 +500,43 @@ export const ListingRepository = {
       .delete()
       .eq('id', listingId)
       .eq('seller_id', sellerId)
-    if (error) throw error
+    if (error) throw asError(error)
   },
-  // 0021: low-risk edits (price/description/is_free/is_trade) go straight
-  // through here regardless of engagement — those fields are never guarded.
-  // A patch that also touches a scam-vector field (title/category/condition/
-  // image_urls) only reaches here when the caller has already confirmed the
-  // listing isn't engaged; guard_engaged_listing_edit (0021) is the real
-  // authority and rejects the write server-side if that turns out to be
-  // stale, surfacing as a thrown 'listing_edit_requires_review' error.
+  // Writes any subset of a listing's own fields, live at once (0062). The limits
+  // on each field are the server's (0058); a refusal arrives as a sentence the
+  // screen can show.
   async updateListing(
     listingId: string,
     sellerId: string,
     patch: Partial<UpdateListingInput>,
+    previousPhotos?: string[],
   ): Promise<void> {
-    const { error } = await supabase
-      .from('listings')
-      .update(patch)
-      .eq('id', listingId)
-      .eq('seller_id', sellerId)
-    if (error) throw error
-  },
-  // 0021: UX-only client check — is the caller's listing already engaged
-  // (saved or messaged about by someone else)? Determines whether
-  // EditListingScreen offers a direct save or files a review request. The
-  // guard_engaged_listing_edit trigger, not this call, is the real authority.
-  async isEngaged(listingId: string): Promise<boolean> {
-    const { data, error } = await supabase.rpc('is_listing_engaged', {
-      p_listing_id: listingId,
+    const { data: rows, error } = await supabase.from('listings').update(patch)
+      .eq('id', listingId).eq('seller_id', sellerId)
+      .select('image_urls, thumb_urls')
+    if (error) throw asError(error)
+    assertSaved(rows)
+    if (!patch.image_urls || !previousPhotos) return
+    const data = rows[0]
+    const prefix = `${sellerId}/${listingId}/`
+    const paths = (urls: string[]) => urls.flatMap(url => {
+      const path = url.split('/storage/v1/object/public/listing-images/')[1]?.split(/[?#]/)[0]
+      return path?.startsWith(prefix) && /^[\w-]+\.jpg$/.test(path.slice(prefix.length)) ? [path] : []
     })
-    if (error) throw error
-    return !!data
+    const kept = new Set(paths([...data.image_urls, ...(data.thumb_urls ?? [])]))
+    const removed = [...new Set(paths(previousPhotos))].filter(path => !kept.has(path))
+    if (!removed.length) return
+
+    // Older clients can still have a proposal referencing the previous photos.
+    const pending = await supabase.from('listing_edit_requests')
+      .select('proposed_image_urls, proposed_thumb_urls')
+      .eq('listing_id', listingId).eq('requester_id', sellerId).eq('status', 'pending')
+    if (pending.error || !pending.data) return
+    for (const row of pending.data) {
+      const urls = [...(row.proposed_image_urls ?? []), ...(row.proposed_thumb_urls ?? [])]
+      for (const path of paths(urls)) kept.add(path)
+    }
+    const unused = removed.filter(path => !kept.has(path))
+    if (unused.length) await StorageRepository.deleteListingImages(unused)
   },
 }

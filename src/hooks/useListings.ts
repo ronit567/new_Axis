@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import * as Crypto from 'expo-crypto'
+import { uploadRecord } from '../repositories/ListingDraft'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -33,7 +33,7 @@ const FEED_STALE_MS = 2 * 60 * 1000
 // key either way — AuthProvider clears the cache when a guest signs in.
 // Offset-paginated so pull-to-refresh/onEndReached hit real queries instead of
 // fetching everything at once (further FlatList/perf tuning is AX-905).
-export function useListings(category?: string) {
+export function useListings(category?: string, active = true, isNearTop?: () => boolean) {
   const { user, canBrowse } = useAuth()
   const queryClient = useQueryClient()
   const queryKey = queryKeys.listings(category)
@@ -74,22 +74,17 @@ export function useListings(category?: string) {
     return queryClient.refetchQueries({ queryKey, exact: true })
   }
 
-  // MainScreen unmounts a tab when you leave it, so coming back to Home is a
-  // remount, and the list is back at the top either way. Someone who scrolled
-  // eight pages, spent three minutes in Messages and returned used to trigger
-  // sixteen sequential requests to repaint a list showing page one. A stale
-  // return now costs what pull-to-refresh costs: the first page. A first load
-  // (no data yet) is untouched — the query fetches that itself.
+  // Retained tabs keep scroll offsets. Only refresh stale data on activation
+  // near the top; a reader further down can refresh without losing their place
+  // until they explicitly pull to refresh.
   const userId = user?.id
   useEffect(() => {
-    if (!canBrowse) return
+    if (!active || !canBrowse || isNearTop?.() === false) return
     const state = queryClient.getQueryState(queryKey)
-    if (!state?.data) return
+    if (!state?.data || state.fetchStatus !== 'idle') return
     const stale = state.isInvalidated || Date.now() - state.dataUpdatedAt > FEED_STALE_MS
     if (stale) void refreshFirstPage()
-    // Once per mount and per category; refreshFirstPage is a fresh closure each
-    // render and must not re-trigger this.
-  }, [userId, canBrowse, category])
+  }, [userId, canBrowse, category, active, isNearTop])
 
   return { ...query, refreshFirstPage }
 }
@@ -115,17 +110,36 @@ export function useListing(id: string) {
 //
 // Offset-paginated like useListings, so a broad search isn't capped at one
 // page with no way to see more — onEndReached loads the next page instead.
+export function useListingCategoryCounts(active: boolean) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['listingCategoryCounts', user?.id ?? null],
+    queryFn: ListingRepository.getCategoryCounts,
+    enabled: canBrowse && active,
+  })
+}
+
+export function useDiscoveryListings(category?: string, excludeId?: string, enabled = true) {
+  const { user, canBrowse } = useAuth()
+  return useQuery({
+    queryKey: ['discoveryListings', user?.id ?? null, category, excludeId],
+    queryFn: async () => (await ListingRepository.getAll(user?.id ?? null, { category, excludeId, limit: 4 })).items,
+    enabled: canBrowse && enabled,
+  })
+}
+
 export function useSearchListings(query: string, filters: ListingSearchFilters) {
   const { user, canBrowse } = useAuth()
-  const [debounced, setDebounced] = useState({ query, filters })
   const filtersKey = JSON.stringify(filters)
+  const [debounced, setDebounced] = useState({ query, filters, filtersKey })
+  const isDebouncing = query !== debounced.query || filtersKey !== debounced.filtersKey
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced({ query, filters }), SEARCH_DEBOUNCE_MS)
+    const timer = setTimeout(() => setDebounced({ query, filters, filtersKey }), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [query, filtersKey])
 
-  return useInfiniteQuery({
+  const result = useInfiniteQuery({
     queryKey: queryKeys.search(debounced.query, debounced.filters),
     queryFn: ({ pageParam }) => {
       if (!canBrowse) return { items: [], rawCount: 0 }
@@ -145,12 +159,14 @@ export function useSearchListings(query: string, filters: ListingSearchFilters) 
     // churn; `isPlaceholderData` tells the screen it is showing the old set.
     placeholderData: keepPreviousData,
   })
+  return { ...result, isDebouncing }
 }
 
 // Form input: image_urls/thumb_urls don't exist yet at submit time, only the
-// local picker photos — uploadListingImages produces the real URLs during the
+// local picker photos — uploadListingImageAdditions produces the real URLs during the
 // mutation.
 export type CreateListingFormInput = Omit<CreateListingInput, 'image_urls' | 'thumb_urls'> & {
+  listingId: string
   photos: LocalPhoto[]
 }
 
@@ -158,28 +174,62 @@ export function useCreateListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ photos, ...fields }: CreateListingFormInput) => {
+    mutationKey: ['createListing'],
+    mutationFn: async ({ listingId, photos, ...fields }: CreateListingFormInput) => {
       if (!user) throw new Error('Not signed in')
+      const record = uploadRecord(user.id, listingId)
+      const previous = await record.read()
+      let found = previous ? await ListingRepository.findOwned(user.id, listingId) : null
 
-      // Generated up front so photos can upload to their final
-      // {seller_id}/{listing_id}/... path before the listing row exists.
-      const listingId = Crypto.randomUUID()
-      const { urls, thumbUrls, paths } =
-        photos.length > 0
-          ? await StorageRepository.uploadListingImages(user.id, listingId, photos)
-          : { urls: [], thumbUrls: [], paths: [] }
-
-      try {
-        return await ListingRepository.create(user.id, listingId, {
-          ...fields,
-          image_urls: urls,
-          thumb_urls: thumbUrls,
-        })
-      } catch (error) {
-        // The row never got created — don't leave the uploaded photos orphaned.
-        await StorageRepository.deleteListingImages(paths)
-        throw error
+      // Unique batches also work after interruption in the middle of an upload.
+      const sources = photos.map(photo => photo.uri)
+      let upload = previous
+      if (!upload || JSON.stringify(upload.sources) !== JSON.stringify(sources)) {
+        if (previous?.paths.length && !found) {
+          // Do not reuse a batch after a partial cleanup.
+          await record.write({ ...previous, sources: [] })
+          await StorageRepository.removeDraftImages(previous.paths)
+        }
+        // Persist every intended object path before the first byte is sent.
+        // Empty sources mean an interrupted batch must be cleaned up, never reused.
+        const checkpoint = (paths: string[]) => record.write({ paths, urls: [], thumbUrls: [], sources: [] })
+        const images = await StorageRepository.uploadListingImageAdditions(
+          user.id, listingId, photos, found ? undefined : checkpoint,
+        )
+        upload = { ...images, sources }
+        try {
+          await record.write(upload)
+        } catch (error) {
+          await StorageRepository.deleteListingImages(images.paths)
+          throw error
+        }
       }
+      const requested = { ...fields, image_urls: upload.urls, thumb_urls: upload.thumbUrls }
+      if (!found) {
+        try {
+          return await ListingRepository.create(user.id, listingId, requested)
+        } catch (error) {
+          // A timeout can happen after commit. Keep the manifest if the read fails too.
+          found = await ListingRepository.findOwned(user.id, listingId).catch(() => null)
+          if (!found) throw error
+        }
+      }
+
+      // The draft may have changed between the original post and this retry.
+      const patch: Partial<CreateListingInput> = {}
+      for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+        if (found[key] !== fields[key]) Object.assign(patch, { [key]: fields[key] })
+      }
+      if (JSON.stringify(found.image_urls) !== JSON.stringify(upload.urls) ||
+          JSON.stringify(found.thumb_urls) !== JSON.stringify(upload.thumbUrls)) {
+        patch.image_urls = upload.urls
+        patch.thumb_urls = upload.thumbUrls
+      }
+      if (Object.keys(patch).length) {
+        await ListingRepository.updateListing(listingId, user.id, patch,
+          [...found.image_urls, ...(found.thumb_urls ?? [])])
+      }
+      return { ...found, ...patch }
     },
     // The poster's own feed and search never show their own listings (see
     // invalidateAfterListingMutation), so only their manage list and their own
@@ -246,6 +296,7 @@ export function useMarkListingSold() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['markListingSold'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.markSold(listingId, user.id)
@@ -276,6 +327,7 @@ export function useRelistListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['relistListing'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.relist(listingId, user.id)
@@ -306,6 +358,7 @@ export function useDeleteListing() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['deleteListing'],
     mutationFn: (listingId: string) => {
       if (!user) throw new Error('Not signed in')
       return ListingRepository.deleteListing(listingId, user.id)

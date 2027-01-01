@@ -20,8 +20,10 @@ function invalidateBlockSensitiveCaches(
   // which are cached, so the prefix is the correct granularity.
   queryClient.invalidateQueries({ queryKey: ['listing'] })
   queryClient.invalidateQueries({ queryKey: ['search'] })
+  queryClient.invalidateQueries({ queryKey: ['listingCategoryCounts'] })
+  queryClient.invalidateQueries({ queryKey: ['discoveryListings'] })
   queryClient.invalidateQueries({ queryKey: ['sellerListings'] })
-  queryClient.invalidateQueries({ queryKey: queryKeys.profile(otherId) })
+  queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId, otherId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.conversations(userId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.savedListings(userId) })
   queryClient.invalidateQueries({ queryKey: queryKeys.blockedUsers(userId) })
@@ -32,6 +34,7 @@ export function useBlockUser() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['blockUser'],
     mutationFn: (blockedId: string) => {
       if (!user) throw new Error('Not signed in')
       return BlockRepository.create(user.id, blockedId)
@@ -57,6 +60,7 @@ export function useUnblockUser() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['unblockUser'],
     mutationFn: (blockedId: string) => {
       if (!user) throw new Error('Not signed in')
       return BlockRepository.remove(user.id, blockedId)

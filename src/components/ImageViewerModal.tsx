@@ -12,7 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { FONTS } from '../constants/theme';
+import { FONTS, SIZES } from '../constants/theme';
+import { DURATION } from '../constants/motion';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import RemoteImage from './RemoteImage';
 import PressableScale from './PressableScale';
 
@@ -20,7 +22,7 @@ type Props = {
   visible: boolean;
   imageUrls: string[];
   initialIndex: number;
-  onClose: () => void;
+  onClose: (activeIndex: number) => void;
 };
 
 // Fullscreen photo viewer opened from the listing hero. Deliberately black in
@@ -30,6 +32,7 @@ type Props = {
 export default function ImageViewerModal({ visible, imageUrls, initialIndex, onClose }: Props) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const pagerRef = useRef<ScrollView>(null);
 
@@ -46,8 +49,10 @@ export default function ImageViewerModal({ visible, imageUrls, initialIndex, onC
   if (imageUrls.length === 0) return null;
 
   const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setActiveIndex(Math.round(e.nativeEvent.contentOffset.x / width));
+    const index = Math.round(e.nativeEvent.contentOffset.x / width);
+    setActiveIndex(Math.max(0, Math.min(index, imageUrls.length - 1)));
   };
+  const handleClose = () => onClose(activeIndex);
 
   return (
     <Modal
@@ -55,7 +60,7 @@ export default function ImageViewerModal({ visible, imageUrls, initialIndex, onC
       animationType="fade"
       transparent={false}
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <StatusBar style="light" />
       <View style={styles.container}>
@@ -83,7 +88,7 @@ export default function ImageViewerModal({ visible, imageUrls, initialIndex, onC
               <RemoteImage
                 uri={uri}
                 contentFit="contain"
-                transition={150}
+                transition={reducedMotion ? 0 : DURATION.fast}
                 style={{ width, height: '100%' }}
               />
             </ScrollView>
@@ -94,9 +99,8 @@ export default function ImageViewerModal({ visible, imageUrls, initialIndex, onC
           <View style={styles.topRow}>
             <PressableScale
               style={styles.closeBtn}
-              onPress={onClose}
+              onPress={handleClose}
               hitSlop={8}
-              scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel="Close image viewer"
             >
@@ -137,19 +141,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   counter: {
     flex: 1,
-    marginRight: 38,
+    marginRight: 44,
     textAlign: 'center',
     fontFamily: FONTS.medium,
-    fontSize: 14,
+    fontSize: SIZES.md,
     color: '#FFF',
     fontVariant: ['tabular-nums'],
   },

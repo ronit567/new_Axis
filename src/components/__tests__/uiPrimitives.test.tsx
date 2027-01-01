@@ -2,7 +2,7 @@ import { Text } from 'react-native';
 import { render, fireEvent, screen, act } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import ListingCard from '../ListingCard';
-import CategoryChip from '../CategoryChip';
+import CategoryTabs from '../CategoryTabs';
 import EmptyState from '../EmptyState';
 import AnimatedIconToggle from '../AnimatedIconToggle';
 import PressableScale from '../PressableScale';
@@ -10,6 +10,7 @@ import PrimaryButton from '../PrimaryButton';
 import StepHeader from '../StepHeader';
 import InputField from '../InputField';
 import { Listing } from '../../types';
+import { haptics } from '../../lib/haptics';
 import * as formatPriceModule from '../../lib/formatPrice';
 
 // Smoke + behaviour coverage for the shared UI primitives. These components
@@ -44,6 +45,7 @@ const listing: Listing = {
   description: 'Barely used.',
   views: 12,
   postedAgo: '2h ago',
+  isEdited: false,
   pickup: 'Campus',
   isFree: false,
   isTrade: false,
@@ -57,13 +59,25 @@ describe('ListingCard', () => {
 
     expect(screen.getByText('$45')).toBeOnTheScreen();
     expect(screen.getByText('Calculus textbook, 8th edition')).toBeOnTheScreen();
-    expect(screen.getByText('New')).toBeOnTheScreen();
+    expect(screen.queryByText('New')).toBeNull();
+    expect(screen.queryByText(/Avery/)).toBeNull();
+    expect(screen.getByText(listing.title)).toHaveProp('numberOfLines', 2);
 
     fireEvent.press(screen.getByText('$45'));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes the save control with state-dependent labelling', () => {
+  it('shows sold status and only the metadata supplied by the caller', () => {
+    const props = { onPress: jest.fn(), onSave: jest.fn() };
+    const { rerender } = render(<ListingCard item={{ ...listing, seller: null }} {...props} />);
+    expect(screen.queryByText(/2h ago/)).toBeNull();
+    rerender(<ListingCard item={{ ...listing, status: 'sold' }} meta="Good · 2h ago" {...props} />);
+    expect(screen.getByText('Sold')).toBeOnTheScreen();
+    expect(screen.getByText('Good · 2h ago')).toBeOnTheScreen();
+  });
+
+  it('gives haptic feedback and labels each save state', () => {
+    const tap = jest.spyOn(haptics, 'tap');
     const onSave = jest.fn();
     const { rerender } = render(
       <ListingCard item={listing} onPress={jest.fn()} onSave={onSave} />,
@@ -71,6 +85,8 @@ describe('ListingCard', () => {
 
     fireEvent.press(screen.getByLabelText('Save listing'));
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(tap).toHaveBeenCalledTimes(1);
+    tap.mockRestore();
 
     // The label has to track saved state — a static "Save listing" would tell
     // a screen-reader user the wrong thing on every already-saved card.
@@ -79,24 +95,13 @@ describe('ListingCard', () => {
   });
 });
 
-describe('CategoryChip', () => {
-  it('renders both stacked label copies and reports selection', () => {
-    render(<CategoryChip label="Textbooks" active onPress={jest.fn()} />);
-
-    // Two copies by design: one in-flow copy sizes the chip, one overlay copy
-    // carries the active color, and they cross-fade. Losing one would silently
-    // break the fade into a hard snap.
-    expect(screen.getAllByText('Textbooks')).toHaveLength(2);
-    expect(screen.getByLabelText('Textbooks').props.accessibilityState).toMatchObject({
-      selected: true,
-    });
-  });
-
-  it('fires onPress', () => {
-    const onPress = jest.fn();
-    render(<CategoryChip label="Furniture" active={false} onPress={onPress} />);
+describe('CategoryTabs', () => {
+  it('reports selection and forwards the tapped position', () => {
+    const onSelect = jest.fn();
+    render(<CategoryTabs index={1} onSelect={onSelect} />);
+    expect(screen.getByRole('tab', { name: 'Textbooks', selected: true })).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText('Furniture'));
-    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(2);
   });
 });
 
@@ -257,9 +262,9 @@ describe('reduced motion', () => {
     await flush();
     expect(screen.getByText('$45')).toBeOnTheScreen();
 
-    render(<CategoryChip label="Bikes" active onPress={jest.fn()} />);
+    render(<CategoryTabs index={0} onSelect={jest.fn()} />);
     await flush();
-    expect(screen.getAllByText('Bikes')).toHaveLength(2);
+    expect(screen.getByText('All')).toBeOnTheScreen();
 
     spy.mockRestore();
   });

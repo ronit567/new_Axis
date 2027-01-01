@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { COLORS, SHADOWS, SIZES } from '../constants/theme';
 import PressableScale from './PressableScale';
 
 const AUTO_HIDE_MS = 2000;
@@ -9,20 +9,11 @@ const TOOLTIP_WIDTH = 128;
 
 export default function VerifiedTick({ size = 18 }: { size?: number }) {
   const [open, setOpen] = useState(false);
-  const anim = useRef(new Animated.Value(0)).current;
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
   }, []);
-
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: open ? 1 : 0,
-      duration: open ? 160 : 120,
-      useNativeDriver: true,
-    }).start();
-  }, [open, anim]);
 
   const handlePress = () => {
     setOpen(true);
@@ -34,7 +25,7 @@ export default function VerifiedTick({ size = 18 }: { size?: number }) {
     <View style={styles.wrap}>
       <PressableScale
         onPress={handlePress}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        hitSlop={13}
         scaleTo={0.92}
         accessibilityRole="button"
         accessibilityLabel="Verified student"
@@ -42,31 +33,12 @@ export default function VerifiedTick({ size = 18 }: { size?: number }) {
         <Ionicons name="checkmark-circle" size={size} color={COLORS.primary} />
       </PressableScale>
       {open && (
-        <Animated.View
-          style={[
-            styles.tooltip,
-            {
-              left: -(TOOLTIP_WIDTH - size) / 2,
-              top: size + 7,
-              opacity: anim,
-              transform: [
-                {
-                  translateY: anim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [-4, 0],
-                  }),
-                },
-              ],
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <View style={styles.arrow} />
+        <View style={[styles.tooltip, { top: size + 7 }]} pointerEvents="none">
+          <View style={[styles.arrow, { marginRight: (size - 10) / 2 }]} />
           <View style={styles.tooltipBubble}>
-            <Ionicons name="shield-checkmark" size={12} color={COLORS.white} style={styles.tooltipIcon} />
             <Text style={styles.tooltipText}>Verified student</Text>
           </View>
-        </Animated.View>
+        </View>
       )}
     </View>
   );
@@ -78,13 +50,13 @@ const styles = StyleSheet.create({
   },
   tooltip: {
     position: 'absolute',
+    right: 0,
     width: TOOLTIP_WIDTH,
-    alignItems: 'center',
+    alignItems: 'flex-end',
     zIndex: 20,
     elevation: 20,
   },
   tooltipBubble: {
-    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.primaryDark,
     paddingHorizontal: 11,
@@ -92,12 +64,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     ...SHADOWS.raised,
   },
-  tooltipIcon: {
-    marginRight: 5,
-  },
   tooltipText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: SIZES.sm,
     fontWeight: '600',
     letterSpacing: 0.2,
   },

@@ -7,12 +7,16 @@ import { RootStackParamList } from '../types'
 
 // The account-based things a guest can reach for. Each has its own reason, so
 // the prompt says why *this* needs an account instead of a generic "sign in".
-export type GatedAction = 'save' | 'message' | 'sell' | 'seller' | 'report'
+export type GatedAction = 'save' | 'search alert' | 'message' | 'sell' | 'seller' | 'report'
 
 export const ACCOUNT_PROMPTS: Record<GatedAction, { title: string; message: string }> = {
   save: {
     title: 'Sign in to save listings',
     message: 'Saved listings are kept on your account, so you can come back to them later.',
+  },
+  'search alert': {
+    title: 'Sign in to save a search',
+    message: 'Search alerts are kept on your account so Axis can notify you about new matches.',
   },
   message: {
     title: 'Sign in to message sellers',
@@ -48,12 +52,12 @@ export function useAccountGate(navigation: NavigationProp<RootStackParamList>) {
   const { isGuest } = useAuth()
 
   return useCallback(
-    (action: GatedAction): boolean => {
+    (action: GatedAction, onProceed?: () => void): boolean => {
       if (!isGuest) return true
       const { title, message } = ACCOUNT_PROMPTS[action]
       Alert.alert(title, message, [
-        { text: 'Sign in', isPreferred: true, onPress: () => navigation.navigate('SignIn') },
-        { text: 'Create account', onPress: () => navigation.navigate('CreateAccount') },
+        { text: 'Sign in', isPreferred: true, onPress: () => { onProceed?.(); navigation.navigate('SignIn') } },
+        { text: 'Create account', onPress: () => { onProceed?.(); navigation.navigate('CreateAccount') } },
         { text: 'Not now', style: 'cancel' },
       ])
       return false

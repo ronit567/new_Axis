@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: 21,
     marginBottom: SIZES.xl,
   },
   button: {

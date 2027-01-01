@@ -4,6 +4,7 @@ import { NotificationRepository } from '../repositories/NotificationRepository'
 import { useAuth } from '../context/AuthContext'
 import { queryKeys } from './queryKeys'
 import { cancelScheduledInvalidate, scheduleInvalidate } from './coalescedInvalidate'
+import { pollWhileDisconnected } from './pollWhileDisconnected'
 import { scheduleCatchUp } from './useCatchUp'
 import { Notification } from '../types'
 import type { NotificationRow } from '../types/database'
@@ -17,6 +18,9 @@ export function useNotifications() {
       return NotificationRepository.list(user.id)
     },
     enabled: !!user,
+    // Search alerts are REST-only for clients that support the new feed type.
+    refetchOnMount: 'always',
+    refetchInterval: 60_000,
   })
 }
 
@@ -33,6 +37,7 @@ export function useUnreadNotificationCount() {
     // fresh via realtime + mutation invalidation (both bypass staleTime), so a
     // short staleTime here just avoids refetching on every remount in between.
     staleTime: 30_000,
+    refetchInterval: 60_000,
   })
 }
 
@@ -67,24 +72,26 @@ export function useNotificationsRealtime(onNotify?: (row: NotificationRow) => vo
         listKey,
         queryKeys.unreadNotificationCount(userId),
       ])
+    const poll = pollWhileDisconnected(queryClient, [listKey, queryKeys.unreadNotificationCount(userId)])
     const unsubscribe = NotificationRepository.subscribe(userId, {
+      onStatus: poll.onStatus,
       onInsert: (row) => {
         refresh()
         onNotifyRef.current?.(row)
       },
-      // A read made on this device was already applied optimistically, so its
-      // echo carries nothing new. Only a row the cache disagrees with (a read
-      // from another device) is worth a refetch.
+      // Local reads already appear in the cache. A listing edit may also
+      // change the notification text while leaving its read state alone.
       onUpdate: (row) => {
         const cached = queryClient
           .getQueryData<Notification[]>(listKey)
           ?.find((n) => n.id === row.id)
-        if (cached && cached.read === row.read) return
+        if (cached && cached.read === row.read && row.type !== 'listing_edited') return
         refresh()
       },
       onResubscribed: () => scheduleCatchUp(queryClient, userId),
     })
     return () => {
+      poll.stop()
       unsubscribe()
       cancelScheduledInvalidate(burst)
     }
@@ -98,6 +105,7 @@ export function useMarkNotificationRead() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['markNotificationRead'],
     mutationFn: (id: string) => NotificationRepository.markRead(id),
     onMutate: async (id) => {
       if (!user) return undefined
@@ -116,14 +124,16 @@ export function useMarkNotificationRead() {
       queryClient.setQueryData<Notification[]>(listKey, (old = []) =>
         old.map((n) => (n.id === id ? { ...n, read: true } : n)),
       )
-      if (wasUnread) {
-        queryClient.setQueryData<number>(countKey, (old) => Math.max(0, (old ?? 0) - 1))
+      if (wasUnread && previousCount !== undefined && queryClient.getQueryState(countKey)?.status !== 'error') {
+        queryClient.setQueryData(countKey, Math.max(0, previousCount - 1))
       }
 
       return { listKey, countKey, previousList, previousCount }
     },
-    // On success the optimistic state is exactly what the server now holds, so
-    // there is nothing to fetch. Only a failure needs the server's view.
+    // A tap can cancel the initial count or race a read from another device.
+    onSuccess: (_data, _id, context) => {
+      if (context) void queryClient.invalidateQueries({ queryKey: context.countKey })
+    },
     onError: (_err, _id, context) => {
       if (!context) return
       queryClient.setQueryData(context.listKey, context.previousList)
@@ -139,6 +149,7 @@ export function useMarkAllNotificationsRead() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: ['markAllNotificationsRead'],
     mutationFn: () => {
       if (!user) throw new Error('Not signed in')
       return NotificationRepository.markAllRead(user.id)

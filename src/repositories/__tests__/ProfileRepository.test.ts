@@ -18,17 +18,17 @@ describe('ProfileRepository.deleteAccount', () => {
     mockRpc.mockReset();
   });
 
-  it('calls the delete_own_account RPC with no arguments', async () => {
+  it('binds the request to the account that confirmed deletion', async () => {
     mockRpc.mockResolvedValue({ data: null, error: null });
 
-    await ProfileRepository.deleteAccount();
+    await ProfileRepository.deleteAccount('user-1');
 
-    expect(mockRpc).toHaveBeenCalledWith('delete_own_account');
+    expect(mockRpc).toHaveBeenCalledWith('delete_current_account', { expected_user_id: 'user-1' });
   });
 
   it('propagates an RPC error instead of swallowing it', async () => {
     mockRpc.mockResolvedValue({ data: null, error: new Error('rpc failed') });
 
-    await expect(ProfileRepository.deleteAccount()).rejects.toThrow('rpc failed');
+    await expect(ProfileRepository.deleteAccount('user-1')).rejects.toThrow('rpc failed');
   });
 });

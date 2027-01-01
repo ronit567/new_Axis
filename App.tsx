@@ -1,5 +1,6 @@
 import 'react-native-url-polyfill/auto';
-import { useEffect } from 'react';
+import { Alert } from 'react-native';
+import { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,16 +19,31 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { NotificationBannerProvider } from './src/context/NotificationBannerContext';
 import { useCurrentProfile } from './src/hooks/useProfile';
 import { useReducedMotion } from './src/hooks/useReducedMotion';
+import { ListingNavigationProvider, useListingNavigation } from './src/hooks/useListingNavigation';
+import { DURATION } from './src/constants/motion';
 import QueryProvider from './src/providers/QueryProvider';
 import ActivitySpinner from './src/components/ActivitySpinner';
+import Screen from './src/components/layout/Screen';
+import PrimaryButton from './src/components/PrimaryButton';
 import ErrorState from './src/components/ErrorState';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import ReleaseControlsGate from './src/components/ReleaseControlsGate';
 import { initCrashReporting } from './src/lib/sentry';
+import { configureForegroundPresentation } from './src/lib/push/native';
+import { usePushRegistration, usePushTapRouting } from './src/hooks/usePushNotifications';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Before anything renders, so a throw during the first mount is still reported.
 initCrashReporting();
+
+// A push that arrives while Axis is open stays silent at the OS level: the
+// in-app realtime banner (NotificationBannerContext) already covers it.
+configureForegroundPresentation();
+
+// If the bundled fonts fail to load — or never report back — the app starts on
+// the system font instead of sitting on the splash screen forever.
+const FONT_LOAD_TIMEOUT_MS = 4000;
 
 // ── Signed-out: auth & onboarding ──
 import WelcomeScreen from './src/screens/WelcomeScreen';
@@ -44,7 +60,8 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import EditProfileScreen from './src/screens/EditProfileScreen';
 import ManageListingsScreen from './src/screens/ManageListingsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import SearchScreen from './src/screens/SearchScreen';
+import SavedSearchAlertsScreen from './src/screens/SavedSearchAlertsScreen';
+import SavedScreen from './src/screens/SavedScreen';
 import ListingDetailScreen from './src/screens/ListingDetailScreen';
 import SellerProfileScreen from './src/screens/SellerProfileScreen';
 import CreateListingScreen from './src/screens/CreateListingScreen';
@@ -69,7 +86,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * navigate/reset.
  */
 function RootNavigator() {
-  const { isSignedIn, isGuest, loading } = useAuth();
+  const { isSignedIn, isGuest, browseAsGuest, loading, signup, signupReturn, restoreFailed, retryRestore, continueSignedOut } = useAuth();
   const reducedMotion = useReducedMotion();
   const {
     data: profile,
@@ -78,10 +95,32 @@ function RootNavigator() {
     refetch: refetchProfile,
   } = useCurrentProfile();
 
+  const browseState = loading || restoreFailed || signup || signupReturn || (isSignedIn && !profile)
+    ? 'loading'
+    : isSignedIn ? 'account' : isGuest ? 'guest' : 'welcome';
+  useListingNavigation(browseState, browseAsGuest);
+
+  useEffect(() => {
+    if (signupReturn && !signup && !isSignedIn) navigationRef.navigate(signupReturn.screen);
+  }, [signupReturn, signup, isSignedIn]);
+
   // Gate here rather than in AuthProvider so the provider tree (and
   // NavigationContainer) stays mounted while the session/profile are loading.
   if (loading || (isSignedIn && profileLoading)) {
     return <ActivitySpinner size="large" style={{ flex: 1 }} />;
+  }
+
+  if (restoreFailed) {
+    return (
+      <Screen edges={['top', 'bottom']} style={{ padding: 20 }}>
+        <ErrorState message="Couldn't restore your account." onRetry={retryRestore} />
+        <PrimaryButton
+          title="Continue signed out"
+          onPress={() => void continueSignedOut().catch(() =>
+            Alert.alert("Couldn't clear this device", 'Please try again.'))}
+        />
+      </Screen>
+    );
   }
 
   // A failed fetch leaves `profile` as `undefined`, not `null` — treat that
@@ -89,7 +128,7 @@ function RootNavigator() {
   // wrongly force an existing user back through onboarding on e.g. a network
   // blip). Only a successful fetch that actually found nothing (`null`)
   // means onboarding is needed.
-  if (isSignedIn && profileError) {
+  if (isSignedIn && profileError && profile === undefined) {
     return (
       <ErrorState
         message="Couldn't load your profile. Check your connection and try again."
@@ -106,16 +145,30 @@ function RootNavigator() {
   // reduce, and the two bottom-sheet routes fade rather than travel.
   const pushAnimation = reducedMotion ? 'fade' : 'slide_from_right';
   const sheetAnimation = reducedMotion ? 'fade' : 'slide_from_bottom';
+  // Let the photo lead the entrance and leave horizontal gallery swipes to
+  // the pager. The native edge-back gesture remains available.
+  const listingAnimation = {
+    animation: 'fade',
+    animationDuration: DURATION.base,
+    fullScreenGestureEnabled: false,
+  } as const;
+
+  // The white form rises into view from Welcome. Preserve the edge
+  // gesture for returning to the previous form or welcome screen.
+  const authAnimation = {
+    animation: reducedMotion ? 'fade' : 'fade_from_bottom',
+    animationDuration: reducedMotion ? DURATION.fast : DURATION.base,
+    fullScreenGestureEnabled: false,
+  } as const;
 
   // Sign-in and sign-up, for Welcome and for a guest who decides to join.
   // Finishing either starts a session, which swaps the group on its own.
   const authScreens = (
     <>
-      <Stack.Screen name="SignIn" component={SignInScreen} />
-      <Stack.Screen name="CreateAccount" component={CreateAccountScreen} />
-      <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+      <Stack.Screen name="SignIn" component={SignInScreen} options={authAnimation} />
+      <Stack.Screen name="CreateAccount" component={CreateAccountScreen} options={authAnimation} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={authAnimation} />
+      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={authAnimation} />
     </>
   );
 
@@ -135,34 +188,27 @@ function RootNavigator() {
     </>
   );
 
-  // No stack animation at all: Search mounts with header geometry
-  // pixel-identical to Home (greeting expanded, full-width bar, no side
-  // buttons), so the switch itself is invisible. Search then runs the whole
-  // entrance on one timeline — greeting collapses up while the back/filter
-  // buttons grow in and the results fade up.
-  const searchScreen = (
-    <Stack.Screen
-      name="Search"
-      component={SearchScreen}
-      options={{ animation: 'none' }}
-    />
-  );
-
   return (
     <Stack.Navigator
       screenOptions={{ headerShown: false, animation: pushAnimation }}
     >
-      {isGuest ? (
+      {signup ? (
+        <Stack.Screen
+          name="VerifyEmail"
+          component={VerifyEmailScreen}
+          initialParams={{ email: signup.email }}
+        />
+      ) : isGuest ? (
         // Guest browsing (App Review Guideline 5.1.1(v)): the feed, search and
         // listing detail, which 0053 lets anon read. Everything account-based
         // either isn't registered here or asks the guest to sign in first
-        // (useAccountGate). The navigationKey matters because Main, Search and
+        // (useAccountGate). The navigationKey matters because Main, Saved and
         // ListingDetail are also signed-in routes: without it React Navigation
         // would keep those routes, mounted, across the sign-in swap.
         <Stack.Group navigationKey="guest">
           <Stack.Screen name="Main" component={MainScreen} />
-          {searchScreen}
-          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
+          <Stack.Screen name="Saved" component={SavedScreen} />
+          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={listingAnimation} />
           {authScreens}
           {legalScreens}
         </Stack.Group>
@@ -183,8 +229,9 @@ function RootNavigator() {
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
           <Stack.Screen name="ManageListings" component={ManageListingsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
-          {searchScreen}
-          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} />
+          <Stack.Screen name="SavedSearchAlerts" component={SavedSearchAlertsScreen} />
+          <Stack.Screen name="Saved" component={SavedScreen} />
+          <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={listingAnimation} />
           <Stack.Screen name="SellerProfile" component={SellerProfileScreen} />
           {/* 250ms (vs the platform default) keeps the compose slide snappy —
               CreateListing's is timed to play right after the circle-expand
@@ -200,7 +247,8 @@ function RootNavigator() {
             options={{ animation: sheetAnimation, animationDuration: 250 }}
           />
           <Stack.Screen name="Messages" component={MessagesScreen} />
-          <Stack.Screen name="Chat" component={ChatScreen} />
+          {/* Right swipes on chat rows belong to Reply. Keep the native edge gesture. */}
+          <Stack.Screen name="Chat" component={ChatScreen} options={{ fullScreenGestureEnabled: false }} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
           {/* Also registered in the signed-out group: Settings' "Change
@@ -216,22 +264,42 @@ function RootNavigator() {
   );
 }
 
+/**
+ * Push notifications' two root responsibilities, mounted once inside every
+ * provider they need: keeping this device's registration in step with the
+ * session (never prompting), and routing a tapped notification once auth, the
+ * profile and the signed-in navigator are all ready. Renders nothing.
+ */
+function PushNotificationsBridge() {
+  usePushRegistration();
+  usePushTapRouting();
+  return null;
+}
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
     DMSans_700Bold,
     DMSans_800ExtraBold,
   });
+  const [fontWaitOver, setFontWaitOver] = useState(false);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    const timer = setTimeout(() => setFontWaitOver(true), FONT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const ready = fontsLoaded || !!fontError || fontWaitOver;
+
+  useEffect(() => {
+    if (ready) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded]);
+  }, [ready]);
 
-  if (!fontsLoaded) {
+  if (!ready) {
     return null;
   }
 
@@ -242,17 +310,22 @@ export default function App() {
     // catch. SafeAreaProvider is the one thing the fallback needs, so the
     // boundary's own SafeAreaView uses the platform inset directly.
     <ErrorBoundary>
-      <AuthProvider>
-        <QueryProvider>
-          <SafeAreaProvider>
-            <NotificationBannerProvider>
-              <NavigationContainer ref={navigationRef}>
-                <RootNavigator />
-              </NavigationContainer>
-            </NotificationBannerProvider>
-          </SafeAreaProvider>
-        </QueryProvider>
-      </AuthProvider>
+      <ListingNavigationProvider>
+        <SafeAreaProvider>
+          <ReleaseControlsGate>
+            <AuthProvider>
+              <QueryProvider>
+                <NotificationBannerProvider>
+                  <PushNotificationsBridge />
+                  <NavigationContainer ref={navigationRef}>
+                    <RootNavigator />
+                  </NavigationContainer>
+                </NotificationBannerProvider>
+              </QueryProvider>
+            </AuthProvider>
+          </ReleaseControlsGate>
+        </SafeAreaProvider>
+      </ListingNavigationProvider>
     </ErrorBoundary>
   );
 }

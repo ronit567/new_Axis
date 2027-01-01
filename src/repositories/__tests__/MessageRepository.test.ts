@@ -102,6 +102,8 @@ function makeListingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     thumb_urls: [],
     status: 'active',
     views: 22,
+    removed_at: null,
+    edited_at: null,
     created_at: '2026-06-29T12:00:00.000Z',
     ...overrides,
   };
@@ -249,8 +251,8 @@ describe('MessageRepository.getConversations', () => {
           }),
           // Pre-0023 row (or one whose thumbs an approved photo edit cleared).
           makeListingRow({ id: 'lst2', thumb_urls: [], image_urls: ['https://cdn/full2.jpg'] }),
-          // No photos at all — the row falls back to the placeholder colour.
-          makeListingRow({ id: 'lst3', thumb_urls: [], image_urls: [] }),
+          // A sold listing with no photos.
+          makeListingRow({ id: 'lst3', status: 'sold', thumb_urls: [], image_urls: [] }),
         ],
         error: null,
       }),
@@ -262,9 +264,7 @@ describe('MessageRepository.getConversations', () => {
     expect(byListing.get('lst1')?.listingThumbUrl).toBe('https://cdn/thumb1.jpg');
     expect(byListing.get('lst2')?.listingThumbUrl).toBe('https://cdn/full2.jpg');
     expect(byListing.get('lst3')?.listingThumbUrl).toBeNull();
-    // Every thread with a listing gets a stable placeholder colour, even the
-    // photoless one, so the rows are visually distinguishable.
-    expect(byListing.get('lst3')?.listingImageColor).toEqual(expect.stringMatching(/^#[0-9A-F]{6}$/i));
+    expect(byListing.get('lst3')?.listingSold).toBe(true);
   });
 
   it('preserves the view row order in the returned conversations', async () => {
@@ -343,9 +343,7 @@ describe('MessageRepository.getConversations', () => {
     expect(missing?.listingTitle).toBeNull();
     expect(missing?.listingPrice).toBeNull();
     expect(missing?.listingThumbUrl).toBeNull();
-    // The colour is seeded from the id on the message, so an unreadable
-    // listing still gets one — MessagesScreen has something to render.
-    expect(missing?.listingImageColor).toEqual(expect.stringMatching(/^#[0-9A-F]{6}$/i));
+    expect(missing?.listingSold).toBe(false);
   });
 
   it('returns [] without a second round of profile/listing fetches when the view has no rows', async () => {
@@ -377,9 +375,7 @@ describe('MessageRepository.getConversations', () => {
     expect(result[0].listingTitle).toBeNull();
     expect(result[0].listingPrice).toBeNull();
     expect(result[0].listingThumbUrl).toBeNull();
-    // No listing at all, so no listing colour: the row falls back to the
-    // partner's avatar.
-    expect(result[0].listingImageColor).toBeNull();
+    expect(result[0].listingSold).toBe(false);
   });
 });
 
@@ -417,7 +413,7 @@ describe('MessageRepository.getMessages', () => {
     const messagesBuilder = makeQueryBuilder<MessageRow[]>({ data: [newer, older], error: null });
     mockTables({ messages: messagesBuilder });
 
-    const result = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
+    const { messages: result } = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
 
     expect(messagesBuilder.or).toHaveBeenCalledWith(
       `and(sender_id.eq.${USER_ID},receiver_id.eq.${PARTNER_ID}),` +
@@ -568,7 +564,7 @@ describe('MessageRepository.getMessages hide filtering', () => {
     });
     mockTables({ messages, conversation_hides: hides });
 
-    const result = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
+    const { messages: result } = await MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID);
 
     // The optional feature degrades: no hide filter, and the messages load.
     expect(messages.gt).not.toHaveBeenCalled();
@@ -589,7 +585,7 @@ describe('MessageRepository.getMessages hide filtering', () => {
 
     await expect(
       MessageRepository.getMessages(PARTNER_ID, USER_ID, LISTING_ID),
-    ).resolves.toHaveLength(1);
+    ).resolves.toMatchObject({ hiddenAt: null, messages: [expect.anything()] });
     expect(messages.gt).not.toHaveBeenCalled();
   });
 
@@ -728,7 +724,8 @@ describe('MessageRepository.markConversationRead', () => {
     const messagesBuilder = makeQueryBuilder<null>({ data: null, error: null });
     mockTables({ messages: messagesBuilder });
 
-    await MessageRepository.markConversationRead('p1', 'me', 'lst1');
+    await MessageRepository.markConversationRead('p1', 'me', 'lst1', ['m1']);
+    expect(messagesBuilder.in).toHaveBeenCalledWith('id', ['m1']);
 
     expect(messagesBuilder.update).toHaveBeenCalledWith({
       read_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
@@ -745,7 +742,7 @@ describe('MessageRepository.markConversationRead', () => {
     const messagesBuilder = makeQueryBuilder<null>({ data: null, error: null });
     mockTables({ messages: messagesBuilder });
 
-    await MessageRepository.markConversationRead('p1', 'me', null);
+    await MessageRepository.markConversationRead('p1', 'me', null, ['m1']);
 
     expect(messagesBuilder.is).toHaveBeenCalledWith('listing_id', null);
     expect(messagesBuilder.eq).not.toHaveBeenCalledWith('listing_id', expect.anything());

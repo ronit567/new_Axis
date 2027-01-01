@@ -114,3 +114,12 @@ describe('scrubEvent', () => {
     expect(scrubEvent(event)).toEqual(event);
   });
 });
+
+it('keeps release metadata without request details for operation failures', () => {
+  const build = { release: 'axis@1.1.0', dist: '12', environment: 'production', platform: 'javascript', timestamp: 123 };
+  const sent = scrubEvent({ ...build, type: undefined, message: 'Request failed',
+    tags: { operation: 'sendMessage', code: 'P0001', other: 'private' }, extra: { text: 'private' } });
+  expect(sent).toMatchObject(build);
+  expect(sent.tags).toEqual({ operation: 'sendMessage', code: 'P0001' });
+  expect(sent.extra).toBeUndefined();
+});

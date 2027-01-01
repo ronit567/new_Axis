@@ -11,10 +11,14 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-
 
 type AuthCallback = (event: string, session: unknown) => void;
 let mockAuthCallback: AuthCallback | null = null;
+const mockReset = jest.fn().mockResolvedValue({ error: null });
+const mockOtp = jest.fn().mockResolvedValue({ error: null });
 
 jest.mock('../../lib/supabase', () => ({
   supabase: {
     auth: {
+      resetPasswordForEmail: (...args: unknown[]) => mockReset(...args),
+      verifyOtp: (...args: unknown[]) => mockOtp(...args),
       getSession: () => Promise.resolve({ data: { session: null }, error: null }),
       onAuthStateChange: (cb: AuthCallback) => {
         mockAuthCallback = cb;
@@ -27,7 +31,9 @@ jest.mock('../../lib/supabase', () => ({
 import { AuthProvider, useAuth } from '../AuthContext';
 import { queryClient } from '../../providers/QueryProvider';
 
+let auth: ReturnType<typeof useAuth>;
 function Probe() {
+  auth = useAuth();
   const { isGuest, isSignedIn, canBrowse, loading, browseAsGuest } = useAuth();
   return (
     <>
@@ -96,13 +102,37 @@ describe('guest mode', () => {
     expect(state()).toMatchObject({ isGuest: false, isSignedIn: false, canBrowse: false });
   });
 
-  it('never clears the cache for a session event that did not come from a guest', async () => {
+  it('keeps the same client on token refresh', async () => {
     await renderProvider();
 
     act(() => mockAuthCallback?.('SIGNED_IN', session));
+    const signedIn = queryClient;
     act(() => mockAuthCallback?.('TOKEN_REFRESHED', session));
-
-    expect(clearSpy).not.toHaveBeenCalled();
+    expect(queryClient).toBe(signedIn);
     expect(state()).toMatchObject({ isGuest: false, isSignedIn: true });
   });
+});
+
+it('isolates direct account changes, late writes and session loss', async () => {
+  await renderProvider();
+  act(() => mockAuthCallback?.('SIGNED_IN', session));
+  const first = queryClient;
+  first.setQueryData(['private'], 'first');
+  act(() => mockAuthCallback?.('SIGNED_IN', { user: { id: 'u2' } }));
+  expect(queryClient.getQueryData(['private'])).toBeUndefined();
+  first.setQueryData(['private'], 'late');
+  first.getQueryCache().clear();
+  expect(queryClient.getQueryData(['private'])).toBeUndefined();
+  queryClient.setQueryData(['private'], 'second');
+  act(() => mockAuthCallback?.('SIGNED_OUT', null));
+  expect(queryClient.getQueryData(['private'])).toBeUndefined();
+});
+
+it('uses the signed-in email for both recovery requests and code entry', async () => {
+  await renderProvider();
+  act(() => mockAuthCallback?.('SIGNED_IN', { user: { id: 'u1', email: 'me@uwo.ca' } }));
+  await auth.requestPasswordReset('other@uwo.ca');
+  await auth.verifyPasswordResetOtp('other@uwo.ca', '123456');
+  expect(mockReset).toHaveBeenCalledWith('me@uwo.ca');
+  expect(mockOtp).toHaveBeenCalledWith({ email: 'me@uwo.ca', token: '123456', type: 'recovery' });
 });

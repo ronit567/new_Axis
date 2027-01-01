@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { useCallback, useMemo } from 'react';
 import {
   View,
@@ -7,7 +8,9 @@ import {
 import Screen from '../components/layout/Screen';
 import ScreenHeader from '../components/layout/ScreenHeader';
 import { NavigationProp } from '@react-navigation/native';
-import { FLOATING_TAB_BAR_CLEARANCE } from '../components/BottomTabBar';
+import SignInRequired from '../components/SignInRequired';
+import { useAuth } from '../context/AuthContext';
+import { listingGridStyles } from '../components/listingGridStyles';
 import ListingCard from '../components/ListingCard';
 import ListingCardSkeleton from '../components/ListingCardSkeleton';
 import ErrorState from '../components/ErrorState';
@@ -22,19 +25,28 @@ import { useScrollHairline } from '../hooks/useScrollHairline';
 
 type Props = {
   navigation: NavigationProp<RootStackParamList>;
-  /**
-   * Switches the parent tab container to Home. Required because MainScreen
-   * owns the active tab in local state, not navigation state — so this screen
-   * can't reach Home with a `navigate` call: it is already rendered *inside*
-   * the `Main` route, and navigating there is a no-op. Optional so the screen
-   * still works if it's ever pushed as a standalone stack route, where
-   * falling back to `navigate('Main')` is the correct behaviour.
-   */
-  onBrowseListings?: () => void;
 };
 
-export default function SavedScreen({ navigation, onBrowseListings }: Props) {
-  const { data, isLoading, isError, refetch } = useSavedListings();
+export default function SavedScreen({ navigation }: Props) {
+  const { isGuest } = useAuth();
+  if (isGuest) {
+    return (
+      <SignInRequired
+        title="Saved"
+        icon="heart-outline"
+        heading="Keep the things you like"
+        body="Sign in to save listings and come back to them here."
+        onSignIn={() => navigation.navigate('SignIn')}
+        onCreateAccount={() => navigation.navigate('CreateAccount')}
+        onBack={() => navigation.goBack()}
+      />
+    );
+  }
+  return <SavedListings navigation={navigation} />;
+}
+
+function SavedListings({ navigation }: Props) {
+  const { data, isLoading, isError, error: loadError, refetch } = useSavedListings();
   // `mutate` is stable across renders; the object useMutation returns is not.
   const { mutate: toggleSaved } = useToggleSaved();
   const savedItems = useMemo(() => data ?? [], [data]);
@@ -69,11 +81,11 @@ export default function SavedScreen({ navigation, onBrowseListings }: Props) {
 
   return (
     // fullWidth: a grid should gain columns on a wide window, not margins.
-    <Screen fullWidth>
+    <Screen fullWidth background="surface" edges={['top', 'bottom']}>
       {/* Fixed header block with a scroll hairline pinned to its bottom
           edge. */}
       <View style={styles.headerBlock}>
-        <ScreenHeader variant="large" title="Saved" />
+        <ScreenHeader variant="large" title="Saved" onBack={() => navigation.goBack()} />
 
         <ScrollHairline opacity={hairlineOpacity} />
       </View>
@@ -90,9 +102,9 @@ export default function SavedScreen({ navigation, onBrowseListings }: Props) {
             </View>
           ))}
         </View>
-      ) : isError ? (
+      ) : isError && data === undefined ? (
         <ErrorState
-          message="Something went wrong. Please try again."
+          message={errorMessage(loadError, "Something went wrong. Please try again.")}
           onRetry={() => refetch()}
         />
       ) : (
@@ -117,9 +129,7 @@ export default function SavedScreen({ navigation, onBrowseListings }: Props) {
               icon="heart-outline"
               title="No saved items yet. Tap the heart on any listing to save it here."
               ctaLabel="Browse listings"
-              onCta={() =>
-                onBrowseListings ? onBrowseListings() : navigation.navigate('Main')
-              }
+              onCta={() => navigation.goBack()}
             />
           }
         />
@@ -134,13 +144,11 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   listContent: {
+    paddingTop: 12,
     paddingHorizontal: 20,
-    paddingBottom: FLOATING_TAB_BAR_CLEARANCE,
+    paddingBottom: 24,
   },
-  row: {
-    gap: 12,
-    marginBottom: 12,
-  },
+  row: listingGridStyles.row,
   card: {
     flex: 1,
   },

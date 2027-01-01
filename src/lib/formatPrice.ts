@@ -3,6 +3,16 @@
 // a negotiation over it. Every price surface goes through here so the two flags
 // can never again be captured, stored, and then silently dropped on the way out.
 
+export function parsePrice(input: string): number | null {
+  const text = input.trim().replace(/^\$\s*/, '');
+  // A comma followed by three digits groups thousands. A single comma
+  // followed by one or two digits separates cents.
+  const grouped = /^[1-9]\d{0,2},\d{3}(?:\.\d{1,2})?$/.test(text);
+  if (!grouped && !/^\d+(?:[.,]\d{1,2})?$/.test(text)) return null;
+  const value = Number(text.replace(',', grouped ? '' : '.'));
+  return value <= 100000 ? value : null;
+}
+
 export type Priceable = {
   price: number;
   isFree?: boolean;
@@ -23,9 +33,7 @@ export function formatAmount(price: number): string {
 }
 
 export function formatPrice(listing: Priceable): string {
-  if (listing.isFree) return 'Free';
-  if (listing.isTrade) return 'Trade';
-  return formatAmount(listing.price);
+  return priceBadge(listing) ?? formatAmount(listing.price);
 }
 
 // The Free/Trade label when there is one, for callers that want to render it

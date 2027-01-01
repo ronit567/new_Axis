@@ -14,6 +14,8 @@ function makeQueryBuilder<T>(result: QueryResult<T>) {
     limit: jest.fn(() => builder),
     eq: jest.fn(() => builder),
     in: jest.fn(() => builder),
+    is: jest.fn(() => builder),
+    lte: jest.fn(() => builder),
     update: jest.fn(() => builder),
     then: (resolve: (value: QueryResult<T>) => unknown) => resolve(result),
   };
@@ -42,6 +44,7 @@ function makeNotificationRow(overrides: Partial<NotificationRow> = {}): Notifica
     user_id: 'me',
     type: 'message',
     actor_id: 'p1',
+    changes: null,
     listing_id: 'lst1',
     read: false,
     read_at: null,
@@ -84,6 +87,8 @@ function makeListingRow(overrides: Partial<ListingRow> = {}): ListingRow {
     thumb_urls: [],
     status: 'active',
     views: 22,
+    removed_at: null,
+    edited_at: null,
     created_at: '2026-06-29T12:00:00.000Z',
     ...overrides,
   };
@@ -124,7 +129,7 @@ describe('NotificationRepository.list', () => {
   it('batch-joins actor profiles and listings and composes the message copy', async () => {
     const row = makeNotificationRow({
       id: 'n1',
-      type: 'listing_saved',
+      type: 'listing_edited',
       actor_id: 'p1',
       listing_id: 'lst1',
     });
@@ -146,7 +151,7 @@ describe('NotificationRepository.list', () => {
     expect(mockFrom).toHaveBeenCalledWith('listings');
     expect(result[0].actor?.name).toBe('Priya S.');
     expect(result[0].listingTitle).toBe('Organic Chem 2 textbook');
-    expect(result[0].message).toBe('Priya S. saved your listing "Organic Chem 2 textbook"');
+    expect(result[0].message).toBe('Priya S. updated "Organic Chem 2 textbook"');
   });
 
   it("drops a notification whose actor profile is missing", async () => {
@@ -384,4 +389,14 @@ describe('NotificationRepository.subscribe', () => {
 
     expect(mockRemoveChannel).toHaveBeenCalledWith(channelObj);
   });
+});
+
+it.each(['listing', null])('reads message alerts only for the visible thread %s', async listing => {
+  const builder = makeQueryBuilder({ data: null, error: null });
+  mockFrom.mockReturnValue(builder);
+  await NotificationRepository.markThreadRead('me', 'partner', listing, 'time');
+  expect(builder.eq).toHaveBeenCalledWith('actor_id', 'partner');
+  expect(builder.eq).toHaveBeenCalledWith('type', 'message');
+  expect(builder.lte).toHaveBeenCalledWith('created_at', 'time');
+  expect(listing ? builder.eq : builder.is).toHaveBeenCalledWith('listing_id', listing);
 });

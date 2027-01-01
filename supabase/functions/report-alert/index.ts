@@ -1,34 +1,46 @@
 // Axis — report-alert.
 //
 // Called by the reports_notify_new trigger (migration 0043) on every INSERT
-// into public.reports. Reads the joined row out of reports_queue and sends two
+// into public.reports. Copies the reported photos to the private evidence bucket
+// (evidence.ts), then reads the joined row out of reports_queue and sends two
 // emails:
 //
 //   1. an alert to whoever owns the moderation queue, so a report doesn't wait
 //      for someone to open Studio;
 //   2. a confirmation to the reporter, so they know it arrived. Its Reply-To is
-//      the moderation mailbox, so "I have more to add" reaches a person.
+//      the published contact address, so "I have more to add" reaches a person
+//      without showing the reporter who the moderators are.
 //
-// The two sends are independent: a failed confirmation never costs the
-// moderator their alert, and the reverse. Neither is retried.
+// The photo copy and the two sends are independent: none of them failing costs
+// the others. File work resumes on later calls.
 //
-// Auth is a shared secret, not a JWT: the caller is Postgres, and the anon key
-// is in every copy of the app, so verify_jwt would gate this on a value an
-// attacker already has. Deploy with --no-verify-jwt.
+// Postgres authenticates with a shared secret. Deploy with --no-verify-jwt.
 //
 // Secrets (supabase secrets set):
 //   REPORT_ALERT_SECRET       same random string as the report_alert_secret vault entry
 //   RESEND_API_KEY            https://resend.com — free tier covers this volume
-//   REPORT_ALERT_TO           moderator mailbox        (default axis.app@outlook.com)
+//   REPORT_ALERT_TO           who gets the alert; several addresses can be
+//                             separated by commas      (default axis.app@outlook.com)
+//   REPORT_REPLY_TO           where a reporter's reply goes
+//                             (default axis.app@outlook.com)
 //   REPORT_ALERT_FROM         verified Resend sender   (default alerts@dataaxis.org)
 //   REPORT_CONFIRMATION_FROM  verified Resend sender   (default reports@dataaxis.org)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { buildAlertEmail, buildConfirmationEmail, type Email, type QueueRow } from './email.ts';
+import {
+  buildAlertEmail,
+  buildConfirmationEmail,
+  parseRecipients,
+  type Email,
+  type QueueRow,
+} from './email.ts';
+import { copyEvidence, maintainEvidence, type EvidenceClient } from './evidence.ts';
 
 const ALERT_SECRET = Deno.env.get('REPORT_ALERT_SECRET');
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
-const ALERT_TO = Deno.env.get('REPORT_ALERT_TO') ?? 'axis.app@outlook.com';
+const CONTACT = 'axis.app@outlook.com';
+const ALERT_TO = parseRecipients(Deno.env.get('REPORT_ALERT_TO'), CONTACT);
+const REPLY_TO = Deno.env.get('REPORT_REPLY_TO') || CONTACT;
 const ALERT_FROM = Deno.env.get('REPORT_ALERT_FROM') ?? 'Axis alerts <alerts@dataaxis.org>';
 const CONFIRMATION_FROM =
   Deno.env.get('REPORT_CONFIRMATION_FROM') ?? 'Axis <reports@dataaxis.org>';
@@ -46,7 +58,7 @@ function secretMatches(given: string | null, expected: string): boolean {
 async function send(
   label: string,
   reportId: string,
-  message: Email & { from: string; to: string; replyTo?: string },
+  message: Email & { from: string; to: string[]; replyTo?: string },
 ): Promise<boolean> {
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -57,7 +69,7 @@ async function send(
       },
       body: JSON.stringify({
         from: message.from,
-        to: [message.to],
+        to: message.to,
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
@@ -79,8 +91,8 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('method not allowed', { status: 405 });
   }
-  if (!ALERT_SECRET || !RESEND_API_KEY) {
-    console.error('report-alert: REPORT_ALERT_SECRET or RESEND_API_KEY is not set');
+  if (!ALERT_SECRET) {
+    console.error('report-alert: REPORT_ALERT_SECRET is not set');
     return new Response('not configured', { status: 500 });
   }
   if (!secretMatches(req.headers.get('x-axis-alert-secret'), ALERT_SECRET)) {
@@ -88,17 +100,36 @@ Deno.serve(async (req) => {
   }
 
   let reportId: string | undefined;
+  let maintenance = false;
   try {
-    reportId = (await req.json())?.report_id;
+    const body = await req.json();
+    reportId = body?.report_id;
+    maintenance = body?.maintenance === true;
   } catch {
     return new Response('bad request', { status: 400 });
   }
-  if (!reportId) return new Response('missing report_id', { status: 400 });
+  if (!reportId && !maintenance) return new Response('missing report_id', { status: 400 });
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
+
+  const files = supabase as unknown as EvidenceClient;
+  if (maintenance || !reportId) {
+    // Counts only. A failure answers 502, so it stands out in net._http_response.
+    const work = await maintainEvidence(files);
+    const failed = Object.values(work).some((w) => w.failed > 0);
+    return Response.json(work, { status: failed ? 502 : 200 });
+  }
+  if (!RESEND_API_KEY) {
+    await copyEvidence(files, reportId);
+    await maintainEvidence(files);
+    return new Response('mail not configured', { status: 500 });
+  }
+
+  // Start copying before the mail request so neither waits on the other.
+  const photos = copyEvidence(files, reportId);
 
   // 0043 grants service_role SELECT on this view specifically; it still holds
   // no SELECT on reports, listings or profiles.
@@ -110,6 +141,8 @@ Deno.serve(async (req) => {
 
   if (error || !data) {
     console.error(`report-alert: could not read report ${reportId}:`, error?.message);
+    await photos;
+    await maintainEvidence(files);
     return new Response('report not found', { status: 404 });
   }
 
@@ -131,13 +164,16 @@ Deno.serve(async (req) => {
     ? await send('confirmation', reportId, {
         ...confirmation,
         from: CONFIRMATION_FROM,
-        to: row.reporter_email!,
-        replyTo: ALERT_TO,
+        to: [row.reporter_email!],
+        replyTo: REPLY_TO,
       })
     : true;
   if (!confirmation) {
     console.log(`report-alert: no reporter email on report ${reportId}; confirmation skipped`);
   }
+
+  const copied = await photos;
+  await maintainEvidence(files);
 
   if (!alerted || !confirmed) {
     const failed = [!alerted && 'alert', !confirmed && 'confirmation'].filter(Boolean).join(' and ');
@@ -145,7 +181,7 @@ Deno.serve(async (req) => {
   }
 
   console.log(
-    `report-alert: alerted on report ${reportId}${confirmation ? ' and confirmed to the reporter' : ''}`,
+    `report-alert: alerted on report ${reportId}${confirmation ? ' and confirmed to the reporter' : ''}; ${copied.done} photo(s) copied, ${copied.failed} to retry`,
   );
   return new Response('ok', { status: 200 });
 });

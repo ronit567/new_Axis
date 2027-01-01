@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react-native'
 import { scrubBreadcrumb, scrubEvent } from './sentryScrub'
 
 // The DSN is not a secret (it only authorises *writes* to the project), but it
@@ -14,11 +13,12 @@ const enabled = Boolean(dsn) && !__DEV__
 
 export function initCrashReporting(): void {
   if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
 
   Sentry.init({
     dsn,
 
-    // PRIVACY (Guideline 5.1.1): Axis sends crash diagnostics only, never
+    // PRIVACY (Guideline 5.1.1): Axis sends crash and sanitized failed-request diagnostics, never
     // anything identifying. sendDefaultPii would attach the user's IP address
     // and request headers; we never call Sentry.setUser(), so an event carries
     // a stack trace and device model and nothing that ties it to a student.
@@ -57,6 +57,13 @@ export function captureError(
   context?: Record<string, string | number | boolean>,
 ): void {
   if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
 
   Sentry.captureException(error, context ? { extra: context } : undefined)
+}
+
+export function captureOperationFailure(operation: string, code: string): void {
+  if (!enabled) return
+  const Sentry: typeof import('@sentry/react-native') = require('@sentry/react-native')
+  Sentry.captureEvent({ level: 'error', message: 'Request failed', tags: { operation, code } })
 }

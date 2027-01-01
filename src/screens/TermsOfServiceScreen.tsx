@@ -10,7 +10,7 @@ export default function TermsOfServiceScreen({ navigation }: Props) {
   return (
     <LegalDocument
       title="Terms of service"
-      lastUpdated="October 16, 2026"
+      lastUpdated="December 30, 2026"
       onBack={() => navigation.goBack()}
     >
       <Text style={styles.intro}>
@@ -22,10 +22,10 @@ export default function TermsOfServiceScreen({ navigation }: Props) {
       <Text style={styles.paragraph}>
         Anyone can browse listings on Axis without an account, but buying,
         selling and messaging are only for members of the Western University
-        community. To create an account you must be at least 13 years old, sign
+        community. To create an account you must be at least 16 years old, sign
         up with a valid @uwo.ca or @alumni.uwo.ca email address, and complete
         verification. If we learn that an account
-        belongs to someone under 13, we remove it. You are responsible for
+        belongs to someone under 16, we remove it. You are responsible for
         keeping your login credentials secure and for all activity on your
         account.
       </Text>
@@ -64,6 +64,15 @@ export default function TermsOfServiceScreen({ navigation }: Props) {
         buyers and sellers. Axis is a platform to connect students; we are not a
         party to any sale and do not process payments or guarantee any item.
         Always confirm details and meet safely before exchanging money.
+      </Text>
+
+      <Text style={styles.sectionTitle}>Content you submit</Text>
+      <Text style={styles.paragraph}>
+        You keep ownership of the content you submit. Only share content you have
+        permission to use. By submitting content, you give Axis a non-exclusive,
+        worldwide, royalty-free licence to store, copy, and display it as needed
+        to operate and protect the marketplace. This licence ends when the content
+        is deleted, except for copies retained as described in the Privacy Policy.
       </Text>
 
       <Text style={styles.sectionTitle}>Disclaimer of liability</Text>

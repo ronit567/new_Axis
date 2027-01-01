@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { supabase } from '../lib/supabase'
+import { DisplayError, errorMessage } from '../lib/errors'
 import { decodeBase64 } from '../lib/base64'
 
 const LISTING_IMAGES_BUCKET = 'listing-images'
@@ -44,7 +45,7 @@ export type LocalPhoto = {
 // where it can still be reported to the person uploading.
 function assertJpegBytes(bytes: Uint8Array): void {
   if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-    throw new Error('Image encoding produced unreadable data. Please try another photo.')
+    throw new DisplayError('Image encoding produced unreadable data. Please try another photo.')
   }
 }
 
@@ -89,7 +90,7 @@ async function prepareListingPhoto(
     // Defensive: the option is honoured on both platforms, but an empty result
     // here would otherwise surface as a zero-byte upload that only shows up as
     // a broken image much later.
-    throw new Error('Image encoding returned no data. Please try another photo.')
+    throw new DisplayError('Image encoding returned no data. Please try another photo.')
   }
 
   const bytes = decodeBase64(saved.base64)
@@ -115,11 +116,7 @@ export type UploadedListingImages = {
   paths: string[]
 }
 
-// Shared loop for both listing upload paths (create + edit additions): per
-// photo, resize to the detail and thumb variants and upload both, naming
-// objects via `pathFor` so the two paths keep their distinct (index-named vs
-// timestamped) conventions. Both variants are JPEG after manipulation, so
-// the picker mimeType no longer decides the uploaded content type.
+// New posts and edits both use unique batches so retries never overwrite live photos.
 async function uploadListingPhotoSet(
   photos: LocalPhoto[],
   pathFor: (index: number, suffix: '' | '_thumb') => string,
@@ -179,43 +176,34 @@ async function uploadListingPhotoSet(
     // of a raw storage error. thumbUrls counts fully-finished photos, so the
     // failing photo is the next one regardless of which variant died.
     await StorageRepository.deleteListingImages(paths)
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`Couldn't upload photo ${thumbUrls.length + 1} of ${photos.length}: ${reason}`)
+    const reason = errorMessage(error)
+    throw new DisplayError(`Couldn't upload photo ${thumbUrls.length + 1} of ${photos.length}: ${reason}`)
   }
 }
 
 export const StorageRepository = {
-  // Path convention (0014_storage_buckets.sql): {seller_id}/{listing_id}/{filename}.
-  // listingId is caller-generated (before the listings row exists) so the
-  // upload can happen first and the insert only ever references URLs that are
-  // already live — a failed insert never leaves a broken listing pointing at
-  // missing images.
-  async uploadListingImages(
-    sellerId: string,
-    listingId: string,
-    photos: LocalPhoto[],
-  ): Promise<UploadedListingImages> {
-    return uploadListingPhotoSet(photos, (i, suffix) => `${sellerId}/${listingId}/${i}${suffix}.jpg`)
-  },
-
   // Edit-flow uploads (0021): a listing already has live objects named by
   // index (0.jpg, 1.jpg, ...) at this same {seller_id}/{listing_id}/ prefix.
   // Reusing index-based names here would silently overwrite one of those
-  // live objects mid-edit — before the listings row (or edit request) that's
-  // supposed to point at the new photo has actually been written. Timestamped
-  // filenames guarantee an addition never collides with an existing object,
-  // whether the edit lands immediately (direct update) or sits in review (an
-  // edit request whose proposed_image_urls references it).
+  // live objects mid-edit — before the listings row that's supposed to point at
+  // the new photo has actually been written. Timestamped filenames guarantee an
+  // addition never collides with an existing object.
   async uploadListingImageAdditions(
     sellerId: string,
     listingId: string,
     photos: LocalPhoto[],
+    beforeUpload?: (paths: string[]) => Promise<void>,
   ): Promise<UploadedListingImages> {
     const batch = Date.now()
-    return uploadListingPhotoSet(
-      photos,
-      (i, suffix) => `${sellerId}/${listingId}/${batch}-${i}${suffix}.jpg`,
-    )
+    const pathFor = (i: number, suffix: '' | '_thumb') => `${sellerId}/${listingId}/${batch}-${i}${suffix}.jpg`
+    if (beforeUpload) await beforeUpload(photos.flatMap((_, i) => [pathFor(i, ''), pathFor(i, '_thumb')]))
+    return uploadListingPhotoSet(photos, pathFor)
+  },
+
+  // Discard must keep its manifest if the storage request fails.
+  async removeDraftImages(paths: string[]): Promise<void> {
+    const { error } = await supabase.storage.from(LISTING_IMAGES_BUCKET).remove(paths)
+    if (error) throw error
   },
 
   async deleteListingImages(paths: string[]): Promise<void> {
@@ -232,8 +220,7 @@ export const StorageRepository = {
   // Path convention (0014_storage_buckets.sql): {user_id}/{filename}. The
   // filename is timestamped rather than fixed ("avatar.jpg") on purpose: the
   // stored value changes on every replacement, so expo-image's cache can never
-  // serve a stale photo for the old one. Older files under the prefix are
-  // removed best-effort after the new upload succeeds.
+  // serve a stale photo for the old one.
   //
   // Returns the object PATH, not a URL (0039). The avatars bucket is private, so
   // there is no durable URL to persist — a signed URL expires. profiles.avatar_url
@@ -253,52 +240,16 @@ export const StorageRepository = {
       .from(AVATARS_BUCKET)
       .upload(path, prepared.bytes, { contentType })
     if (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`Couldn't upload your photo: ${reason}`)
+      const reason = errorMessage(error)
+      throw new DisplayError(`Couldn't upload your photo: ${reason}`)
     }
-
-    // Sweep older avatars so the bucket holds one file per user. Best-effort,
-    // same reasoning as deleteListingImages: an orphaned old avatar is a
-    // lesser problem than failing the whole change after the upload worked.
-    const newName = path.split('/').pop()
-    await supabase.storage
-      .from(AVATARS_BUCKET)
-      .list(userId)
-      .then(({ data }) => {
-        const stale = (data ?? [])
-          .filter(file => file.name !== newName)
-          .map(file => `${userId}/${file.name}`)
-        return stale.length > 0
-          ? supabase.storage.from(AVATARS_BUCKET).remove(stale)
-          : undefined
-      })
-      .catch(() => undefined)
 
     return path
   },
 
-  // Delete every avatar object the user has. Used when they remove their
-  // photo, so unlike the sweep above it is NOT best-effort: it throws on
-  // failure, and the caller only clears profiles.avatar_url once this has
-  // succeeded.
-  //
-  // The strictness is about privacy rather than tidiness. 0039 lets any
-  // signed-in user read the avatars bucket, list() included, so a file left
-  // behind stays discoverable even after the profile stops pointing at it —
-  // and a user who taps "Remove photo" is asking for the photo to be gone,
-  // not merely hidden. Deleting first means a reported success is true.
-  async removeAvatar(userId: string): Promise<void> {
-    const { data, error: listError } = await supabase.storage.from(AVATARS_BUCKET).list(userId)
-    if (listError) {
-      throw new Error(`Couldn't remove your photo: ${listError.message}`)
-    }
-
-    const paths = (data ?? []).map(file => `${userId}/${file.name}`)
-    if (paths.length === 0) return
-
-    const { error } = await supabase.storage.from(AVATARS_BUCKET).remove(paths)
-    if (error) {
-      throw new Error(`Couldn't remove your photo: ${error.message}`)
-    }
+  async removeAvatar(userId: string, path: string): Promise<void> {
+    if (!path.startsWith(userId + '/') || !/^[\w.-]+\.jpg$/.test(path.slice(userId.length + 1))) return
+    const { error } = await supabase.storage.from(AVATARS_BUCKET).remove([path])
+    if (error) throw error
   },
 }

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { errorMessage } from '../lib/errors';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import Screen from '../components/layout/Screen';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS, SIZES, FONTS } from '../constants/theme';
+import { COLORS } from '../constants/theme';
+import { authStyles as styles } from '../components/layout/authStyles';
 import InputField from '../components/InputField';
 import PrimaryButton from '../components/PrimaryButton';
 import { RootStackParamList } from '../types';
@@ -21,8 +22,10 @@ import HeaderIconButton from '../components/layout/HeaderIconButton';
 type Props = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
 
 export default function ForgotPasswordScreen({ navigation }: Props) {
-  const { requestPasswordReset } = useAuth();
-  const [email, setEmail] = useState('');
+  const { requestPasswordReset, user, signupReturn, clearSignupReturn } = useAuth();
+  const [enteredEmail, setEmail] = useState(signupReturn?.screen === 'ForgotPassword' ? signupReturn.email : '');
+  useEffect(() => { if (signupReturn) clearSignupReturn(); }, [signupReturn, clearSignupReturn]);
+  const email = user ? user.email ?? '' : enteredEmail;
   const [submitting, setSubmitting] = useState(false);
 
   const trimmed = email.trim();
@@ -40,7 +43,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     } catch (e) {
       Alert.alert(
         "Couldn't send the code",
-        e instanceof Error ? e.message : 'Please try again.',
+        errorMessage(e, 'Please try again.'),
       );
     } finally {
       setSubmitting(false);
@@ -59,6 +62,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <HeaderIconButton
+            plain
             icon="chevron-back"
             onPress={() => navigation.goBack()}
             accessibilityLabel="Go back"
@@ -67,33 +71,36 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
             style={styles.backBtn}
           />
 
-          <Text style={styles.title}>Reset your password</Text>
+          <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.45}>Reset your password</Text>
           <Text style={styles.subtitle}>
-            Enter your Western email and we'll send you a 6-digit code to set a new
-            password.
+            {user
+              ? "We'll send a 6-digit code to your Western email to change your password."
+              : "Enter your Western email and we'll send you a 6-digit code to set a new password."}
           </Text>
 
           <View style={styles.form}>
-            <InputField
-              label="Western email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="yourname@uwo.ca"
-              keyboardType="email-address"
-              hint={
-                email.length > 4 && !isWesternEmail(email)
-                  ? 'Use your @uwo.ca or @alumni.uwo.ca email.'
-                  : undefined
-              }
-              hintType={email.length > 4 && !isWesternEmail(email) ? 'error' : 'info'}
-            />
+            {user ? <Text>{email}</Text> : (
+              <InputField
+                label="Western email"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="userid@uwo.ca"
+                keyboardType="email-address"
+                hint={
+                  email.length > 4 && !isWesternEmail(email)
+                    ? 'Use your @uwo.ca or @alumni.uwo.ca email.'
+                    : undefined
+                }
+                hintType={email.length > 4 && !isWesternEmail(email) ? 'error' : 'info'}
+              />
+            )}
 
             <PrimaryButton
               title="Send code"
               onPress={handleSend}
               disabled={!canSubmit}
               loading={submitting}
-              style={styles.sendBtn}
+              style={styles.submit}
             />
           </View>
         </ScrollView>
@@ -101,32 +108,3 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 40,
-  },
-  // Size, shape and tint come from HeaderIconButton, the same control every
-  // other header uses; this only positions it.
-  backBtn: {
-    alignSelf: 'flex-start',
-    marginBottom: 32,
-  },
-  title: {
-    fontSize: SIZES.xxl,
-    fontFamily: FONTS.bold,
-    color: COLORS.text,
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: SIZES.md,
-    color: COLORS.textSecondary,
-    marginBottom: 32,
-    lineHeight: 22,
-  },
-  form: { flex: 1 },
-  sendBtn: { marginTop: 8 },
-});

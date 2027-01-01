@@ -28,7 +28,7 @@ export default function LegalDocument({ title, lastUpdated, onBack, children }: 
 
   return (
     <Screen background="surface">
-      <ScreenHeader title={title} onBack={onBack} bordered />
+      <ScreenHeader variant="large" title={title} onBack={onBack} />
 
       <ScrollView
         contentContainerStyle={[legalStyles.container, { paddingBottom: insets.bottom + 32 }]}
@@ -44,34 +44,40 @@ export default function LegalDocument({ title, lastUpdated, onBack, children }: 
 export const legalStyles = StyleSheet.create({
   container: {
     paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingTop: 12,
   },
   lastUpdated: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
+    fontFamily: FONTS.semibold,
     color: COLORS.textMuted,
     marginBottom: 20,
   },
   intro: {
     fontSize: SIZES.base,
-    lineHeight: 25,
-    color: COLORS.textSecondary,
+    lineHeight: 23,
+    color: COLORS.text,
     marginBottom: 12,
   },
   sectionTitle: {
     fontSize: SIZES.lg,
     fontFamily: FONTS.bold,
     color: COLORS.text,
-    marginTop: 28,
+    marginTop: 20,
     marginBottom: 10,
   },
   paragraph: {
+    marginBottom: 8,
     fontSize: SIZES.base,
-    lineHeight: 25,
-    color: COLORS.textSecondary,
+    lineHeight: 23,
+    color: COLORS.text,
+  },
+  strong: {
+    fontFamily: FONTS.semibold,
+    color: COLORS.text,
   },
   emailLink: {
     color: COLORS.primary,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold,
     textDecorationLine: 'underline',
   },
 });

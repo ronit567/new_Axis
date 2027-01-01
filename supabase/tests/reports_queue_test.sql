@@ -11,6 +11,10 @@
 
 begin;
 
+-- Start from an empty queue: reports outlive the accounts they name (0059).
+-- Rolled back at the end.
+delete from public.reports;
+
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password,
   email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
