@@ -3,10 +3,11 @@ import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { RootStackParamList } from '../types';
 import { CURVE, DURATION, STAGGER, timing } from '../constants/motion';
 import { COLORS, FONTS } from '../constants/theme';
-import AxisWordmark from '../components/AxisWordmark';
 import Screen from '../components/layout/Screen';
 import PressableScale from '../components/PressableScale';
 import PrimaryButton from '../components/PrimaryButton';
@@ -37,15 +38,56 @@ export default function WelcomeScreen({ navigation }: Props) {
     return () => entrance.stop();
   }, [actions, headline, reduced]);
 
+  const horizontalInsets = {
+    paddingLeft: insets.left + 22,
+    paddingRight: insets.right + 22,
+  };
+
   return (
     <Screen background="none" statusBar="light" edges={[]} fullWidth style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-        <View style={[
-          styles.column, styles.hero,
-          { paddingTop: insets.top + 8, paddingLeft: insets.left + 24, paddingRight: insets.right + 24 },
-        ]}>
-          <View style={styles.top}>
-            <AxisWordmark inverted />
+      <LinearGradient
+        colors={['#7846A3', COLORS.primary, '#32154D']}
+        locations={[0, 0.38, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.85, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <ScrollView
+        contentContainerStyle={[styles.page, { paddingTop: insets.top }]}
+        contentInsetAdjustmentBehavior="never"
+        alwaysBounceVertical={false}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.column, styles.hero, horizontalInsets]}>
+          <Animated.View style={[styles.intro, !reduced && {
+            opacity: headline.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
+            transform: [{ translateY: headline.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+          }]}>
+            <View accessible accessibilityRole="header" accessibilityLabel="Axis">
+              <Image
+                source={require('../../assets/axis-welcome-wordmark.svg')}
+                style={styles.wordmark}
+                contentFit="contain"
+                accessible={false}
+              />
+            </View>
+            <Text style={styles.subtitle}>
+              Buy, sell &amp; trade with verified Western students, right on campus.
+            </Text>
+          </Animated.View>
+        </View>
+
+        <View style={styles.panel}>
+          <Animated.View style={[
+            styles.column, styles.actions, horizontalInsets,
+            { paddingBottom: insets.bottom + 14 },
+            !reduced && { opacity: actions.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) },
+          ]}>
+            <View style={styles.trust}>
+              <Ionicons name="shield-checkmark-outline" size={16} color={styles.trustLabel.color} accessible={false} />
+              <Text style={styles.trustLabel}>Verified Western students only</Text>
+            </View>
+            <PrimaryButton title="Create account" onPress={() => navigation.navigate('CreateAccount')} />
             <PressableScale
               style={styles.signIn}
               onPress={() => { haptics.tap(); navigation.navigate('SignIn'); }}
@@ -53,38 +95,16 @@ export default function WelcomeScreen({ navigation }: Props) {
             >
               <Text style={styles.signInLabel}>Sign in</Text>
             </PressableScale>
-          </View>
-          <View style={styles.intro}>
-            <Animated.View style={!reduced && {
-              opacity: headline.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
-              transform: [{ translateY: headline.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
-            }}>
-              <Text style={styles.campusLabel}>Western University</Text>
-              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.35}>
-                {'Good finds.\n'}
-                <Text style={styles.titleAccent}>Right on campus.</Text>
-              </Text>
-              <Text style={styles.subtitle}>Buy, sell and trade with verified Western students.</Text>
-            </Animated.View>
-          </View>
+            <PressableScale
+              style={styles.browse}
+              onPress={() => { haptics.tap(); browseAsGuest(); }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.link}>Browse without an account</Text>
+            </PressableScale>
+            <Text style={styles.notice}>Not affiliated with Western University</Text>
+          </Animated.View>
         </View>
-        <Animated.View style={[
-          styles.column, styles.actions,
-          { paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 24, paddingRight: insets.right + 24 },
-          !reduced && { opacity: actions.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) },
-        ]}>
-          <PrimaryButton inverted title="Create account" onPress={() => navigation.navigate('CreateAccount')} />
-          <PressableScale
-            style={styles.browse}
-            onPress={() => { haptics.tap(); browseAsGuest(); }}
-            accessibilityRole="button"
-            accessibilityLabel="Browse without an account"
-          >
-            <Text style={styles.link}>Browse without an account</Text>
-            <Ionicons name="arrow-forward" size={17} color={COLORS.primaryTint} />
-          </PressableScale>
-          <Text style={styles.notice}>Not affiliated with Western University</Text>
-        </Animated.View>
       </ScrollView>
     </Screen>
   );
@@ -94,23 +114,24 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: COLORS.primary },
   page: { flexGrow: 1 },
   column: { width: '100%', maxWidth: 510, alignSelf: 'center' },
-  hero: { flexGrow: 1 },
-  top: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  signIn: { minHeight: 44, justifyContent: 'center', paddingLeft: 10 },
-  signInLabel: { fontSize: 15, fontFamily: FONTS.semibold, color: COLORS.white },
-  intro: { flexGrow: 1, justifyContent: 'center', paddingTop: 26, paddingBottom: 56 },
-  campusLabel: {
-    paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.primaryBorder,
-    fontSize: 13, fontFamily: FONTS.semibold, color: COLORS.primaryTint, letterSpacing: 0.35,
+  hero: { flexGrow: 1, minHeight: 250, justifyContent: 'center', paddingTop: 24, paddingBottom: 38 },
+  intro: { alignItems: 'center', gap: 24 },
+  wordmark: { width: 199, aspectRatio: 220 / 82 },
+  subtitle: { color: COLORS.primaryTint, fontSize: 16, lineHeight: 23, maxWidth: 285, textAlign: 'center' },
+  panel: {
+    borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: 'continuous',
+    backgroundColor: COLORS.white,
   },
-  title: {
-    maxWidth: 320, marginTop: 24, fontSize: 50, lineHeight: 51, letterSpacing: -2.6,
-    fontFamily: FONTS.extraBold, color: COLORS.white,
+  actions: { paddingTop: 22, alignItems: 'center' },
+  trust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 15 },
+  trustLabel: { color: COLORS.textSecondary, fontSize: 13, fontFamily: FONTS.semibold, flexShrink: 1, textAlign: 'center' },
+  signIn: {
+    width: '100%', minHeight: 48, marginTop: 9, borderRadius: 18, borderCurve: 'continuous',
+    borderWidth: 1, borderColor: COLORS.primaryBorder, justifyContent: 'center',
+    alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11,
   },
-  titleAccent: { color: COLORS.primaryBorder },
-  subtitle: { maxWidth: 285, marginTop: 16, fontSize: 16, lineHeight: 23, color: COLORS.primaryTint },
-  actions: { gap: 4, paddingTop: 21, alignItems: 'center' },
-  browse: { minHeight: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  link: { fontSize: 15, fontFamily: FONTS.semibold, color: COLORS.primaryTint, flexShrink: 1, textAlign: 'center' },
-  notice: { color: COLORS.primaryBorder, fontSize: 12, textAlign: 'center' },
+  signInLabel: { fontSize: 15, fontFamily: FONTS.semibold, color: COLORS.primary, textAlign: 'center' },
+  browse: { minHeight: 52, paddingHorizontal: 8, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  link: { fontSize: 14, fontFamily: FONTS.semibold, color: COLORS.primary, textAlign: 'center' },
+  notice: { color: COLORS.textSecondary, fontSize: 12, textAlign: 'center', marginTop: 3 },
 });
