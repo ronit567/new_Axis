@@ -414,7 +414,7 @@ describe('Welcome', () => {
     renderWithInsets(<WelcomeScreen navigation={navigation} route={{} as never} />);
     await act(async () => {});
 
-    expect(screen.getByRole('header', { name: /Good finds.*Right on campus/s })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Axis' })).toBeOnTheScreen();
     fireEvent.press(screen.getByText('Create account'));
     expect(navigate).toHaveBeenLastCalledWith('CreateAccount');
     fireEvent.press(screen.getByText('Sign in'));

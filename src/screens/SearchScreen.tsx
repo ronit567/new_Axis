@@ -17,7 +17,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NavigationProp } from "@react-navigation/native";
-import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS, FONTS, SIZES } from "../constants/theme";
 import { RootStackParamList, Listing } from "../types";
@@ -45,14 +44,7 @@ import { useGridColumns } from "../lib/layout";
 
 import { FLOATING_TAB_BAR_CLEARANCE } from "../components/BottomTabBar";
 import { LISTING_CATEGORIES } from "../constants/categories";
-const CATEGORY_PHOTOS = {
-  Textbooks: require("../../assets/categories/textbooks.jpg"),
-  Furniture: require("../../assets/categories/furniture.jpg"),
-  Electronics: require("../../assets/categories/electronics.jpg"),
-  Clothing: require("../../assets/categories/clothing.jpg"),
-  Sports: require("../../assets/categories/sports.jpg"),
-  Other: require("../../assets/categories/other.jpg"),
-};
+import { CATEGORY_ICONS } from "../constants/categoryIcons";
 
 export type SearchEntry = "search" | "filters";
 type Props = {
@@ -228,7 +220,6 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
             </View>
           )}
           <Text style={styles.browse} accessibilityRole="header" maxFontSizeMultiplier={1.4}>Browse</Text>
-          <View style={styles.browseGrid}>
           {LISTING_CATEGORIES.map(category => (
             <PressableScale
               key={category}
@@ -237,19 +228,13 @@ export default function SearchScreen({ navigation, request, visible = true }: Pr
               accessibilityLabel={categoryCounts ? `${category}, ${countLabel(categoryCounts[category] ?? 0)}` : category}
               onPress={() => selectCategory(category)}
             >
-              <Image source={CATEGORY_PHOTOS[category]} style={styles.categoryPhoto} contentFit="cover" accessible={false} />
-              <View style={styles.categoryCaption}>
-                <View style={styles.categoryTitle}>
-                  <Text style={styles.categoryName} maxFontSizeMultiplier={1.4}>{category}</Text>
-                  {categoryCounts && (
-                    <Text style={styles.categoryCount}>{countLabel(categoryCounts[category] ?? 0)}</Text>
-                  )}
-                </View>
-                <Ionicons name="chevron-forward" size={14} color={COLORS.primary} accessible={false} />
-              </View>
+              <Ionicons name={CATEGORY_ICONS[category]} size={21} color={COLORS.textSecondary} accessible={false} />
+              <Text style={styles.categoryName} maxFontSizeMultiplier={1.4}>{category}</Text>
+              {categoryCounts && (
+                <Text style={styles.categoryCount}>{countLabel(categoryCounts[category] ?? 0)}</Text>
+              )}
             </PressableScale>
           ))}
-          </View>
         </ScrollView>
       )}
       {(!browsing || keepFilterSheet) && (
@@ -607,19 +592,9 @@ const styles = StyleSheet.create({
   historyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   suggestions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   filterGroups: { flexDirection: "row", flexWrap: "wrap", gap: 7, paddingHorizontal: 16 },
-  browseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  category: {
-    flexGrow: 1, flexBasis: "46%",
-    borderRadius: 17, borderCurve: "continuous", backgroundColor: COLORS.surfaceAlt, overflow: "hidden",
-  },
-  categoryPhoto: { width: "100%", aspectRatio: 1.83, backgroundColor: COLORS.primarySoft },
-  categoryCaption: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    gap: 3, minHeight: 41, paddingHorizontal: 11, paddingVertical: 7,
-  },
-  categoryTitle: { flexShrink: 1 },
+  category: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 13, rowGap: 4, minHeight: 44, paddingVertical: 10 },
   categoryCount: { color: COLORS.textSecondary, fontSize: SIZES.sm },
-  categoryName: { flexShrink: 1, fontSize: 15, fontFamily: FONTS.semibold, color: COLORS.text },
+  categoryName: { flexGrow: 1, flexShrink: 1, fontSize: SIZES.base, color: COLORS.text },
   backToBrowse: { minHeight: 44, justifyContent: "center", paddingHorizontal: 7 },
   backToBrowseLabel: { color: COLORS.primary, fontSize: 14, fontFamily: FONTS.semibold },
   resultsRow: {

@@ -185,6 +185,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash.png",
+          "imageWidth": 112,
           "resizeMode": "contain",
           "backgroundColor": "#5C2D91"
         }
@@ -195,6 +196,7 @@
         "expo-notifications",
         {
           "color": "#5C2D91",
+          "icon": "./assets/notification-icon.png",
           "defaultChannel": "messages",
           "enableBackgroundRemoteNotifications": false
         }
